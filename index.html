@@ -46,12 +46,11 @@
     <div class="wrap nav-inner">
       <a class="brand" href="#top" aria-label="Kinetra Labs home"><svg class="wordmark" viewBox="0.0 0.0 5225.5 720.0" aria-hidden="true" focusable="false"><use href="#kl-wordmark"/></svg></a>
       <nav aria-label="Primary">
-        <a class="nav-minor" href="#why">Why</a>
-        <a href="#applications">Applications</a>
         <a class="nav-minor" href="#problem">Problem</a>
         <a class="nav-minor" href="#approach">Approach</a>
         <a class="nav-wide" href="#platform">Platform</a>
-        <a class="nav-minor" href="#enables">Uses</a>
+        <a class="nav-minor" href="#example">Example</a>
+        <a href="#applications">Applications</a>
         <a href="#contact">Contact</a>
       </nav>
     </div>
@@ -87,75 +86,11 @@
           <li><a href="#applications">World models</a></li>
           <li><a href="#applications">VLA models</a></li>
         </ul>
-        <p class="for-note">A physics layer on top of the robots and models that already exist. Simulation stage today, no deployments yet.</p>
+        <p class="for-note">A physics layer on top of the robots and models that already exist.</p>
       </div>
     </section>
 
-    <!-- WHY: the 30-second overview -->
-    <section id="why" class="band rule-top">
-      <div class="wrap">
-        <div class="why-head">
-          <h2>Real to sim, with the physics kept intact.</h2>
-          <div class="status">
-            <p><strong>Where we are:</strong> early stage. A small team working where robotics, simulation and machine learning meet, building the first version of the platform. We will share demos as they become real.</p>
-            <a class="btn" href="mailto:kinetralabs.official@gmail.com">Email us</a>
-          </div>
-        </div>
-        <dl class="why-grid">
-          <div class="why-item">
-            <dt>The problem</dt>
-            <dd>Robots learn from experience, and real-world experience is slow, costly and sometimes unsafe to collect. Simulation helps, but turning a specific real scene into a faithful simulation still takes specialist work, scene by scene.</dd>
-          </div>
-          <div class="why-item">
-            <dt>Why now</dt>
-            <dd>Reconstructing 3D scenes from ordinary video has become practical. Robot learning is hungry for physical data. And compute now lets many simulations run side by side.</dd>
-          </div>
-          <div class="why-item">
-            <dt>Our approach</dt>
-            <dd>Automate the path from video to simulation: SLAM reconstruction, automatic asset generation and selection, physics broken down into finer equations for accuracy, and surrogate models and optimized solvers for speed.</dd>
-          </div>
-          <div class="why-item">
-            <dt>What is different</dt>
-            <dd>Physics first. We aim for twins that move right, not only look right, including soft and deformable objects, so what a robot learns or a test reveals carries back to the real world.</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-
-    <!-- APPLICATIONS: where the approach could apply. A layer on top of existing robots and models. Not deployments. -->
-    <section id="applications" class="band rule-top">
-      <div class="wrap">
-        <div class="band-head">
-          <h2>Where this could apply.</h2>
-          <p class="lead">We are not building another robot or another single model. We are building a physics layer that sits on top of the robots and models that already exist, and composes them. These are the places we are designing for.</p>
-        </div>
-        <p class="apply-status"><strong>Possible applications, not deployments.</strong> Our work runs in simulation today. There are no customer or partner deployments yet.</p>
-        <ul class="apply">
-          <li>
-            <h3>Robots</h3>
-            <p class="apply-kinds">Industrial arms and collaborative robots, mobile manipulators, cells where several robots share the work</p>
-            <p>The aim: describe the mission and what counts as done. Grip, contact and the order of steps would be checked in simulation before the robot moves, and checked again when the task changes.</p>
-          </li>
-          <li>
-            <h3>Humanoids</h3>
-            <p class="apply-kinds">From moving to real work</p>
-            <p>The hard part of humanoid work is manipulation that needs contact and force. Physical reasoning about grip, friction and weight is what we think separates a demo on stage from a task on a site.</p>
-          </li>
-          <li>
-            <h3>World models</h3>
-            <p class="apply-kinds">Physically grounded simulation for training and evaluation</p>
-            <p>World models struggle most with contact, friction and the gap to reality. Simulation with physics calibrated to a real scene can serve as training material, as a test bench, and as a reference for correcting that gap.</p>
-          </li>
-          <li>
-            <h3>VLA models</h3>
-            <p class="apply-kinds">A complement, not a competitor</p>
-            <p>Simulation can generate training data, evaluate policies before deployment, check physical constraints and safety, and run a virtual experiment before an action is executed on the robot.</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- PROBLEM: moving vs real work, automation vs autonomy, a hardware-first industry -->
+    <!-- PROBLEM: moving vs real work, why now, automation vs autonomy -->
     <section id="problem" class="band rule-top">
       <div class="wrap">
         <div class="band-head">
@@ -212,31 +147,25 @@
         </div>
         <p class="contrast-foot">Contact, friction and force are hard to observe directly, and they keep changing. So better perception and language models do not turn straight into better manipulation. That is the real bottleneck: <strong>physics-aware manipulation</strong>, and the software for it is not ready yet.</p>
 
+        <p class="why-now"><strong>Why now:</strong> rebuilding a 3D scene from ordinary video has become practical, and robot learning needs far more physical data than the real world can safely give. Our answer is physics first: twins that move right, not only look right, including soft and deformable objects.</p>
+
         <div class="gap">
           <div class="gap-head">
             <h3>Automation is not autonomy</h3>
-            <p>Automation repeats a task under conditions fixed in advance, and in a structured setting it is precise and productive. Autonomy has to close five gaps at once. What is missing is not one more capability but an integrated system that turns a task goal into a physical result.</p>
+            <p>Automation repeats a task under conditions fixed in advance. Autonomy has to close five gaps at once.</p>
           </div>
           <dl class="gap-list">
-            <div><dt>Uncertain surroundings</dt><dd>Objects shift, tilt, hide behind each other, arrive in random piles; the space around them changes.</dd></div>
-            <div><dt>Physical interaction</dt><dd>Contact, force, friction, slipping, deformation, collision.</dd></div>
-            <div><dt>Recovering from failure</dt><dd>A missed grasp, an unexpected state, a plan that has to change, a person stepping in.</dd></div>
-            <div><dt>Cost of development</dt><dd>Engineering for each task, an interface for each manufacturer, customization for each site.</dd></div>
-            <div><dt>Disconnected data</dt><dd>What robots do on the job is rarely collected, evaluated and learned from.</dd></div>
+            <div><dt>Uncertain surroundings</dt><dd>Objects shift, hide behind each other and arrive in random piles.</dd></div>
+            <div><dt>Physical interaction</dt><dd>Contact, force, friction, slip and deformation.</dd></div>
+            <div><dt>Recovering from failure</dt><dd>A missed grasp means the plan has to change on the spot.</dd></div>
+            <div><dt>Cost of development</dt><dd>Engineering for each task, each robot maker and each site.</dd></div>
+            <div><dt>Disconnected data</dt><dd>What robots do on the job is rarely collected or learned from.</dd></div>
           </dl>
-        </div>
-
-        <div class="industry">
-          <h3>Expectations moved faster than the industry</h3>
-          <div class="industry-cols">
-            <p>Robotics has quickly gone from a hardware business to a field expected to deliver deep technology. Markets, teams and talent were built around hardware and control algorithms; software was an afterthought.</p>
-            <p>Many manufacturers build software only for their own robots, which keeps the ecosystem fragmented. A customer who uses robots from several makers has to integrate new software for each. The gap between what is expected and what is ready is the core problem.</p>
-          </div>
         </div>
       </div>
     </section>
 
-    <!-- APPROACH: approaches compared, the technology shift, barriers to using robots -->
+    <!-- APPROACH: approaches compared, barriers to using robots -->
     <section id="approach" class="band approach-band">
       <div class="wrap">
         <div class="band-head">
@@ -271,60 +200,20 @@
             <p class="cmp-cell cmp-ours" role="cell" data-col="Kinetra Labs">Reasoning can add latency, and the system is more complex than a single model.</p>
           </div>
         </div>
-        <p class="cmp-note">Where we are: our approach runs in simulation today. It has not been applied to real robots yet.</p>
-
-        <div class="shift">
-          <h3>Technology moves toward what is cheaper and easier to use</h3>
-          <ol class="shift-list">
-            <li><span class="shift-what">Computing</span><span class="shift-path"><span class="st">Mainframe</span><span class="st"><i class="to" aria-hidden="true"></i><b>PC</b></span><span class="st"><i class="to" aria-hidden="true"></i><b>Cloud</b></span></span><span class="shift-why">From dedicated machines to infrastructure anyone can rent.</span></li>
-            <li><span class="shift-what">AI models</span><span class="shift-path"><span class="st">Train each model</span><span class="st"><i class="to" aria-hidden="true"></i><b>Call a model</b></span></span><span class="shift-why">From training your own to using models that already exist.</span></li>
-            <li class="shift-ours"><span class="shift-what">Robot AI</span><span class="shift-path"><span class="st">Train each robot</span><span class="st"><i class="to" aria-hidden="true"></i><b>Compose models</b></span></span><span class="shift-why">Instead of retraining for every robot, combine existing models and use them right away. This is where we start.</span></li>
-          </ol>
-        </div>
-
         <div class="barriers">
           <div class="barriers-head">
-            <h3>What we are trying to lower: the barrier to using a robot at all</h3>
-            <p>When the barrier drops, robots fit more places. Today few companies use them: <strong>6.3%</strong> of EU enterprises with ten or more employees used robots <span class="src">(Eurostat 2022 data, cited by <a href="https://www.eurofound.europa.eu/en/publications/all/human-robot-interaction-what-changes-workplace" rel="noopener">Eurofound</a>)</span>.</p>
+            <h3>The barrier we want to lower</h3>
+            <p>Few companies use robots at all: <strong>6.3%</strong> of EU enterprises with ten or more employees used them <span class="src">(Eurostat 2022 data, cited by <a href="https://www.eurofound.europa.eu/en/publications/all/human-robot-interaction-what-changes-workplace" rel="noopener">Eurofound</a>)</span>.</p>
           </div>
           <table class="barrier-table">
             <caption class="sr-only">Barriers to using robots today, and how our approach aims to lower them</caption>
             <thead><tr><th scope="col">Barrier</th><th scope="col">Today</th><th scope="col">What we aim for</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Operating a robot</th><td>Hard unless you are an expert.</td><td>Set the mission and what counts as done, then start.</td></tr>
-              <tr><th scope="row">Reliance on integrators</th><td>Projects often go to system integrators, at high cost.</td><td>Agents that coordinate learning and deployment, so more can be built without an integrator.</td></tr>
-              <tr><th scope="row">Handling change</th><td>When the task changes, the robot has to be set up again.</td><td>Check the new setup in simulation first, then reconfigure.</td></tr>
+              <tr><th scope="row">Operating a robot</th><td>Needs an expert.</td><td>Set the mission and what counts as done.</td></tr>
+              <tr><th scope="row">Integrators</th><td>Projects go to system integrators, at high cost.</td><td>Agents that coordinate learning and deployment.</td></tr>
+              <tr><th scope="row">A new task</th><td>The robot has to be set up again.</td><td>Check the new setup in simulation first.</td></tr>
             </tbody>
           </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- NAME: Kinetic + -tra -->
-    <section id="meaning" class="band rule-top">
-      <div class="wrap meaning">
-        <div class="etym" data-active="">
-          <h2 class="sr-only">What Kinetra means</h2>
-          <p class="etym-eq" aria-hidden="true">
-            <span class="eq-line"><span class="p-kine">Kine</span><span class="p-tic">tic</span></span>
-            <span class="eq-line"><span class="op">+</span> <span class="p-tra2">-tra</span></span>
-            <span class="eq-line"><span class="op">=</span> <span class="p-result"><span class="p-kine">Kine</span><span class="p-tra">tra</span></span></span>
-          </p>
-          <div class="etym-parts">
-            <button type="button" class="etym-part" data-part="kine" aria-pressed="false">
-              <span class="etym-tag">Kinetic</span>
-              <span class="etym-desc">Motion and dynamics. <span lang="ko">운동·동역학</span></span>
-            </button>
-            <button type="button" class="etym-part" data-part="tra" aria-pressed="false">
-              <span class="etym-tag">-tra</span>
-              <span class="etym-desc">A suffix for transformation, a means to an end. <span lang="ko">변환·수단</span></span>
-            </button>
-          </div>
-        </div>
-        <div class="meaning-copy">
-
-          <p class="meaning-en">Motion, transformed. We build high-fidelity digital twins in which physics stays alive, and we want them to become the new standard for how physical AI is made.</p>
-          <p class="meaning-ko" lang="ko">Kinetra(키네트라)는 운동·동역학을 뜻하는 <strong>Kinetic</strong>과 변환·수단의 접미사 <strong class="nobr">-tra</strong>를 결합해, 물리 법칙이 살아 숨 쉬는 고신뢰 디지털 트윈을 구현해 새로운 산업 표준을 개척한다는 의미입니다.</p>
         </div>
       </div>
     </section>
@@ -364,7 +253,7 @@
               <ul class="ticks">
                 <li><strong>Accurate</strong> because physical knowledge is broken down into finer-grained equations.</li>
                 <li><strong>Fast</strong> because surrogate models and solvers are quantized and optimized.</li>
-                <li><strong>Scalable</strong> because simulations run in parallel across containers.</li>
+                <li><strong>Many at once</strong>: lots of simulations run side by side.</li>
               </ul>
             </li>
             <li class="step" data-stage="3">
@@ -377,42 +266,152 @@
       </div>
     </section>
 
-    <!-- USES -->
-    <section id="enables" class="band">
+    <!-- EXAMPLE: one illustrative end-to-end walkthrough. Not a result. -->
+    <section id="example" class="band rule-top">
       <div class="wrap">
         <div class="band-head">
-          <h2>What a living digital twin is for.</h2>
+          <p class="ex-label">Illustrative example</p>
+          <h2>One task, end to end: picking a transparent bottle out of a cluttered bin.</h2>
+          <p class="lead">This is how the platform is meant to work on a single task. It is a walkthrough of the intended steps, not a result we have measured.</p>
         </div>
-        <ul class="uses">
-          <li class="use">
-            <h3>Robot-learning data</h3>
-            <p>Generate training data in simulation and train robot policies on it.</p>
+        <svg class="ex-defs" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+          <symbol id="ex-bin" viewBox="0 0 120 64" overflow="visible"><path vector-effect="non-scaling-stroke" d="M2 2 L118 2 L108 62 L12 62 Z"/></symbol>
+          <symbol id="ex-bottle" viewBox="0 0 24 60" overflow="visible"><path vector-effect="non-scaling-stroke" d="M7 1 H17 V6 H7 Z M8 6 V14 Q2 17 2 22 V55 Q2 59 6 59 H18 Q22 59 22 55 V22 Q22 17 16 14 V6"/><path vector-effect="non-scaling-stroke" fill="none" stroke="#6e6e6e" stroke-width="1" d="M6 24 V50"/></symbol>
+          <symbol id="ex-grip" viewBox="0 0 60 60" overflow="visible"><path fill="#000" stroke="none" d="M27 0 H33 V18 H27 Z M6 18 H54 V24 H6 Z M10 24 H16 V54 H10 Z M44 24 H50 V54 H44 Z"/></symbol>
+        </svg>
+        <ol class="ex-steps">
+          <li class="ex-step">
+            <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
+              <rect x="16" y="30" width="44" height="80" rx="7"/><rect class="ex-faint" x="22" y="40" width="32" height="56"/><circle class="ex-solid" cx="38" cy="103" r="3"/>
+              <path class="ex-dash" d="M60 48 L120 58 M60 92 L128 122"/>
+              <use href="#ex-bottle" x="138" y="30" width="24" height="60" transform="rotate(-14 150 60)"/>
+              <rect x="168" y="44" width="30" height="30" transform="rotate(8 183 59)"/>
+              <circle cx="206" cy="58" r="9"/>
+              <use class="ex-front" href="#ex-bin" x="112" y="62" width="120" height="64"/>
+            </svg>
+            <span class="ex-num">1</span>
+            <h3>Film the bin</h3>
+            <p>Someone takes a short phone video of the bin from a few angles. No special rig.</p>
           </li>
-          <li class="use">
-            <h3>Safety validation</h3>
-            <p>Probe edge cases and failure modes virtually, before anything touches real hardware.</p>
+          <li class="ex-step">
+            <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
+              <rect class="ex-dash" x="40" y="6" width="40" height="72"/>
+              <use href="#ex-bottle" x="48" y="12" width="24" height="60"/>
+              <rect class="ex-dash" x="100" y="20" width="46" height="46"/>
+              <rect x="108" y="28" width="30" height="30"/>
+              <rect class="ex-dash" x="164" y="26" width="34" height="34"/>
+              <circle cx="181" cy="43" r="9"/>
+              <use class="ex-front" href="#ex-bin" x="60" y="84" width="120" height="50"/>
+            </svg>
+            <span class="ex-num">2</span>
+            <h3>Rebuild it as a twin</h3>
+            <p>The scene is reconstructed, and each object becomes its own asset that can be moved, gripped and knocked over.</p>
           </li>
-          <li class="use">
-            <h3>Physical prediction</h3>
-            <p>Forecast how objects will move, fall, slide and deform, not only what the robot does.</p>
+          <li class="ex-step">
+            <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
+              <line x1="30" y1="128" x2="210" y2="128"/>
+              <use href="#ex-bottle" x="102" y="30" width="36" height="96"/>
+              <circle class="ex-solid" cx="112" cy="72" r="2.2"/><circle class="ex-solid" cx="115" cy="86" r="2.2"/><circle class="ex-solid" cx="111" cy="98" r="2.2"/>
+              <path class="ex-arrow" d="M120 76 V118"/><path class="ex-solid" d="M115 112 L120 122 L125 112 Z"/>
+              <path class="ex-arrow" d="M150 120 H190"/><path class="ex-solid" d="M186 115 L196 120 L186 125 Z"/>
+              <path class="ex-arrow" d="M88 60 V92"/><path class="ex-solid" d="M83 88 L88 98 L93 88 Z"/>
+              <text x="62" y="54">slip</text><text x="144" y="86">weight</text><text x="152" y="112">friction</text>
+            </svg>
+            <span class="ex-num">3</span>
+            <h3>Add the physics</h3>
+            <p>Friction, slip on wet plastic and the bottle's weight are set so the twin bottle behaves like the real one.</p>
           </li>
-          <li class="use">
-            <h3>Experiments at scale</h3>
-            <p>Try many strategies in parallel environments and compare the outcomes.</p>
+          <li class="ex-step">
+            <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
+              <use href="#ex-bottle" x="108" y="70" width="24" height="60"/>
+              <g class="ex-ghost">
+                <use href="#ex-grip" x="98" y="22" width="44" height="44" transform="rotate(-60 120 100)"/>
+                <use href="#ex-grip" x="98" y="22" width="44" height="44" transform="rotate(-30 120 100)"/>
+                <use href="#ex-grip" x="98" y="22" width="44" height="44" transform="rotate(30 120 100)"/>
+                <use href="#ex-grip" x="98" y="22" width="44" height="44" transform="rotate(60 120 100)"/>
+              </g>
+              <use href="#ex-grip" x="98" y="36" width="44" height="44"/>
+            </svg>
+            <span class="ex-num">4</span>
+            <h3>Try many grasps</h3>
+            <p>Many grasp attempts run side by side in simulation, each with a different angle, grip and approach.</p>
+          </li>
+          <li class="ex-step">
+            <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
+              <line class="ex-faint" x1="120" y1="8" x2="120" y2="132"/>
+              <use href="#ex-grip" x="30" y="6" width="50" height="50"/>
+              <use href="#ex-bottle" x="43" y="62" width="24" height="60"/>
+              <path class="ex-arrow" d="M90 50 V90"/><path class="ex-solid" d="M85 86 L90 96 L95 86 Z"/>
+              <line x1="140" y1="128" x2="230" y2="128"/>
+              <use href="#ex-bottle" x="142" y="76" width="20" height="50" transform="rotate(14 152 126)"/>
+              <use href="#ex-bottle" x="172" y="76" width="20" height="50" transform="rotate(55 182 126)"/>
+              <path class="ex-dash" d="M166 74 Q190 62 212 88"/>
+              <path class="ex-x" d="M98 12 L108 22 M108 12 L98 22 M214 12 L224 22 M224 12 L214 22"/>
+            </svg>
+            <span class="ex-num">5</span>
+            <h3>Find the failures first</h3>
+            <p>The ways it goes wrong show up before any robot moves: the bottle slips out on wet plastic, or the grasp knocks over a neighbour.</p>
+          </li>
+          <li class="ex-step">
+            <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
+              <rect class="ex-dash" x="10" y="8" width="88" height="108"/>
+              <use href="#ex-grip" x="29" y="16" width="50" height="50"/>
+              <use href="#ex-bottle" x="42" y="54" width="24" height="54"/>
+              <path class="ex-arrow" d="M106 62 H134"/><path class="ex-solid" d="M130 56 L140 62 L130 68 Z"/>
+              <rect x="146" y="8" width="88" height="108"/>
+              <use href="#ex-grip" x="165" y="16" width="50" height="50"/>
+              <use href="#ex-bottle" x="178" y="54" width="24" height="54"/>
+              <text x="54" y="132" text-anchor="middle">simulation</text><text x="190" y="132" text-anchor="middle">robot</text>
+            </svg>
+            <span class="ex-num">6</span>
+            <h3>Send the plan to the robot</h3>
+            <p>Only the grasp that held up across those attempts goes to the real robot as the plan to run.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- APPLICATIONS (merged with uses): where the approach could apply, one example task each. Not deployments. -->
+    <section id="applications" class="band rule-top">
+      <div class="wrap">
+        <div class="band-head">
+          <h2>Where this could apply.</h2>
+          <p class="lead">We are not building another robot or another single model. We are building a physics layer that sits on top of the robots and models that already exist. One example task for each:</p>
+        </div>
+        <p class="apply-status"><strong>Possible applications, not deployments.</strong> Our work runs in simulation today.</p>
+        <ul class="apply">
+          <li>
+            <h3>Robots</h3>
+            <p class="apply-kinds">Industrial and collaborative arms, mobile manipulators</p>
+            <p class="apply-task"><span>Example task</span>Inserting a cable connector</p>
+            <p>Alignment and contact force decide whether the plug seats. The insertion would be tried in the twin and checked for jams before the arm moves. <em>Use: safety validation.</em></p>
+          </li>
+          <li>
+            <h3>Humanoids</h3>
+            <p class="apply-kinds">From moving to real work</p>
+            <p class="apply-task"><span>Example task</span>Lifting a box onto a shelf</p>
+            <p>The box's weight shifts the robot's balance, and the grip has to hold through the lift. Simulated lifts with boxes of different weight become training data. <em>Use: robot-learning data.</em></p>
+          </li>
+          <li>
+            <h3>World models</h3>
+            <p class="apply-kinds">Physically grounded training and evaluation</p>
+            <p class="apply-task"><span>Example task</span>Predicting how a cloth folds</p>
+            <p>Cloth is where contact and deformation are hardest to guess. A twin calibrated to a real cloth gives a reference to check predictions against. <em>Use: physical prediction.</em></p>
+          </li>
+          <li>
+            <h3>VLA models</h3>
+            <p class="apply-kinds">A complement, not a competitor</p>
+            <p class="apply-task"><span>Example task</span>Checking a grasp in simulation before it runs</p>
+            <p>The model proposes a grasp, many variations run side by side in the twin, and only one that holds up goes to the robot. <em>Use: experiments at scale.</em></p>
           </li>
         </ul>
         <div class="explore">
           <h3>Scenarios we are exploring</h3>
           <ul class="scen">
-            <li>
-              <span>Deformable objects: squeezing a sponge, folding a T-shirt</span>
-            </li>
-            <li>
-              <span>Two-armed manipulation</span>
-            </li>
-            <li>
-              <span>Many different robot bodies</span>
-            </li>
+            <li>Squeezing a sponge</li>
+            <li>Folding a T-shirt</li>
+            <li>Two-armed manipulation</li>
+            <li>Many different robot bodies</li>
           </ul>
         </div>
       </div>
@@ -427,6 +426,34 @@
         <p><a class="email" href="mailto:kinetralabs.official@gmail.com">kinetralabs.official@gmail.com</a></p>
       </div>
     </section>
+    <!-- NAME: Kinetic + -tra, a small block above the footer -->
+    <section id="meaning" class="meaning-band" aria-label="What Kinetra means">
+      <div class="wrap meaning">
+        <div class="etym" data-active="">
+          <h2 class="meaning-title">What Kinetra means</h2>
+          <p class="etym-eq" aria-hidden="true">
+            <span class="eq-line"><span class="p-kine">Kine</span><span class="p-tic">tic</span></span>
+            <span class="eq-line"><span class="op">+</span> <span class="p-tra2">-tra</span></span>
+            <span class="eq-line"><span class="op">=</span> <span class="p-result"><span class="p-kine">Kine</span><span class="p-tra">tra</span></span></span>
+          </p>
+          <div class="etym-parts">
+            <button type="button" class="etym-part" data-part="kine" aria-pressed="false">
+              <span class="etym-tag">Kinetic</span>
+              <span class="etym-desc">Motion and dynamics. <span lang="ko">운동·동역학</span></span>
+            </button>
+            <button type="button" class="etym-part" data-part="tra" aria-pressed="false">
+              <span class="etym-tag">-tra</span>
+              <span class="etym-desc">A suffix for transformation, a means to an end. <span lang="ko">변환·수단</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="meaning-copy">
+          <p class="meaning-en">Motion, transformed. We build high-fidelity digital twins in which physics stays alive, and we want them to become the new standard for how physical AI is made.</p>
+          <p class="meaning-ko" lang="ko">Kinetra(키네트라)는 운동·동역학을 뜻하는 <strong>Kinetic</strong>과 변환·수단의 접미사 <strong class="nobr">-tra</strong>를 결합해, 물리 법칙이 살아 숨 쉬는 고신뢰 디지털 트윈을 구현해 새로운 산업 표준을 개척한다는 의미입니다.</p>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <footer class="footer">
