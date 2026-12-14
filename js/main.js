@@ -31,10 +31,17 @@
 
   /* ---------- Header turns black while the black pipeline band is under it ---------- */
   var nav = document.querySelector('.nav'), dark = document.getElementById('platform');
-  if (nav && dark && 'IntersectionObserver' in window) {
-    new IntersectionObserver(function (es) {
-      nav.classList.toggle('inv', es[0].isIntersecting);
-    }, { rootMargin: '0px 0px -100% 0px', threshold: 0 }).observe(dark);
+  if (nav && dark) {
+    var navTick = false;
+    var navCheck = function () {
+      navTick = false;
+      // dark header only while the black band fills the strip right under the header
+      var r = dark.getBoundingClientRect(), edge = nav.offsetHeight;
+      nav.classList.toggle('inv', r.top <= edge && r.bottom > edge + 1);
+    };
+    window.addEventListener('scroll', function () { if (!navTick) { navTick = true; requestAnimationFrame(navCheck); } }, { passive: true });
+    window.addEventListener('resize', navCheck);
+    navCheck();
   }
 
   /* ---------- Construction drawing: draws once when seen ---------- */
@@ -350,12 +357,23 @@
     }
     ctx.stroke();
     // input frame inset (the video frame this scene came from)
-    var iw = Math.min(W * 0.26, 150), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
+    var iw = Math.min(W * 0.36, 230), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
     ctx.fillStyle = 'rgba(11,11,11,.9)'; ctx.fillRect(ix, iy, iw, ih);
-    ditherFrame(ix, iy, iw, ih, Math.max(1.5, iw / 90), a);
+    // greyscale still of the clip this scene came from
+    var gc = Math.max(2, iw / 56), gcols = Math.floor(iw / gc), grows = Math.floor(ih / gc);
+    for (var gr = 0; gr < grows; gr++) for (var gq = 0; gq < gcols; gq++) {
+      ctx.fillStyle = white(imgVal((gq + 0.5) / gcols, (gr + 0.5) / grows) * 0.95 * a);
+      ctx.fillRect(ix + gq * gc, iy + gr * gc, gc + 0.3, gc + 0.3);
+    }
     ctx.strokeStyle = white(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
+    // scrub bar: camera position along the clip
+    var prog = (Math.sin(t * 0.6) + 1) / 2;
+    ctx.fillStyle = white(0.25 * a); ctx.fillRect(ix, iy + ih + 5, iw, 2);
+    ctx.fillStyle = white(0.9 * a); ctx.fillRect(ix, iy + ih + 5, iw * prog, 2);
     ctx.fillStyle = white(0.7 * a); ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif';
-    ctx.fillText('input frame', ix, iy + ih + 14);
+    ctx.fillText('video frame', ix, iy + ih + 21);
+    var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
+    ctx.fillText(tc, ix + iw - ctx.measureText(tc).width, iy + ih + 21);
     // points with depth shading
     for (i = 0; i < N; i++) {
       var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
@@ -407,10 +425,10 @@
       var hz = { x: L.x + L.w * (0.6 + 0.1 * ((k * 0.53) % 1)), y: L.y + L.h * (0.45 + 0.25 * ((k * 0.37) % 1)), w: L.w * 0.07 };
       hz.h = L.y + L.h * 0.85 - hz.y;
       // does the predicted path enter the hazard?
-      var hit = false;
+      var hit = false, hx = 0, hy = 0;
       for (var s = 0; s <= 1; s += 0.02) {
         trajPoint(k, s, L, out);
-        if (out[0] > hz.x && out[0] < hz.x + hz.w && out[1] > hz.y) { hit = true; break; }
+        if (out[0] > hz.x && out[0] < hz.x + hz.w && out[1] > hz.y) { hit = true; hx = out[0]; hy = out[1]; break; }
       }
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
       roundRect(L.x, L.y, L.w, L.h, 10); ctx.stroke();
@@ -420,7 +438,11 @@
       ctx.beginPath(); ctx.moveTo(L.x + 8, L.y + L.h * 0.85); ctx.lineTo(L.x + L.w - 8, L.y + L.h * 0.85); ctx.stroke();
       ctx.fillStyle = white((hit ? 1 : 0.6) * a);
       ctx.font = (hit ? '700' : '500') + ' 12px "Instrument Sans", system-ui, sans-serif';
-      ctx.fillText('env ' + (k + 1) + (hit ? '  unsafe' : '  ok'), L.x + 10, L.y + 18);
+      ctx.fillText('env ' + (k + 1) + (hit ? '  unsafe: hits the wall' : '  ok: misses the wall'), L.x + 10, L.y + 18);
+      if (hit) { // mark the predicted impact
+        ctx.strokeStyle = white(a); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(hx - 6, hy - 6); ctx.lineTo(hx + 6, hy + 6); ctx.moveTo(hx + 6, hy - 6); ctx.lineTo(hx - 6, hy + 6); ctx.stroke();
+      }
       // a simple two-link arm releasing the object
       trajPoint(k, 0, L, out);
       var ax0 = out[0], ay0 = out[1] + 5;
