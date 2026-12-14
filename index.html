@@ -90,62 +90,15 @@
       </div>
     </section>
 
-    <!-- PROBLEM: moving vs real work, why now, automation vs autonomy -->
+    <!-- PROBLEM: physical interaction is the bottleneck, why now, automation vs autonomy -->
     <section id="problem" class="band rule-top">
       <div class="wrap">
         <div class="band-head">
-          <h2>Robots have learned to move. Real work is the harder part.</h2>
-          <p class="lead">Moving and real work are different problems. Moving is motion through free space, where the path and the balance of the body are what matter. Real work means handling objects, where grip, friction, weight and contact force decide the outcome.</p>
+          <h2>Physical interaction is the bottleneck.</h2>
+          <p class="lead">For robots to do useful tasks, they have to handle objects, and whether that works comes down to contact, friction and force.</p>
         </div>
 
-        <div class="contrast" data-mode="work">
-          <div class="contrast-fig">
-            <div class="seg" role="group" aria-label="Compare moving with real work">
-              <button type="button" class="seg-btn" data-mode="move" aria-pressed="false">Moving</button>
-              <button type="button" class="seg-btn" data-mode="work" aria-pressed="true">Real work</button>
-            </div>
-            <svg class="grip" viewBox="0 0 480 300" role="img" aria-labelledby="grip-title">
-              <title id="grip-title">A robot gripper. When moving, it travels through free space and touches nothing, so only the path and balance matter. In real work, it holds a can, with grip force, friction and weight acting at the contact.</title>
-              <line class="g-floor" x1="30" y1="252" x2="450" y2="252"/>
-              <path class="g-trail" d="M80 120 C 140 40, 340 40, 400 120"/>
-              <g class="g-can">
-                <rect x="212" y="150" width="56" height="102" rx="5"/>
-                <line x1="212" y1="164" x2="268" y2="164"/>
-              </g>
-              <g class="g-hand">
-                <line class="g-wrist" x1="240" y1="18" x2="240" y2="96"/>
-                <rect class="g-palm" x="188" y="96" width="104" height="12" rx="2"/>
-                <g class="g-finger g-left"><rect x="198" y="108" width="12" height="76" rx="2"/></g>
-                <g class="g-finger g-right"><rect x="270" y="108" width="12" height="76" rx="2"/></g>
-              </g>
-              <g class="g-forces">
-                <g class="g-arrow"><line x1="150" y1="146" x2="192" y2="146"/><path d="M192 140 L202 146 L192 152 Z"/></g>
-                <g class="g-arrow"><line x1="330" y1="146" x2="288" y2="146"/><path d="M288 140 L278 146 L288 152 Z"/></g>
-                <g class="g-arrow"><line x1="186" y1="214" x2="186" y2="176"/><path d="M180 176 L186 166 L192 176 Z"/></g>
-                <g class="g-arrow"><line x1="294" y1="214" x2="294" y2="176"/><path d="M288 176 L294 166 L300 176 Z"/></g>
-                <g class="g-arrow"><line x1="240" y1="196" x2="240" y2="232"/><path d="M234 232 L240 242 L246 232 Z"/></g>
-                <circle class="g-contact" cx="211" cy="170" r="4"/>
-                <circle class="g-contact" cx="269" cy="170" r="4"/>
-                <line class="g-leader" x1="272" y1="172" x2="326" y2="222"/>
-                <text x="96" y="140">grip force</text>
-                <text x="120" y="204">friction</text>
-                <text x="240" y="274" text-anchor="middle">weight</text>
-                <text x="330" y="232">contact</text>
-              </g>
-              <text class="g-note" x="240" y="284" text-anchor="middle">Free space. Only path and balance matter.</text>
-            </svg>
-          </div>
-          <table class="contrast-table">
-            <caption class="sr-only">Moving compared with real work</caption>
-            <thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col" class="c-move">Moving</th><th scope="col" class="c-work">Real work</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">What matters</th><td class="c-move">Body pose and balance</td><td class="c-work">Contact forces on the object</td></tr>
-              <tr><th scope="row">Environment</th><td class="c-move">Can be planned ahead</td><td class="c-work">Changes with every object</td></tr>
-              <tr><th scope="row">Success</th><td class="c-move">Reach the target pose</td><td class="c-work">The object ends up where and how it should be</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="contrast-foot">Contact, friction and force are hard to observe directly, and they keep changing. So better perception and language models do not turn straight into better manipulation. That is the real bottleneck: <strong>physics-aware manipulation</strong>, and the software for it is not ready yet.</p>
+        <p class="problem-body">These are hard to observe directly, and they keep changing. So better perception and language models do not turn straight into better manipulation. That is the real bottleneck: <strong>physics-aware manipulation</strong>, and the software for it is not ready yet.</p>
 
         <p class="why-now"><strong>Why now:</strong> rebuilding a 3D scene from ordinary video has become practical, and robot learning needs far more physical data than the real world can safely give. Our answer is physics first: twins that move right, not only look right, including soft and deformable objects.</p>
 
@@ -388,7 +341,7 @@
           </li>
           <li>
             <h3>Humanoids</h3>
-            <p class="apply-kinds">From moving to real work</p>
+            <p class="apply-kinds">Manipulation with contact and force</p>
             <p class="apply-task"><span>Example task</span>Lifting a box onto a shelf</p>
             <p>The box's weight shifts the robot's balance, and the grip has to hold through the lift. Simulated lifts with boxes of different weight become training data. <em>Use: robot-learning data.</em></p>
           </li>

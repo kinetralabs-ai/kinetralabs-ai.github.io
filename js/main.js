@@ -29,19 +29,6 @@
     });
   }
 
-  /* ---------- Problem: moving vs real work toggle ---------- */
-  var contrast = document.querySelector('.contrast');
-  if (contrast) {
-    var segs = contrast.querySelectorAll('.seg-btn');
-    segs.forEach(function (b) {
-      b.addEventListener('click', function () {
-        var m = b.getAttribute('data-mode');
-        contrast.setAttribute('data-mode', m);
-        segs.forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
-      });
-    });
-  }
-
   /* ---------- Header turns black while the black pipeline band is under it ---------- */
   var nav = document.querySelector('.nav'), dark = document.getElementById('platform');
   if (nav && dark) {
