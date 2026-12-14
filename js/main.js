@@ -254,24 +254,40 @@
   }
 
   function imgVal(u, v) {
-    // a simple synthetic "photo": a box on a table with a ball
-    var val = 0.18 + 0.1 * v;
-    if (v > 0.62) val = 0.32 + 0.05 * Math.sin(u * 20);
-    if (u > 0.52 && u < 0.78 && v > 0.32 && v < 0.66) val = 0.85;
-    var dx = u - 0.3, dy = v - 0.52; if (dx * dx * 2.2 + dy * dy < 0.012) val = 1;
-    return val;
+    // a synthetic video still: wall, table top with grain, a lit box with a shadow, a shaded ball
+    var val = 0.22 + 0.12 * (1 - v);
+    if (v > 0.6) val = 0.42 + 0.06 * Math.sin(u * 40 + v * 6) - (v - 0.6) * 0.35;
+    if (v > 0.6 && v < 0.63) val = 0.75;
+    if (u > 0.5 && u < 0.84 && v > 0.62 && v < 0.7 && u - 0.5 > (v - 0.62) * 1.5) val *= 0.45;
+    if (u > 0.5 && u < 0.76 && v > 0.3 && v < 0.64) val = u < 0.53 ? 0.55 : 0.85 - (v - 0.3) * 0.5;
+    if (u > 0.5 && u < 0.76 && v > 0.26 && v <= 0.3) val = 0.95;
+    var dx = (u - 0.27) * 1.5, dy = v - 0.52, r2 = dx * dx + dy * dy;
+    if (r2 < 0.0085) val = 0.95 - Math.sqrt(r2) * 4 + (dx < 0 && dy < 0 ? 0.1 : -0.15);
+    if (v > 0.6 && v < 0.64 && Math.abs(dx) < 0.12) val *= 0.5;
+    return Math.max(0, Math.min(1, val));
+  }
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  function ditherFrame(x, y, w, h, cell, a) {
+    // ordered dithering of the still, like a coarse camera frame
+    var cols = Math.floor(w / cell), rows = Math.floor(h / cell);
+    ctx.fillStyle = lavender(0.85 * a);
+    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+      var v = imgVal((c + 0.5) / cols, (r + 0.5) / rows);
+      if (v * 16 > BAYER[(r % 4) * 4 + (c % 4)] + 0.5) ctx.fillRect(x + c * cell, y + r * cell, cell - 0.4, cell - 0.4);
+    }
   }
   function drawReal(a) {
     var f = frameRect(), i;
     var scan = (t * 0.35) % 1;
-    var cell = Math.min(f.w / COLS, f.h / ROWS) * 0.72;
+    ditherFrame(f.x, f.y, f.w, f.h, Math.max(2.5, f.w / 150), 0.5);
     for (i = 0; i < N; i++) {
       var c = i % COLS, r = (i / COLS) | 0;
       var u = (c + 0.5) / COLS, v = (r + 0.5) / ROWS;
       var b = imgVal(u, v);
       var near = Math.max(0, 1 - Math.abs(v - scan) * 8);
-      ctx.fillStyle = lavender(Math.min(1, 0.12 + b * 0.7 + near * 0.35));
-      ctx.fillRect(px[i] - cell / 2, py[i] - cell / 2, cell, cell);
+      // sampled feature points over the frame
+      ctx.fillStyle = lavender(Math.min(1, 0.25 + b * 0.5 + near * 0.4));
+      ctx.beginPath(); ctx.arc(px[i], py[i], 1.6 + near * 1.6, 0, 6.283); ctx.fill();
     }
     // frame + corner brackets
     ctx.strokeStyle = lavender(0.5 * a); ctx.lineWidth = 1.5;
@@ -325,16 +341,18 @@
     }
     ctx.stroke();
     // input frame inset (the video frame this scene came from)
-    var iw = Math.min(W * 0.26, 150), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
-    ctx.fillStyle = 'rgba(8,10,24,.85)'; ctx.fillRect(ix, iy, iw, ih);
-    var cs2 = iw / 16;
-    for (var yy = 0; yy < 10; yy++) for (var xx = 0; xx < 16; xx++) {
-      ctx.fillStyle = lavender(0.1 + imgVal((xx + 0.5) / 16, (yy + 0.5) / 10.7) * 0.6 * a);
-      ctx.fillRect(ix + xx * cs2 + 0.5, iy + yy * (ih / 10) + 0.5, cs2 - 1, ih / 10 - 1);
-    }
+    var iw = Math.min(W * 0.34, 220), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
+    ctx.fillStyle = 'rgba(8,10,24,.92)'; ctx.fillRect(ix, iy, iw, ih);
+    ditherFrame(ix, iy, iw, ih, Math.max(1.5, iw / 90), a);
     ctx.strokeStyle = lavender(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
+    // scrub bar: the camera position along the clip
+    var prog = (Math.sin(t * 0.6) + 1) / 2;
+    ctx.fillStyle = lavender(0.25 * a); ctx.fillRect(ix, iy + ih + 5, iw, 2);
+    ctx.fillStyle = lavender(0.9 * a); ctx.fillRect(ix, iy + ih + 5, iw * prog, 2);
     ctx.fillStyle = lavender(0.7 * a); ctx.font = '500 11px Outfit, system-ui, sans-serif';
-    ctx.fillText('input frame', ix, iy + ih + 14);
+    ctx.fillText('video frame', ix, iy + ih + 21);
+    var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
+    ctx.fillText(tc, ix + iw - ctx.measureText(tc).width, iy + ih + 21);
     // points with depth shading
     for (i = 0; i < N; i++) {
       var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);

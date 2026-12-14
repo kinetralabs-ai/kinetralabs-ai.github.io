@@ -189,7 +189,8 @@ function init() {
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
   })();
   const halo = new Sprite(new SpriteMaterial({ map: glowTex, blending: AdditiveBlending, depthWrite: false, transparent: true }));
-  halo.scale.set(0.75, 0.75, 1);
+  halo.scale.set(0.32, 0.32, 1);
+  halo.material.opacity = 0.55;
   orb.add(halo);
   orbit.add(orb);
 
@@ -230,7 +231,7 @@ function init() {
     transparent: true, depthWrite: false, blending: AdditiveBlending
   });
   const dust = new Points(dg, dustMat);
-  scene.add(dust);
+  // dust field removed: it read as generic 'space' decoration
 
   /* ---------- layout ---------- */
   let W = 1, H = 1;

@@ -21,7 +21,9 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 ## Brand notes
 
 - Logo: traced from the line mark on the brand board, stored once as `<path id="kl-rib">` in `index.html` and reused (header, hero fallback, contact, construction drawing, favicon).
-- Wordmark font: Comfortaa (600 for "kinetra", 300 for "labs"). The board is an image, so this is the closest open font we found, not a confirmed match.
+- The logo is interim. To swap in the official vector logo: replace the `d=""` of `#kl-rib` (64×40 viewBox) and the orb `<circle>` inside `<symbol id="kl-mark">`, then update the favicon data URI in `<head>`. The 3D ribbon in `src/hero3d.js` follows the same centre line (the `segs` array); adjust it only if the new shape differs a lot.
+- Restraint: no glows, drop shadows or gradient washes behind sections. Colour comes only from the logo ribbon, the orb and small accents.
+- Wordmark font: Comfortaa (700 for "kinetra", 300 for "labs"). The board is an image, so this is the closest open font we found, not a confirmed match.
 - Copy rule: nothing about customers, results, funding, partners or numbers until it is real.
 
 ## Rebuild the 3D hero
