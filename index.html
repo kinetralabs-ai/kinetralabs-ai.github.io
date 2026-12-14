@@ -118,41 +118,41 @@
       </div>
     </section>
 
-    <!-- APPROACH: approaches compared, barriers to using robots -->
+    <!-- APPROACH: the physics layer under robot models, barriers to using robots -->
     <section id="approach" class="band approach-band">
       <div class="wrap">
         <div class="band-head">
-          <h2>Three ways to get robots to work, and the one we chose.</h2>
-          <p class="lead">Most physical AI efforts today build VLA models, robot foundation models or world models. We combine existing models with physics and simulation instead. Every approach has costs, including ours.</p>
-          <p class="lead">This is the same platform as the <a href="#platform">video-to-twin pipeline below</a>: the twin is the simulation where the models reason and test a plan before a robot acts.</p>
+          <h2>Not another model. The physics layer under them.</h2>
+          <p class="lead">VLA and robot foundation models, world models and LLM or VLM planners decide what a robot should do. Kinetra Labs builds the layer underneath: a physics digital twin of a real scene, built from video. The models use it to train, to test and to check a plan before a robot acts.</p>
         </div>
 
-        <div class="compare" role="table" aria-label="Approaches compared">
-          <div class="cmp-row cmp-headrow" role="row">
-            <span class="cmp-rowhead" role="columnheader"><span class="sr-only">Aspect</span></span>
-            <div class="cmp-col" role="columnheader"><h3>VLA and robot foundation models</h3><p>See, then move directly</p></div>
-            <div class="cmp-col" role="columnheader"><h3>World models</h3><p>Predict the outcome before moving</p></div>
-            <div class="cmp-col cmp-ours" role="columnheader"><h3>Kinetra Labs</h3><p>LLM + VLM + physics + simulation</p></div>
+        <figure class="stack" aria-labelledby="stack-cap">
+          <figcaption id="stack-cap" class="sr-only">Three layers: robot models on top, the Kinetra Labs physics twin in the middle, real robots at the bottom.</figcaption>
+          <div class="layer layer-models">
+            <p class="layer-tag"><span class="layer-n">01</span>Robot models</p>
+            <ul class="layer-models-list">
+              <li><h3>VLA and robot foundation models</h3><p>A grasp checked in the twin before it runs.</p></li>
+              <li><h3>World models</h3><p>A physics reference to check predictions against.</p></li>
+              <li><h3>LLM&thinsp;&middot;&thinsp;VLM planners</h3><p>A plan tested virtually before the robot acts.</p></li>
+            </ul>
           </div>
-          <div class="cmp-row" role="row">
-            <span class="cmp-rowhead" role="rowheader">What it does</span>
-            <p class="cmp-cell" role="cell" data-col="VLA and robot foundation models">Takes images and instructions and outputs robot actions directly.</p>
-            <p class="cmp-cell" role="cell" data-col="World models">Imagines the result of an action in advance to judge a plan.</p>
-            <p class="cmp-cell cmp-ours" role="cell" data-col="Kinetra Labs">Is designed to understand the situation from language and images, run a physics simulation, and then act zero-shot: see, understand, plan, test virtually, execute.</p>
+          <p class="layer-link" aria-hidden="true"><span>train &middot; test &middot; check</span></p>
+          <div class="layer layer-twin">
+            <p class="layer-tag"><span class="layer-n">02</span>Kinetra Labs</p>
+            <div class="layer-body">
+              <h3>Physics twin built from real video</h3>
+              <p>The geometry, motion and physics of a real scene, rebuilt so many simulations can run side by side.</p>
+            </div>
           </div>
-          <div class="cmp-row" role="row">
-            <span class="cmp-rowhead" role="rowheader">Strength</span>
-            <p class="cmp-cell" role="cell" data-col="VLA and robot foundation models">Fast, continuous motion learned from demonstrations.</p>
-            <p class="cmp-cell" role="cell" data-col="World models">Compares attempts without trying them for real, and generates training data.</p>
-            <p class="cmp-cell cmp-ours" role="cell" data-col="Kinetra Labs">Aims to start without task-specific training data: compose models that already exist, check the plan in simulation first, and adapt to tasks it has not seen.</p>
+          <p class="layer-link" aria-hidden="true"><span>plans that held up</span></p>
+          <div class="layer layer-robots">
+            <p class="layer-tag"><span class="layer-n">03</span>Real robots</p>
+            <div class="layer-body">
+              <h3>Arms, mobile manipulators, humanoids</h3>
+              <p>The robot acts on a plan that has already run in the twin.</p>
+            </div>
           </div>
-          <div class="cmp-row" role="row">
-            <span class="cmp-rowhead" role="rowheader">Limits</span>
-            <p class="cmp-cell" role="cell" data-col="VLA and robot foundation models">Needs a lot of demonstration data; latency; retraining when the robot or environment changes.</p>
-            <p class="cmp-cell" role="cell" data-col="World models">Contact and friction accuracy and the gap to reality are hard; heavy compute; training is slow and expensive.</p>
-            <p class="cmp-cell cmp-ours" role="cell" data-col="Kinetra Labs">Reasoning can add latency, and the system is more complex than a single model.</p>
-          </div>
-        </div>
+        </figure>
         <div class="barriers">
           <div class="barriers-head">
             <h3>The barrier we want to lower</h3>
@@ -329,7 +329,7 @@
       <div class="wrap">
         <div class="band-head">
           <h2>Where this could apply.</h2>
-          <p class="lead">We are not building another robot or another single model. We are building a physics layer that sits on top of the robots and models that already exist. One example task for each:</p>
+          <p class="lead">We are not building another robot or another single model. We are building the physics layer between the models and the robots that already exist. One example task for each:</p>
         </div>
         <p class="apply-status"><strong>Possible applications, not deployments.</strong> Our work runs in simulation today.</p>
         <ul class="apply">
