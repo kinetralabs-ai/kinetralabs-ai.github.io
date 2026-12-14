@@ -1,0 +1,512 @@
+/* Kinetra Labs: page interactions (no dependencies).
+   - Name section: Kinetic + -tra toggles, construction drawing
+   - Pipeline: scroll-driven 2D canvas (Real → Reconstruct → Simulate → Train/Validate/Predict)
+*/
+(function () {
+  'use strict';
+  var reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var reduce = reduceMQ.matches;
+
+  /* ---------- Name: Kinetic + -tra ---------- */
+  var etym = document.querySelector('.etym');
+  if (etym) {
+    var parts = etym.querySelectorAll('.etym-part');
+    var pinned = '';
+    var show = function (p) {
+      etym.setAttribute('data-active', p);
+    };
+    parts.forEach(function (b) {
+      var p = b.getAttribute('data-part');
+      b.addEventListener('mouseenter', function () { show(p); });
+      b.addEventListener('mouseleave', function () { show(pinned); });
+      b.addEventListener('focus', function () { show(p); });
+      b.addEventListener('blur', function () { show(pinned); });
+      b.addEventListener('click', function () {
+        pinned = pinned === p ? '' : p;
+        parts.forEach(function (o) { o.setAttribute('aria-pressed', String(o.getAttribute('data-part') === pinned)); });
+        show(pinned);
+      });
+    });
+  }
+
+  /* ---------- Construction drawing: draws once when seen ---------- */
+  var construct = document.querySelector('.construct');
+  if (construct) {
+    if (reduce || !('IntersectionObserver' in window)) construct.classList.add('in');
+    else {
+      var cio = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { construct.classList.add('in'); cio.disconnect(); } });
+      }, { threshold: 0.35 });
+      cio.observe(construct);
+    }
+  }
+
+  /* ---------- Pipeline canvas ---------- */
+  var canvas = document.getElementById('pipe-canvas');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var labelEl = document.getElementById('pipe-label');
+  var hintEl = document.getElementById('pipe-hint');
+  var railEls = document.querySelectorAll('.pipe-rail li');
+  var steps = document.querySelectorAll('.step');
+  var LABELS = ['Real', 'Reconstruct', 'Simulate', 'Train, validate, predict'];
+  var HINTS = [
+    'Video frames are the input',
+    'Point cloud and camera path from SLAM',
+    'Deformable cloth. Drag across it to push the sphere',
+    'Parallel randomized rollouts'
+  ];
+
+  var COLS = 22, ROWS = 14, N = COLS * ROWS;
+  var px = new Float32Array(N), py = new Float32Array(N);
+  var ox = new Float32Array(N), oy = new Float32Array(N); // previous (Verlet)
+  var W = 0, H = 0, dpr = 1;
+  var stage = -1, stageT = 0; // time since stage change
+  var t = 0;
+  var running = false, visible = false;
+  var pointer = { x: -1e4, y: -1e4, px: -1e4, py: -1e4, active: false };
+  var ball = { x: 0, y: 0, r: 0 };
+
+  function resize() {
+    var r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (stage === 2) initCloth(true);
+    if (reduce || !running) drawStatic();
+  }
+
+  /* --- stage target layouts --- */
+  function frameRect() {
+    var fw = Math.min(W * 0.78, H * 0.78 * 1.5);
+    var fh = fw / 1.5;
+    return { x: (W - fw) / 2, y: (H - fh) / 2 + H * 0.03, w: fw, h: fh };
+  }
+  function targetReal(i, out) {
+    var f = frameRect();
+    var c = i % COLS, r = (i / COLS) | 0;
+    out[0] = f.x + (c + 0.5) * f.w / COLS;
+    out[1] = f.y + (r + 0.5) * f.h / ROWS;
+  }
+  // 3D scene: floor + box, rotating, perspective projection
+  var tmp3 = [0, 0, 0];
+  function scenePoint(i) {
+    var c = i % COLS, r = (i / COLS) | 0;
+    var u = c / (COLS - 1), v;
+    if (r < 5) { // box walls: perimeter param
+      v = r / 4;
+      var per = u * 4, side = Math.min(3, per | 0), f = per - side, s = 0.45;
+      var x, z;
+      if (side === 0) { x = -s + 2 * s * f; z = -s; }
+      else if (side === 1) { x = s; z = -s + 2 * s * f; }
+      else if (side === 2) { x = s - 2 * s * f; z = s; }
+      else { x = -s; z = s - 2 * s * f; }
+      tmp3[0] = x + 0.35; tmp3[1] = v * 0.8; tmp3[2] = z;
+    } else if (r < 7) { // box lid
+      v = (r - 5) / 1;
+      tmp3[0] = 0.35 - 0.45 + 0.9 * u; tmp3[1] = 0.8; tmp3[2] = -0.45 + 0.9 * v;
+    } else { // floor
+      v = (r - 7) / (ROWS - 8);
+      tmp3[0] = -1.7 + 3.4 * u; tmp3[1] = 0; tmp3[2] = -1.3 + 2.6 * v;
+    }
+    // jitter like real SLAM noise (deterministic)
+    var j = Math.sin(i * 12.9898) * 43758.5453; j = j - Math.floor(j);
+    var j2 = Math.sin(i * 78.233) * 12543.31; j2 = j2 - Math.floor(j2);
+    tmp3[1] += (j - 0.5) * 0.03;
+    if (r >= 7) { tmp3[0] += (j2 - 0.5) * 0.14; tmp3[2] += (j - 0.5) * 0.14; }
+    return tmp3;
+  }
+  function project(x, y, z, rot, out) {
+    var cs = Math.cos(rot), sn = Math.sin(rot);
+    var X = x * cs - z * sn, Z = x * sn + z * cs;
+    var pitch = 0.5, cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var Y = y - 0.3;
+    var Y2 = Y * cp - Z * sp, Z2 = Y * sp + Z * cp;
+    var d = 4.2, s = Math.min(W, H * 1.4) * 0.62;
+    var k = s / (d + Z2);
+    out[0] = W / 2 + X * k * 1.6;
+    out[1] = H * 0.56 - Y2 * k * 1.6;
+    out[2] = Z2;
+  }
+  function targetScene(i, out) {
+    var p = scenePoint(i);
+    project(p[0], p[1], p[2], t * 0.25 + 0.6, out);
+  }
+  function panelLayout() {
+    var cols = W > 520 ? 3 : 2, rows = cols === 3 ? 2 : 3;
+    var pad = 18, top = 52, bot = 44;
+    var pw = (W - pad * (cols + 1)) / cols, ph = (H - top - bot - pad * (rows - 1)) / rows;
+    return { cols: cols, rows: rows, pad: pad, top: top, pw: pw, ph: ph };
+  }
+  function trajParams(k) {
+    // deterministic per-environment variation (domain randomization)
+    var a = 0.9 + 0.12 * Math.sin(k * 2.3 + 1), v = 0.82 + 0.16 * Math.cos(k * 1.7);
+    return { a: a, v: v };
+  }
+  function trajPoint(k, s, L, out) {
+    var p = trajParams(k);
+    var x0 = L.x + L.w * 0.24, y0 = L.y + L.h * 0.62;
+    var vx = Math.cos(p.a) * p.v, vy = Math.sin(p.a) * p.v;
+    var g = 1.0;
+    var T = (vy + Math.sqrt(vy * vy + 2 * g * 0.23 / 1.1)) / g; // time of flight down to the floor
+    var tt = s * T;
+    out[0] = x0 + vx * tt * L.w * 0.6;
+    out[1] = Math.min(L.y + L.h * 0.85, y0 - (vy * tt - 0.5 * g * tt * tt) * L.h * 1.1);
+  }
+  function panelRect(k, P) {
+    var c = k % P.cols, r = (k / P.cols) | 0;
+    return { x: P.pad + c * (P.pw + P.pad), y: P.top + r * (P.ph + P.pad), w: P.pw, h: P.ph };
+  }
+  function targetRollout(i, out) {
+    var P = panelLayout();
+    var per = Math.ceil(N / 6);
+    var k = (i / per) | 0, j = i - k * per;
+    trajPoint(k, j / (per - 1), panelRect(k, P), out);
+  }
+
+  /* --- cloth --- */
+  var clothSpacing = 0, pinX = new Float32Array(COLS), pinY = 0;
+  function clothGeom() {
+    clothSpacing = Math.min(W * 0.7 / (COLS - 1), H * 0.66 / (ROWS - 1));
+    var cw = clothSpacing * (COLS - 1);
+    var x0 = (W - cw) / 2;
+    pinY = Math.max(H * 0.16, 52);
+    for (var c = 0; c < COLS; c++) pinX[c] = x0 + c * clothSpacing;
+    ball.r = Math.min(W, H) * 0.1;
+    if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) * 0.72; }
+  }
+  function initCloth(hard) {
+    clothGeom();
+    for (var i = 0; i < N; i++) {
+      if (hard) { var c = i % COLS, r = (i / COLS) | 0; px[i] = pinX[c]; py[i] = pinY + r * clothSpacing; }
+      ox[i] = px[i]; oy[i] = py[i];
+    }
+  }
+  function isPinned(i) { return i < COLS && (i % 3 === 0 || i === COLS - 1); }
+  function stepCloth(dt) {
+    var g = 900, damp = 0.985, i;
+    for (i = 0; i < N; i++) {
+      if (isPinned(i)) continue;
+      var vx = (px[i] - ox[i]) * damp, vy = (py[i] - oy[i]) * damp;
+      ox[i] = px[i]; oy[i] = py[i];
+      px[i] += vx; py[i] += vy + g * dt * dt;
+    }
+    // ball follows the pointer (spring), acts as collider
+    if (pointer.active) { ball.x += (pointer.x - ball.x) * 0.25; ball.y += (pointer.y - ball.y) * 0.25; }
+    else { ball.x += (W / 2 + Math.sin(t * 0.7) * W * 0.12 - ball.x) * 0.03; ball.y += (pinY + clothSpacing * (ROWS - 1) * 0.72 - ball.y) * 0.03; }
+    for (var it = 0; it < 4; it++) {
+      for (i = 0; i < N; i++) {
+        var c = i % COLS;
+        if (c < COLS - 1) constrain(i, i + 1);
+        if (i + COLS < N) constrain(i, i + COLS);
+      }
+      for (i = 0; i < COLS; i++) if (isPinned(i)) {
+        px[i] += (pinX[i] - px[i]) * 0.5; py[i] += (pinY - py[i]) * 0.5;
+      }
+      for (i = 0; i < N; i++) {
+        var dx = px[i] - ball.x, dy = py[i] - ball.y, d2 = dx * dx + dy * dy, R = ball.r + 6;
+        if (d2 < R * R && d2 > 1e-6) { var d = Math.sqrt(d2); px[i] = ball.x + dx / d * R; py[i] = ball.y + dy / d * R; }
+      }
+    }
+  }
+  function constrain(a, b) {
+    var dx = px[b] - px[a], dy = py[b] - py[a];
+    var d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+    var diff = (d - clothSpacing) / d * 0.5;
+    var pa = isPinned(a), pb = isPinned(b);
+    if (pa && pb) return;
+    if (pa) { px[b] -= dx * diff * 2; py[b] -= dy * diff * 2; return; }
+    if (pb) { px[a] += dx * diff * 2; py[a] += dy * diff * 2; return; }
+    px[a] += dx * diff; py[a] += dy * diff; px[b] -= dx * diff; py[b] -= dy * diff;
+  }
+
+  /* --- drawing --- */
+  var out = [0, 0, 0];
+  function lavender(a) { return 'rgba(201,196,255,' + a + ')'; }
+
+  function update(dt) {
+    t += dt; stageT += dt;
+    if (stage === 2) { stepCloth(1 / 60); return; }
+    var k = 1 - Math.pow(0.0015, dt); // frame-rate independent easing
+    for (var i = 0; i < N; i++) {
+      target(i, out);
+      px[i] += (out[0] - px[i]) * k; py[i] += (out[1] - py[i]) * k;
+    }
+  }
+  function target(i, o) {
+    if (stage === 0) targetReal(i, o);
+    else if (stage === 1) targetScene(i, o);
+    else targetRollout(i, o);
+  }
+  function snap() {
+    for (var i = 0; i < N; i++) { target(i, out); px[i] = out[0]; py[i] = out[1]; }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    var a = reduce ? 1 : Math.min(1, stageT / 0.8); // decoration fade-in
+    if (stage === 0) drawReal(a);
+    else if (stage === 1) drawScene(a);
+    else if (stage === 2) drawCloth(a);
+    else drawRollout(a);
+  }
+
+  function imgVal(u, v) {
+    // a simple synthetic "photo": a box on a table with a ball
+    var val = 0.18 + 0.1 * v;
+    if (v > 0.62) val = 0.32 + 0.05 * Math.sin(u * 20);
+    if (u > 0.52 && u < 0.78 && v > 0.32 && v < 0.66) val = 0.85;
+    var dx = u - 0.3, dy = v - 0.52; if (dx * dx * 2.2 + dy * dy < 0.012) val = 1;
+    return val;
+  }
+  function drawReal(a) {
+    var f = frameRect(), i;
+    var scan = (t * 0.35) % 1;
+    var cell = Math.min(f.w / COLS, f.h / ROWS) * 0.72;
+    for (i = 0; i < N; i++) {
+      var c = i % COLS, r = (i / COLS) | 0;
+      var u = (c + 0.5) / COLS, v = (r + 0.5) / ROWS;
+      var b = imgVal(u, v);
+      var near = Math.max(0, 1 - Math.abs(v - scan) * 8);
+      ctx.fillStyle = lavender(Math.min(1, 0.12 + b * 0.7 + near * 0.35));
+      ctx.fillRect(px[i] - cell / 2, py[i] - cell / 2, cell, cell);
+    }
+    // frame + corner brackets
+    ctx.strokeStyle = lavender(0.5 * a); ctx.lineWidth = 1.5;
+    var L = 18;
+    [[f.x, f.y, 1, 1], [f.x + f.w, f.y, -1, 1], [f.x, f.y + f.h, 1, -1], [f.x + f.w, f.y + f.h, -1, -1]].forEach(function (q) {
+      ctx.beginPath(); ctx.moveTo(q[0] + L * q[2], q[1]); ctx.lineTo(q[0], q[1]); ctx.lineTo(q[0], q[1] + L * q[3]); ctx.stroke();
+    });
+    // scan line
+    ctx.fillStyle = lavender(0.25 * a);
+    ctx.fillRect(f.x, f.y + scan * f.h, f.w, 1.5);
+    // rec dot
+    ctx.fillStyle = 'rgba(255,140,170,' + (0.5 + 0.5 * Math.sin(t * 4)) * a + ')';
+    ctx.beginPath(); ctx.arc(f.x + f.w - 12, f.y + 14, 4, 0, 6.283); ctx.fill();
+  }
+
+  function drawScene(a) {
+    var i;
+    // camera path (SLAM trajectory)
+    ctx.strokeStyle = lavender(0.35 * a); ctx.lineWidth = 1.2; ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    var rot = t * 0.25 + 0.6;
+    for (i = 0; i <= 40; i++) {
+      var th = -0.9 + i / 40 * 1.8;
+      project(Math.sin(th) * 1.75, 1.25 + 0.15 * Math.sin(th * 3), -Math.cos(th) * 1.75, rot, out);
+      if (i === 0) ctx.moveTo(out[0], out[1]); else ctx.lineTo(out[0], out[1]);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+    // moving camera frustum
+    var thc = Math.sin(t * 0.6) * 0.9;
+    project(Math.sin(thc) * 1.75, 1.25 + 0.15 * Math.sin(thc * 3), -Math.cos(thc) * 1.75, rot, out);
+    var cx = out[0], cy = out[1];
+    project(0.2, 0.3, 0, rot, out);
+    var ang = Math.atan2(out[1] - cy, out[0] - cx);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+    ctx.strokeStyle = lavender(0.9 * a); ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, -12); ctx.lineTo(22, 12); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 6.283); ctx.fill();
+    // reconstructed box edges
+    var bx = [[-0.1, 0, -0.45], [0.8, 0, -0.45], [0.8, 0, 0.45], [-0.1, 0, 0.45]];
+    ctx.strokeStyle = lavender(0.55 * a); ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (var e = 0; e < 4; e++) {
+      var p0 = bx[e], p1 = bx[(e + 1) % 4];
+      project(p0[0], 0, p0[2], rot, out); var ax = out[0], ay = out[1];
+      project(p1[0], 0, p1[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
+      project(p0[0], 0.8, p0[2], rot, out); ax = out[0]; ay = out[1];
+      project(p1[0], 0.8, p1[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
+      project(p0[0], 0, p0[2], rot, out); ax = out[0]; ay = out[1];
+      project(p0[0], 0.8, p0[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
+    }
+    ctx.stroke();
+    // input frame inset (the video frame this scene came from)
+    var iw = Math.min(W * 0.26, 150), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
+    ctx.fillStyle = 'rgba(8,10,24,.85)'; ctx.fillRect(ix, iy, iw, ih);
+    var cs2 = iw / 16;
+    for (var yy = 0; yy < 10; yy++) for (var xx = 0; xx < 16; xx++) {
+      ctx.fillStyle = lavender(0.1 + imgVal((xx + 0.5) / 16, (yy + 0.5) / 10.7) * 0.6 * a);
+      ctx.fillRect(ix + xx * cs2 + 0.5, iy + yy * (ih / 10) + 0.5, cs2 - 1, ih / 10 - 1);
+    }
+    ctx.strokeStyle = lavender(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
+    ctx.fillStyle = lavender(0.7 * a); ctx.font = '500 11px Outfit, system-ui, sans-serif';
+    ctx.fillText('input frame', ix, iy + ih + 14);
+    // points with depth shading
+    for (i = 0; i < N; i++) {
+      var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
+      var depth = Math.max(0, Math.min(1, (out[2] + 2) / 4));
+      ctx.fillStyle = lavender(0.95 - depth * 0.6);
+      var s = 2.6 - depth * 1.2;
+      ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
+    }
+  }
+
+  function drawCloth(a) {
+    var i, c;
+    // springs coloured by strain (drawn first; the sphere sits in front)
+    ctx.lineWidth = 1.1;
+    for (i = 0; i < N; i++) {
+      c = i % COLS;
+      if (c < COLS - 1) seg(i, i + 1);
+      if (i + COLS < N) seg(i, i + COLS);
+    }
+    // ball (collider)
+    var gr = ctx.createRadialGradient(ball.x - ball.r * 0.35, ball.y - ball.r * 0.35, ball.r * 0.1, ball.x, ball.y, ball.r);
+    gr.addColorStop(0, '#ffffff');
+    gr.addColorStop(0.55, '#b9b3f0');
+    gr.addColorStop(1, '#4a4396');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 6.283); ctx.fill();
+    // pins
+    ctx.fillStyle = '#fff';
+    for (i = 0; i < COLS; i++) if (isPinned(i)) { ctx.beginPath(); ctx.arc(px[i], py[i], 2.6, 0, 6.283); ctx.fill(); }
+    // equation tag
+    ctx.fillStyle = lavender(0.65 * a);
+    ctx.font = '500 13px Outfit, system-ui, sans-serif';
+    if (W < 520) return;
+    ctx.textAlign = 'right';
+    ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
+    ctx.textAlign = 'left';
+  }
+  function seg(i, j) {
+    var dx = px[j] - px[i], dy = py[j] - py[i];
+    var strain = Math.min(1, Math.abs(Math.sqrt(dx * dx + dy * dy) / clothSpacing - 1) * 6);
+    var r = 190 + 65 * strain | 0, g = 184 + 71 * strain | 0, b = 255;
+    ctx.strokeStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.55 + strain * 0.45) + ')';
+    ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[j], py[j]); ctx.stroke();
+  }
+
+  function drawRollout(a) {
+    var P = panelLayout(), per = Math.ceil(N / 6), k, i;
+    ctx.font = '500 12px Outfit, system-ui, sans-serif';
+    for (k = 0; k < 6; k++) {
+      var L = panelRect(k, P);
+      // hazard zone: a wall on the right of each panel at a varied height
+      var hz = { x: L.x + L.w * (0.6 + 0.1 * ((k * 0.53) % 1)), y: L.y + L.h * (0.45 + 0.25 * ((k * 0.37) % 1)), w: L.w * 0.07 };
+      hz.h = L.y + L.h * 0.85 - hz.y;
+      // does the predicted path enter the hazard?
+      var hit = false;
+      for (var s = 0; s <= 1; s += 0.02) {
+        trajPoint(k, s, L, out);
+        if (out[0] > hz.x && out[0] < hz.x + hz.w && out[1] > hz.y) { hit = true; break; }
+      }
+      ctx.strokeStyle = lavender(0.22 * a); ctx.lineWidth = 1;
+      roundRect(L.x, L.y, L.w, L.h, 10); ctx.stroke();
+      ctx.fillStyle = hit ? 'rgba(255,150,170,' + 0.22 * a + ')' : lavender(0.1 * a);
+      ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
+      ctx.strokeStyle = lavender(0.25 * a);
+      ctx.beginPath(); ctx.moveTo(L.x + 8, L.y + L.h * 0.85); ctx.lineTo(L.x + L.w - 8, L.y + L.h * 0.85); ctx.stroke();
+      ctx.fillStyle = hit ? 'rgba(255,170,190,' + 0.9 * a + ')' : lavender(0.75 * a);
+      ctx.fillText('env ' + (k + 1) + (hit ? '  unsafe' : '  ok'), L.x + 10, L.y + 18);
+      // a simple two-link arm releasing the object
+      trajPoint(k, 0, L, out);
+      var ax0 = out[0], ay0 = out[1] + 5;
+      var bx0 = L.x + L.w * 0.1, by0 = L.y + L.h * 0.85;
+      var ex = L.x + L.w * 0.08, ey = L.y + L.h * 0.5;
+      ctx.strokeStyle = lavender(0.85 * a); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(bx0, by0); ctx.lineTo(ex, ey); ctx.lineTo(ax0, ay0); ctx.stroke();
+      ctx.lineWidth = 1; ctx.lineCap = 'butt';
+      ctx.fillStyle = lavender(0.9 * a);
+      ctx.beginPath(); ctx.arc(ex, ey, 2.6, 0, 6.283); ctx.fill();
+      ctx.fillRect(bx0 - 7, by0 - 3, 14, 3);
+      // moving object along predicted path
+      var phase = ((t * 0.45 + k * 0.17) % 1.25);
+      trajPoint(k, Math.min(1, phase), L, out);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(out[0], out[1], 4.5, 0, 6.283); ctx.fill();
+    }
+    // prediction dots (the morphing points)
+    for (i = 0; i < N; i++) {
+      ctx.fillStyle = lavender(0.55);
+      ctx.beginPath(); ctx.arc(px[i], py[i], 1.4, 0, 6.283); ctx.fill();
+    }
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function drawStatic() {
+    if (!W) return;
+    if (stage === 2) {
+      // still frame: cloth hangs freely, sphere rests just below it
+      var saved = { x: pointer.x, y: pointer.y, active: pointer.active };
+      initCloth(true);
+      pointer.active = true; pointer.x = W * 0.58; pointer.y = pinY + clothSpacing * (ROWS - 1) + ball.r * 1.15;
+      ball.x = pointer.x; ball.y = pointer.y;
+      for (var s = 0; s < 240; s++) stepCloth(1 / 60);
+      pointer.x = saved.x; pointer.y = saved.y; pointer.active = saved.active;
+    }
+    else snap();
+    stageT = 10; draw();
+  }
+
+  function setStage(s) {
+    if (s === stage) return;
+    var prev = stage;
+    stage = s; stageT = 0;
+    labelEl.textContent = LABELS[s];
+    hintEl.textContent = HINTS[s];
+    railEls.forEach(function (el, i) { el.classList.toggle('on', i === s); });
+    steps.forEach(function (el) { el.classList.toggle('active', +el.getAttribute('data-stage') === s); });
+    if (s === 2) initCloth(prev === 2);
+    if (reduce || !running) drawStatic();
+  }
+
+  /* --- loop --- */
+  var last = 0, raf = 0;
+  function frame(now) {
+    raf = 0;
+    if (!visible || document.hidden) { running = false; return; }
+    var dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    update(dt); draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function start() {
+    if (reduce || raf) return;
+    running = true; last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* --- pointer --- */
+  function setPointer(e) {
+    var r = canvas.getBoundingClientRect();
+    pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top;
+    pointer.active = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= r.width && pointer.y <= r.height;
+  }
+  canvas.addEventListener('pointermove', setPointer);
+  canvas.addEventListener('pointerdown', setPointer);
+  canvas.addEventListener('pointerleave', function () { pointer.active = false; });
+  canvas.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') pointer.active = false; });
+
+  /* --- stage selection by scroll / click --- */
+  steps.forEach(function (el) {
+    el.querySelector('.step-head').addEventListener('click', function () {
+      setStage(+el.getAttribute('data-stage'));
+      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    });
+  });
+  if ('IntersectionObserver' in window) {
+    var sio = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) setStage(+e.target.getAttribute('data-stage')); });
+    }, { rootMargin: window.matchMedia('(max-width: 960px)').matches ? '-62% 0px -33% 0px' : '-45% 0px -45% 0px' });
+    steps.forEach(function (el) { sio.observe(el); });
+    var vio = new IntersectionObserver(function (es) {
+      visible = es[0].isIntersecting;
+      if (visible) start();
+    });
+    vio.observe(canvas);
+  } else { visible = true; }
+
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
+  reduceMQ.addEventListener && reduceMQ.addEventListener('change', function (e) { reduce = e.matches; if (!reduce) start(); else drawStatic(); });
+
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+  window.addEventListener('resize', resize);
+  resize();
+  setStage(0);
+  snap();
+  start();
+})();

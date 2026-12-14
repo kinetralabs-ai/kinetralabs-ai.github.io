@@ -1,31 +1,38 @@
 # Kinetra Labs homepage
 
-One-page static site for **Kinetra Labs (키네트라랩스)** — https://kinetralabs.ai
-Plain HTML/CSS, no build step. Served by GitHub Pages from the `main` branch root.
+One-page static site for **Kinetra Labs (키네트라랩스)**: https://kinetralabs.ai
+Plain HTML/CSS/JS, no build step needed to serve. Served by GitHub Pages from the `main` branch root.
+Everything is self-hosted: no CDN, no external scripts, no trackers.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `index.html` | All page content |
-| `style.css` | All styling (colors are CSS variables at the top) |
-| `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`) — do not delete |
+| `index.html` | All page content, plus the logo as inline SVG (`#kl-rib` path, `#kl-mark` symbol) |
+| `style.css` | All styling (brand colors are CSS variables at the top) |
+| `js/main.js` | Name toggles, logo construction drawing, scroll-driven real2sim pipeline canvas (plain JS) |
+| `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
+| `src/hero3d.js` | Source of the 3D hero: ribbon + orbiting orb, pointer/touch/scroll interaction |
+| `fonts/` | Comfortaa (wordmark) and Outfit (text), both SIL OFL, licenses included |
+| `vendor/three-LICENSE.txt` | three.js MIT license (three.js is bundled into `js/hero.js`) |
+| `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`). Do not delete |
 | `.nojekyll` | Tells Pages to serve files as-is |
 
-## Where to edit copy (all in `index.html`)
+## Brand notes
 
-All copy is intentionally short placeholder text. Nothing about customers, results or numbers is claimed — keep it that way until it's real.
+- Logo: traced from the line mark on the brand board, stored once as `<path id="kl-rib">` in `index.html` and reused (header, hero fallback, contact, construction drawing, favicon).
+- Wordmark font: Comfortaa (600 for "kinetra", 300 for "labs"). The board is an image, so this is the closest open font we found, not a confirmed match.
+- Copy rule: nothing about customers, results, funding, partners or numbers until it is real.
 
-| Section | Look for | What to change |
-|---|---|---|
-| Page title / SEO | `<title>`, `meta name="description"`, `og:*` in `<head>` | Title and one-line description |
-| Hero | `<!-- HERO -->` | `.tagline` (English one-liner), `.tagline-ko` (Korean line) |
-| What we do | `<!-- WHAT WE DO -->` | `.lead` sentence and the three `.card` titles/descriptions |
-| Team | `<!-- TEAM -->` | Each `.person`: initials in `.avatar`, name in `<h3>`, role in `<p>`. Copy/delete blocks to change count. To use a photo, replace the `.avatar` div with `<img class="avatar" src="..." alt="Name">`. |
-| Contact | `<!-- CONTACT -->` | Email address (both `href="mailto:..."` and the visible text) |
-| Footer | `<footer>` | Copyright line |
+## Rebuild the 3D hero
 
-Brand colors: edit `--accent`, `--bg`, etc. at the top of `style.css`.
+```sh
+npm pack three@0.187.0 && tar -xzf three-0.187.0.tgz   # gives ./package
+npx esbuild@0.28.2 src/hero3d.js --bundle --minify --format=esm --target=es2020 \
+  --alias:three=./package/build/three.module.js --legal-comments=eof --outfile=js/hero.js
+```
+
+Behaviour: no WebGL → the static SVG logo stays. `prefers-reduced-motion` → one still frame, and the pipeline shows still images per stage.
 
 ## Preview locally
 
