@@ -184,7 +184,7 @@
   /* --- cloth --- */
   var clothSpacing = 0, pinX = new Float32Array(COLS), pinY = 0;
   function clothGeom() {
-    pinY = Math.max(H * 0.2, W < 520 ? 78 : 56);
+    pinY = Math.max(H * 0.2, W < 520 ? 94 : 56); // clear of the caption, which wraps to two lines on narrow frames
     clothSpacing = Math.min(W * 0.7 / (COLS - 1), (H - pinY - 30) / (ROWS - 1) / 1.12);
     var cw = clothSpacing * (COLS - 1);
     var x0 = (W - cw) / 2;
@@ -224,6 +224,12 @@
         var dx = px[i] - ball.x, dy = py[i] - ball.y, d2 = dx * dx + dy * dy, R = ball.r + 6;
         if (d2 < R * R && d2 > 1e-6) { var d = Math.sqrt(d2); px[i] = ball.x + dx / d * R; py[i] = ball.y + dy / d * R; }
       }
+      // keep the cloth inside the frame and below the caption row
+      var top = Math.min(pinY, 44);
+      for (i = COLS; i < N; i++) {
+        if (py[i] < top) py[i] = top; else if (py[i] > H - 6) py[i] = H - 6;
+        if (px[i] < 6) px[i] = 6; else if (px[i] > W - 6) px[i] = W - 6;
+      }
     }
   }
   function constrain(a, b) {
@@ -243,7 +249,17 @@
 
   function update(dt) {
     t += dt; stageT += dt;
-    if (stage === 2) { stepCloth(1 / 60); return; }
+    if (stage === 2) {
+      if (stageT < 0.6) { // morph the points into the hanging cloth first, so it never starts tangled
+        var e = 1 - Math.pow(0.0008, dt);
+        for (var m = 0; m < N; m++) {
+          var gx = pinX[m % COLS], gy = pinY + ((m / COLS) | 0) * clothSpacing;
+          px[m] += (gx - px[m]) * e; py[m] += (gy - py[m]) * e; ox[m] = px[m]; oy[m] = py[m];
+        }
+        return;
+      }
+      stepCloth(1 / 60); return;
+    }
     var k = 1 - Math.pow(0.0015, dt); // frame-rate independent easing
     for (var i = 0; i < N; i++) {
       target(i, out);
@@ -531,10 +547,21 @@
     });
   });
   if ('IntersectionObserver' in window) {
-    var sio = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) setStage(+e.target.getAttribute('data-stage')); });
-    }, { rootMargin: window.matchMedia('(max-width: 960px)').matches ? '-62% 0px -33% 0px' : '-45% 0px -45% 0px' });
-    steps.forEach(function (el) { sio.observe(el); });
+    // the trigger band depends on whether the pipeline is stacked (one column) or side by side;
+    // rebuild it when that changes (rotation, folding, resizing)
+    var pipeEl = document.querySelector('.pipe'), sio = null, stacked = null;
+    var watchSteps = function () {
+      var st = getComputedStyle(pipeEl).gridTemplateColumns.trim().split(/\s+/).length === 1;
+      if (st === stacked) return;
+      stacked = st;
+      if (sio) sio.disconnect();
+      sio = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) setStage(+e.target.getAttribute('data-stage')); });
+      }, { rootMargin: stacked ? '-62% 0px -33% 0px' : '-45% 0px -45% 0px' });
+      steps.forEach(function (el) { sio.observe(el); });
+    };
+    watchSteps();
+    window.addEventListener('resize', watchSteps);
     var vio = new IntersectionObserver(function (es) {
       visible = es[0].isIntersecting;
       if (visible) start();

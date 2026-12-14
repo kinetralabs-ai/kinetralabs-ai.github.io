@@ -52,6 +52,9 @@ strong { font-weight: 600; }
 
 .lead { color: var(--graphite); font-size: 1.125rem; max-width: 60ch; }
 .ko { color: var(--grey); font-size: .92em; }
+[lang="ko"], .ko { word-break: keep-all; overflow-wrap: break-word; }
+p, dd, li, h1, h2, h3 { text-wrap: pretty; }
+.etym-desc [lang="ko"] { white-space: nowrap; }
 
 /* NAV */
 .nav { position: fixed; inset: 0 0 auto; z-index: 50; background: var(--paper); border-bottom: 1px solid var(--rule); }
@@ -77,12 +80,12 @@ section[id] { scroll-margin-top: 60px; }
 .btn.ghost:hover { background: var(--black); color: var(--white); }
 
 /* HERO */
-.hero { position: relative; min-height: 100vh; min-height: 100svh; padding-top: 60px; display: flex; align-items: center; overflow: hidden; }
-.hero-sim { position: absolute; top: 60px; right: 0; bottom: 0; width: 56%; }
+.hero { --sim-w: 56%; position: relative; min-height: 100vh; min-height: 100svh; padding-top: 60px; display: flex; align-items: center; overflow: hidden; }
+.hero-sim { position: absolute; top: 60px; right: 0; bottom: 0; width: var(--sim-w); max-height: calc(100vh - 60px); max-height: calc(100svh - 60px); }
 #hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
 .hero-fallback { position: absolute; left: 8%; top: 16%; width: 80%; height: auto; fill: none; stroke: var(--black); stroke-width: .8; opacity: .7; }
 .webgl .hero-fallback { display: none; }
-.sim-readout { position: absolute; right: max(28px, calc((100vw - var(--max)) / 2 + 28px)); bottom: 15%; margin: 0; font-size: .82rem; color: var(--grey); font-variant-numeric: tabular-nums; }
+.sim-readout { position: absolute; right: max(28px, calc((100vw - var(--max)) / 2 + 28px)); bottom: 15%; margin: 0; font-size: .82rem; color: var(--grey); font-variant-numeric: tabular-nums; max-width: calc(100% - 56px); text-align: right; }
 .hero-content { position: relative; z-index: 2; width: 100%; pointer-events: none; padding-top: 56px; padding-bottom: 72px; }
 .hero-content > * { max-width: 34rem; }
 .hero-content h1 { max-width: 13ch; }
@@ -189,23 +192,96 @@ section[id] { scroll-margin-top: 60px; }
 .wordmark.small { color: var(--black); height: 16px; }
 
 /* RESPONSIVE */
-@media (max-width: 960px) {
-  .hero { flex-direction: column; align-items: stretch; }
-  .hero-sim { position: relative; top: 0; width: 100%; height: 34vh; min-height: 230px; max-height: 300px; }
-  .hero-content { padding-top: 8px; }
+/* HERO: side by side from small tablets up, including near-square screens (unfolded foldables)
+   and landscape phones. The text column and the cloth share the width without overlapping. */
+@media (max-width: 1240px) {
+  .hero { --sim-w: 52%; }
+  .hero-content > * { max-width: min(34rem, calc(48vw - 52px)); }
+  .hero-content h1 { font-size: clamp(2rem, 4.7vw, 3.6rem); max-width: 14ch; }
+  .sim-readout { right: 28px; }
+}
+/* Side-by-side on portrait-ish screens (unfolded foldables): don't stretch the hero to the
+   full height; keep the text and the cloth together in the upper part of the screen. */
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  .hero { min-height: min(100svh, max(600px, 72svh)); }
+}
+/* HERO stacked: phones in portrait and tall portrait tablets. The cloth sits below the header
+   with clear space, and the headline and buttons stay on the first screen. */
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .hero-sim { position: relative; top: auto; width: 100%; height: clamp(190px, 33svh, 440px); margin-top: clamp(12px, 2.5svh, 28px); }
   .sim-readout { display: none; }
-  .hero-content { padding-top: 12px; padding-bottom: 48px; }
-  .hero-content h1 { font-size: clamp(2rem, 8.4vw, 2.6rem); }
+  .hero > .hero-content { padding-top: clamp(4px, 1.5svh, 20px); padding-bottom: 48px; }
+  .hero-content > * { max-width: 36rem; }
+  .hero-content h1 { font-size: clamp(2rem, 7.2vw, 3.4rem); max-width: 15ch; }
+}
+
+@media (max-width: 960px) {
   .step { border-left: 0; padding-left: 0; }
   .why-head, .why-grid, .meaning { grid-template-columns: 1fr; }
   .meaning { gap: 32px; }
+  .scen { grid-template-columns: 1fr; }
+  .use { grid-template-columns: 1fr; gap: 6px; }
+}
+/* Tall portrait tablets: a bigger cloth, there is room for it above the fold */
+@media (min-width: 600px) and (max-width: 860px) and (max-aspect-ratio: 3/4) {
+  .hero-sim { height: clamp(300px, 38svh, 500px); }
+}
+/* Stacked on tablets: centre the cloth over the text column so they read as one block */
+@media (min-width: 600px) and (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .hero-sim { width: min(100%, calc(36rem + 56px)); }
+}
+/* Phones in portrait: a shorter cloth and tighter body copy so the buttons make the first screen. */
+@media (max-width: 559px) {
+  .hero-sim { height: clamp(160px, 27svh, 280px); }
+  .hero-content h1 { margin-bottom: .5em; }
+  .hero-sub { font-size: 1rem; line-height: 1.5; margin-bottom: .8em; }
+  .hero-sub.ko { margin-bottom: 1.3rem; }
+}
+@media (max-width: 559px) and (max-height: 640px) {
+  .hero-sim { height: clamp(100px, 17svh, 200px); margin-top: 26px; }
+  .hero > .hero-content { padding-top: 0; }
+  .hero-content h1 { font-size: 1.72rem; margin-bottom: .45em; }
+  .hero-sub { font-size: .92rem; line-height: 1.42; margin-bottom: .6em; }
+  .hero-sub.ko { margin-bottom: .9rem; }
+}
+@media (max-width: 359px) {
+  .hero .btn { padding: 12px 14px; }
+}
+/* Landscape phones: side by side, compact type, buttons right under the headline. */
+@media (max-height: 520px) and (min-width: 560px) and (orientation: landscape) {
+  .hero { align-items: flex-start; --sim-w: 44%; }
+  .hero-content > * { max-width: min(30rem, calc(56vw - 48px)); }
+  .hero .btn { padding: 10px 14px; font-size: .92rem; }
+  .hero > .hero-content { display: flex; flex-direction: column; padding-top: 22px; padding-bottom: 36px; }
+  .hero-content h1 { font-size: clamp(1.7rem, 3.9vw, 2.4rem); margin-bottom: .5em; }
+  .hero-content .cta { order: 1; margin-bottom: 1.2rem; }
+  .hero-sub, .hero-sub.ko { order: 2; font-size: .95rem; line-height: 1.5; margin-bottom: .7em; }
+  .hero-hint { order: 3; margin-top: 10px; }
+  .sim-readout { display: none; }
+}
+@media (max-width: 1100px) {
+  .why-head, .why-grid { grid-template-columns: 1fr; }
+  .why-item dd { max-width: 62ch; }
+}
+@media (max-width: 960px) {
+  .meaning-copy { max-width: 40rem; padding-top: 0; }
+}
+/* Pipeline: stays side by side down to 861px (unfolded foldables, landscape tablets) */
+@media (max-width: 1100px) and (min-width: 861px) {
+  .pipe { gap: 40px; grid-template-columns: 1.1fr .9fr; }
+}
+/* Pipeline stacked: portrait phones and tablets, and portrait-ish unfolded foldables */
+@media (max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1) {
   .pipe { grid-template-columns: 1fr; gap: 0; }
   .pipe-stage { top: 60px; z-index: 3; padding: 12px 0 28px; background: linear-gradient(180deg, var(--black) 82%, rgba(0,0,0,0)); }
   .pipe-frame { height: min(40vh, 66vw); }
-  .step { min-height: 50vh; padding-top: 40vh; }
+  .step { min-height: 50vh; padding-top: 24vh; }
   .step:first-child { min-height: 40vh; padding-top: 28px; }
-  .scen { grid-template-columns: 1fr; }
-  .use { grid-template-columns: 1fr; gap: 6px; }
+}
+@media (max-width: 359px) {
+  .nav .brand .wordmark { height: 16px; }
+  .nav .nav-inner nav { gap: 0; }
 }
 @media (max-width: 640px) {
   .wrap { padding: 0 20px; }
@@ -216,6 +292,20 @@ section[id] { scroll-margin-top: 60px; }
   .why-item { grid-template-columns: 1fr; gap: 6px; padding: 22px 0; }
   .status { flex-direction: column; align-items: flex-start; }
   .etym-parts { grid-template-columns: 1fr; }
+  .pipe-hud { flex-direction: column; gap: 2px; }
+  .pipe-hint { text-align: left; font-size: .78rem; }
+}
+
+/* Landscape phones: pipeline side by side so the canvas uses the full height */
+@media (max-height: 520px) and (min-width: 560px) and (orientation: landscape) {
+  .pipe { grid-template-columns: 1.1fr .9fr; gap: 28px; }
+  .pipe-stage { top: 72px; padding: 0; background: none; }
+  .pipe-frame { height: calc(100svh - 96px); }
+  .step, .step:first-child, .step:last-child { min-height: 80svh; padding: 12px 0; }
+  .step-head { margin-bottom: 6px; }
+  .step h3 { font-size: 1.2rem; margin-bottom: .4em; }
+  .step p, .ticks { font-size: .92rem; line-height: 1.45; }
+  .ticks li { margin-bottom: 4px; }
   .pipe-hud { flex-direction: column; gap: 2px; }
   .pipe-hint { text-align: left; font-size: .78rem; }
 }

@@ -183,6 +183,8 @@ function init() {
     aim(e);
   });
   window.addEventListener('pointerup', (e) => { pointerDown = false; if (e.pointerType !== 'mouse') retract(); });
+  // a vertical touch drag becomes a page scroll (touch-action: pan-y); the browser then cancels the pointer
+  window.addEventListener('pointercancel', () => { pointerDown = false; retract(); });
   canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') retract(); });
 
   /* ---------- layout ---------- */
@@ -194,13 +196,30 @@ function init() {
     camera.aspect = w / h;
     // fit the cloth (about 4.6 wide, 3.4 tall once it hangs) at any aspect
     const t = Math.tan((camera.fov * Math.PI / 180) / 2);
-    const zH = 2.05 / t, zW = 2.75 / (t * camera.aspect);
+    // narrow, tall boxes (side by side on unfolded foldables) get tighter side margins
+    const zH = 2.05 / t, zW = (camera.aspect < 0.8 ? 2.45 : 2.75) / (t * camera.aspect);
     const dist = Math.max(zH, zW);
     // a slight three-quarter view so the folds read in depth
     camera.position.set(dist * 0.28, dist * 0.12 - 0.2, dist * 0.96);
     camera.lookAt(look);
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
     if (reduce) still();
+    placeReadout(h);
+  }
+  // keep the readout caption just under the cloth instead of at the bottom of a tall box
+  const pv = new Vector3();
+  function placeReadout(h) {
+    if (!readout || getComputedStyle(readout).display === 'none') return;
+    let low = -1;
+    for (let i = 0; i < CX; i++) {
+      const k = idx(i, CY - 1) * 3;
+      pv.set(pos[k], pos[k + 1], pos[k + 2]).project(camera);
+      low = Math.max(low, (1 - pv.y) / 2);
+    }
+    const y = Math.min(h - 40, low * h + 28);
+    readout.style.top = Math.round(y) + 'px';
+    readout.style.bottom = 'auto';
   }
 
   /* ---------- loop ---------- */
@@ -227,6 +246,7 @@ function init() {
     frames++; fpsT += dt;
     if (fpsT > 1 && readout) {
       readout.textContent = info(`Verlet integration at 120 Hz, drawing ${Math.round(frames / fpsT)} fps`);
+      placeReadout(host.clientHeight);
       frames = 0; fpsT = 0;
     }
     raf = requestAnimationFrame(frame);
@@ -241,7 +261,20 @@ function init() {
   new IntersectionObserver((es) => { visible = es[0].isIntersecting; if (visible) start(); }).observe(host);
   document.addEventListener('visibilitychange', start);
   reduceMQ.addEventListener?.('change', (e) => { reduce = e.matches; if (reduce) still(); else start(); });
-  window.addEventListener('resize', layout);
+  // redraw at the new size whenever the cloth's box changes: rotation, folding or unfolding, window resize
+  let lw = 0, lh = 0, pend = 0;
+  const relayout = () => {
+    pend = 0;
+    const r = host.getBoundingClientRect();
+    if (Math.round(r.width) === lw && Math.round(r.height) === lh) return;
+    lw = Math.round(r.width); lh = Math.round(r.height);
+    layout();
+    if (!reduce) draw();
+  };
+  const queue = () => { if (!pend) pend = requestAnimationFrame(relayout); };
+  if ('ResizeObserver' in window) new ResizeObserver(queue).observe(host);
+  window.addEventListener('resize', queue);
+  window.addEventListener('orientationchange', queue);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.documentElement.classList.remove('webgl'); });
 
   if (readout) readout.textContent = info('Verlet integration at 120 Hz');
