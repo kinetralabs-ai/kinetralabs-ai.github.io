@@ -29,6 +29,14 @@
     });
   }
 
+  /* ---------- Header turns black while the black pipeline band is under it ---------- */
+  var nav = document.querySelector('.nav'), dark = document.getElementById('platform');
+  if (nav && dark && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      nav.classList.toggle('inv', es[0].isIntersecting);
+    }, { rootMargin: '0px 0px -100% 0px', threshold: 0 }).observe(dark);
+  }
+
   /* ---------- Construction drawing: draws once when seen ---------- */
   var construct = document.querySelector('.construct');
   if (construct) {
@@ -169,10 +177,10 @@
   /* --- cloth --- */
   var clothSpacing = 0, pinX = new Float32Array(COLS), pinY = 0;
   function clothGeom() {
-    clothSpacing = Math.min(W * 0.7 / (COLS - 1), H * 0.66 / (ROWS - 1));
+    pinY = Math.max(H * 0.2, W < 520 ? 78 : 56);
+    clothSpacing = Math.min(W * 0.7 / (COLS - 1), (H - pinY - 30) / (ROWS - 1) / 1.12);
     var cw = clothSpacing * (COLS - 1);
     var x0 = (W - cw) / 2;
-    pinY = Math.max(H * 0.16, 52);
     for (var c = 0; c < COLS; c++) pinX[c] = x0 + c * clothSpacing;
     ball.r = Math.min(W, H) * 0.1;
     if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) * 0.72; }
@@ -224,7 +232,7 @@
 
   /* --- drawing --- */
   var out = [0, 0, 0];
-  function lavender(a) { return 'rgba(201,196,255,' + a + ')'; }
+  function white(a) { return 'rgba(255,255,255,' + a + ')'; } // monochrome: white on black canvases
 
   function update(dt) {
     t += dt; stageT += dt;
@@ -255,22 +263,22 @@
 
   function imgVal(u, v) {
     // a synthetic video still: wall, table top with grain, a lit box with a shadow, a shaded ball
-    var val = 0.22 + 0.12 * (1 - v);
-    if (v > 0.6) val = 0.42 + 0.06 * Math.sin(u * 40 + v * 6) - (v - 0.6) * 0.35;
-    if (v > 0.6 && v < 0.63) val = 0.75;
-    if (u > 0.5 && u < 0.84 && v > 0.62 && v < 0.7 && u - 0.5 > (v - 0.62) * 1.5) val *= 0.45;
-    if (u > 0.5 && u < 0.76 && v > 0.3 && v < 0.64) val = u < 0.53 ? 0.55 : 0.85 - (v - 0.3) * 0.5;
-    if (u > 0.5 && u < 0.76 && v > 0.26 && v <= 0.3) val = 0.95;
+    var val = 0.22 + 0.12 * (1 - v);                                  // wall, lit from the top
+    if (v > 0.6) val = 0.42 + 0.06 * Math.sin(u * 40 + v * 6) - (v - 0.6) * 0.35; // table
+    if (v > 0.6 && v < 0.63) val = 0.75;                              // table edge highlight
+    if (u > 0.5 && u < 0.84 && v > 0.62 && v < 0.7 && u - 0.5 > (v - 0.62) * 1.5) val *= 0.45; // box shadow
+    if (u > 0.5 && u < 0.76 && v > 0.3 && v < 0.64) val = u < 0.53 ? 0.55 : 0.85 - (v - 0.3) * 0.5; // box: side + front
+    if (u > 0.5 && u < 0.76 && v > 0.26 && v <= 0.3) val = 0.95;      // box top
     var dx = (u - 0.27) * 1.5, dy = v - 0.52, r2 = dx * dx + dy * dy;
-    if (r2 < 0.0085) val = 0.95 - Math.sqrt(r2) * 4 + (dx < 0 && dy < 0 ? 0.1 : -0.15);
-    if (v > 0.6 && v < 0.64 && Math.abs(dx) < 0.12) val *= 0.5;
+    if (r2 < 0.0085) val = 0.95 - Math.sqrt(r2) * 4 + (dx < 0 && dy < 0 ? 0.1 : -0.15); // ball
+    if (v > 0.6 && v < 0.64 && Math.abs(dx) < 0.12) val *= 0.5;        // ball contact shadow
     return Math.max(0, Math.min(1, val));
   }
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   function ditherFrame(x, y, w, h, cell, a) {
     // ordered dithering of the still, like a coarse camera frame
     var cols = Math.floor(w / cell), rows = Math.floor(h / cell);
-    ctx.fillStyle = lavender(0.85 * a);
+    ctx.fillStyle = white(0.9 * a);
     for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
       var v = imgVal((c + 0.5) / cols, (r + 0.5) / rows);
       if (v * 16 > BAYER[(r % 4) * 4 + (c % 4)] + 0.5) ctx.fillRect(x + c * cell, y + r * cell, cell - 0.4, cell - 0.4);
@@ -279,34 +287,35 @@
   function drawReal(a) {
     var f = frameRect(), i;
     var scan = (t * 0.35) % 1;
-    ditherFrame(f.x, f.y, f.w, f.h, Math.max(2.5, f.w / 150), 0.5);
+    ditherFrame(f.x, f.y, f.w, f.h, Math.max(2.5, f.w / 150), 0.55);
+    var cell = Math.min(f.w / COLS, f.h / ROWS) * 0.72;
     for (i = 0; i < N; i++) {
       var c = i % COLS, r = (i / COLS) | 0;
       var u = (c + 0.5) / COLS, v = (r + 0.5) / ROWS;
       var b = imgVal(u, v);
       var near = Math.max(0, 1 - Math.abs(v - scan) * 8);
       // sampled feature points over the frame
-      ctx.fillStyle = lavender(Math.min(1, 0.25 + b * 0.5 + near * 0.4));
+      ctx.fillStyle = white(Math.min(1, 0.25 + b * 0.5 + near * 0.4));
       ctx.beginPath(); ctx.arc(px[i], py[i], 1.6 + near * 1.6, 0, 6.283); ctx.fill();
     }
     // frame + corner brackets
-    ctx.strokeStyle = lavender(0.5 * a); ctx.lineWidth = 1.5;
+    ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1.5;
     var L = 18;
     [[f.x, f.y, 1, 1], [f.x + f.w, f.y, -1, 1], [f.x, f.y + f.h, 1, -1], [f.x + f.w, f.y + f.h, -1, -1]].forEach(function (q) {
       ctx.beginPath(); ctx.moveTo(q[0] + L * q[2], q[1]); ctx.lineTo(q[0], q[1]); ctx.lineTo(q[0], q[1] + L * q[3]); ctx.stroke();
     });
     // scan line
-    ctx.fillStyle = lavender(0.25 * a);
+    ctx.fillStyle = white(0.25 * a);
     ctx.fillRect(f.x, f.y + scan * f.h, f.w, 1.5);
     // rec dot
-    ctx.fillStyle = 'rgba(255,140,170,' + (0.5 + 0.5 * Math.sin(t * 4)) * a + ')';
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.4 + 0.6 * Math.sin(t * 4)) * a + ')';
     ctx.beginPath(); ctx.arc(f.x + f.w - 12, f.y + 14, 4, 0, 6.283); ctx.fill();
   }
 
   function drawScene(a) {
     var i;
     // camera path (SLAM trajectory)
-    ctx.strokeStyle = lavender(0.35 * a); ctx.lineWidth = 1.2; ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = white(0.35 * a); ctx.lineWidth = 1.2; ctx.setLineDash([4, 5]);
     ctx.beginPath();
     var rot = t * 0.25 + 0.6;
     for (i = 0; i <= 40; i++) {
@@ -322,13 +331,13 @@
     project(0.2, 0.3, 0, rot, out);
     var ang = Math.atan2(out[1] - cy, out[0] - cx);
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-    ctx.strokeStyle = lavender(0.9 * a); ctx.lineWidth = 1.4;
+    ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, -12); ctx.lineTo(22, 12); ctx.closePath(); ctx.stroke();
     ctx.restore();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 6.283); ctx.fill();
     // reconstructed box edges
     var bx = [[-0.1, 0, -0.45], [0.8, 0, -0.45], [0.8, 0, 0.45], [-0.1, 0, 0.45]];
-    ctx.strokeStyle = lavender(0.55 * a); ctx.lineWidth = 1.2;
+    ctx.strokeStyle = white(0.55 * a); ctx.lineWidth = 1.2;
     ctx.beginPath();
     for (var e = 0; e < 4; e++) {
       var p0 = bx[e], p1 = bx[(e + 1) % 4];
@@ -341,23 +350,17 @@
     }
     ctx.stroke();
     // input frame inset (the video frame this scene came from)
-    var iw = Math.min(W * 0.34, 220), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
-    ctx.fillStyle = 'rgba(8,10,24,.92)'; ctx.fillRect(ix, iy, iw, ih);
+    var iw = Math.min(W * 0.26, 150), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
+    ctx.fillStyle = 'rgba(11,11,11,.9)'; ctx.fillRect(ix, iy, iw, ih);
     ditherFrame(ix, iy, iw, ih, Math.max(1.5, iw / 90), a);
-    ctx.strokeStyle = lavender(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
-    // scrub bar: the camera position along the clip
-    var prog = (Math.sin(t * 0.6) + 1) / 2;
-    ctx.fillStyle = lavender(0.25 * a); ctx.fillRect(ix, iy + ih + 5, iw, 2);
-    ctx.fillStyle = lavender(0.9 * a); ctx.fillRect(ix, iy + ih + 5, iw * prog, 2);
-    ctx.fillStyle = lavender(0.7 * a); ctx.font = '500 11px Outfit, system-ui, sans-serif';
-    ctx.fillText('video frame', ix, iy + ih + 21);
-    var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
-    ctx.fillText(tc, ix + iw - ctx.measureText(tc).width, iy + ih + 21);
+    ctx.strokeStyle = white(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
+    ctx.fillStyle = white(0.7 * a); ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif';
+    ctx.fillText('input frame', ix, iy + ih + 14);
     // points with depth shading
     for (i = 0; i < N; i++) {
       var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
       var depth = Math.max(0, Math.min(1, (out[2] + 2) / 4));
-      ctx.fillStyle = lavender(0.95 - depth * 0.6);
+      ctx.fillStyle = white(0.95 - depth * 0.6);
       var s = 2.6 - depth * 1.2;
       ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
     }
@@ -373,17 +376,16 @@
       if (i + COLS < N) seg(i, i + COLS);
     }
     // ball (collider)
-    var gr = ctx.createRadialGradient(ball.x - ball.r * 0.35, ball.y - ball.r * 0.35, ball.r * 0.1, ball.x, ball.y, ball.r);
-    gr.addColorStop(0, '#ffffff');
-    gr.addColorStop(0.55, '#b9b3f0');
-    gr.addColorStop(1, '#4a4396');
+    var gr = ctx.createLinearGradient(ball.x - ball.r, ball.y - ball.r, ball.x + ball.r, ball.y + ball.r);
+    gr.addColorStop(0, '#d6d6d6');
+    gr.addColorStop(1, '#8a8a8a');
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 6.283); ctx.fill();
     // pins
     ctx.fillStyle = '#fff';
     for (i = 0; i < COLS; i++) if (isPinned(i)) { ctx.beginPath(); ctx.arc(px[i], py[i], 2.6, 0, 6.283); ctx.fill(); }
     // equation tag
-    ctx.fillStyle = lavender(0.65 * a);
-    ctx.font = '500 13px Outfit, system-ui, sans-serif';
+    ctx.fillStyle = white(0.65 * a);
+    ctx.font = '500 13px "Instrument Sans", system-ui, sans-serif';
     if (W < 520) return;
     ctx.textAlign = 'right';
     ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
@@ -392,14 +394,13 @@
   function seg(i, j) {
     var dx = px[j] - px[i], dy = py[j] - py[i];
     var strain = Math.min(1, Math.abs(Math.sqrt(dx * dx + dy * dy) / clothSpacing - 1) * 6);
-    var r = 190 + 65 * strain | 0, g = 184 + 71 * strain | 0, b = 255;
-    ctx.strokeStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.55 + strain * 0.45) + ')';
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.4 + strain * 0.6) + ')'; // brighter = more stretched
     ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[j], py[j]); ctx.stroke();
   }
 
   function drawRollout(a) {
     var P = panelLayout(), per = Math.ceil(N / 6), k, i;
-    ctx.font = '500 12px Outfit, system-ui, sans-serif';
+    ctx.font = '500 12px "Instrument Sans", system-ui, sans-serif';
     for (k = 0; k < 6; k++) {
       var L = panelRect(k, P);
       // hazard zone: a wall on the right of each panel at a varied height
@@ -411,23 +412,24 @@
         trajPoint(k, s, L, out);
         if (out[0] > hz.x && out[0] < hz.x + hz.w && out[1] > hz.y) { hit = true; break; }
       }
-      ctx.strokeStyle = lavender(0.22 * a); ctx.lineWidth = 1;
+      ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
       roundRect(L.x, L.y, L.w, L.h, 10); ctx.stroke();
-      ctx.fillStyle = hit ? 'rgba(255,150,170,' + 0.22 * a + ')' : lavender(0.1 * a);
+      ctx.fillStyle = white((hit ? 0.55 : 0.12) * a);
       ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
-      ctx.strokeStyle = lavender(0.25 * a);
+      ctx.strokeStyle = white(0.25 * a);
       ctx.beginPath(); ctx.moveTo(L.x + 8, L.y + L.h * 0.85); ctx.lineTo(L.x + L.w - 8, L.y + L.h * 0.85); ctx.stroke();
-      ctx.fillStyle = hit ? 'rgba(255,170,190,' + 0.9 * a + ')' : lavender(0.75 * a);
+      ctx.fillStyle = white((hit ? 1 : 0.6) * a);
+      ctx.font = (hit ? '700' : '500') + ' 12px "Instrument Sans", system-ui, sans-serif';
       ctx.fillText('env ' + (k + 1) + (hit ? '  unsafe' : '  ok'), L.x + 10, L.y + 18);
       // a simple two-link arm releasing the object
       trajPoint(k, 0, L, out);
       var ax0 = out[0], ay0 = out[1] + 5;
       var bx0 = L.x + L.w * 0.1, by0 = L.y + L.h * 0.85;
       var ex = L.x + L.w * 0.08, ey = L.y + L.h * 0.5;
-      ctx.strokeStyle = lavender(0.85 * a); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.strokeStyle = white(0.85 * a); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(bx0, by0); ctx.lineTo(ex, ey); ctx.lineTo(ax0, ay0); ctx.stroke();
       ctx.lineWidth = 1; ctx.lineCap = 'butt';
-      ctx.fillStyle = lavender(0.9 * a);
+      ctx.fillStyle = white(0.9 * a);
       ctx.beginPath(); ctx.arc(ex, ey, 2.6, 0, 6.283); ctx.fill();
       ctx.fillRect(bx0 - 7, by0 - 3, 14, 3);
       // moving object along predicted path
@@ -437,7 +439,7 @@
     }
     // prediction dots (the morphing points)
     for (i = 0; i < N; i++) {
-      ctx.fillStyle = lavender(0.55);
+      ctx.fillStyle = white(0.55);
       ctx.beginPath(); ctx.arc(px[i], py[i], 1.4, 0, 6.283); ctx.fill();
     }
   }

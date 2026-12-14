@@ -8,23 +8,21 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 
 | File | Purpose |
 |---|---|
-| `index.html` | All page content, plus the logo as inline SVG (`#kl-rib` path, `#kl-mark` symbol) |
-| `style.css` | All styling (brand colors are CSS variables at the top) |
-| `js/main.js` | Name toggles, logo construction drawing, scroll-driven real2sim pipeline canvas (plain JS) |
+| `index.html` | All page content |
+| `style.css` | All styling (monochrome palette and type are CSS variables at the top) |
+| `js/main.js` | Name toggles and the scroll-driven real2sim pipeline canvas (plain JS) |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
-| `src/hero3d.js` | Source of the 3D hero: ribbon + orbiting orb, pointer/touch/scroll interaction |
-| `fonts/` | Comfortaa (wordmark) and Outfit (text), both SIL OFL, licenses included |
+| `src/hero3d.js` | Source of the 3D hero: live cloth simulation (mass-spring, Verlet), pointer/touch/scroll interaction |
+| `fonts/` | Instrument Sans (SIL OFL, license included) |
 | `vendor/three-LICENSE.txt` | three.js MIT license (three.js is bundled into `js/hero.js`) |
 | `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`). Do not delete |
 | `.nojekyll` | Tells Pages to serve files as-is |
 
 ## Brand notes
 
-- Logo: traced from the line mark on the brand board, stored once as `<path id="kl-rib">` in `index.html` and reused (header, hero fallback, contact, construction drawing, favicon).
-- The logo is interim. To swap in the official vector logo: replace the `d=""` of `#kl-rib` (64×40 viewBox) and the orb `<circle>` inside `<symbol id="kl-mark">`, then update the favicon data URI in `<head>`. The 3D ribbon in `src/hero3d.js` follows the same centre line (the `segs` array); adjust it only if the new shape differs a lot.
-- Restraint: no glows, drop shadows or gradient washes behind sections. Colour comes only from the logo ribbon, the orb and small accents.
-- Wordmark font: Comfortaa (700 for "kinetra", 300 for "labs"). The board is an image, so this is the closest open font we found, not a confirmed match.
-- Copy rule: nothing about customers, results, funding, partners or numbers until it is real.
+- Monochrome only: paper `#eeeeec`, white, black, greys. No gradients, glow, logo symbols, orbit or infinity shapes.
+- Wordmark: the official vector from the brand identity work (`kinetralabs-wordmark-small-currentcolor.svg`), inlined once as `<symbol id="kl-wordmark">` in `index.html` and reused in the header and footer with `<use>`. It draws in `currentColor`; "labs" is the same colour at 56% opacity. To update it, replace the paths inside that symbol. No font is used for the wordmark.
+- Copy rule: nothing about customers, results, funding, partners, founders or numbers until it is real.
 
 ## Rebuild the 3D hero
 
@@ -34,7 +32,7 @@ npx esbuild@0.28.2 src/hero3d.js --bundle --minify --format=esm --target=es2020 
   --alias:three=./package/build/three.module.js --legal-comments=eof --outfile=js/hero.js
 ```
 
-Behaviour: no WebGL → the static SVG logo stays. `prefers-reduced-motion` → one still frame, and the pipeline shows still images per stage.
+Behaviour: no WebGL → a static line drawing of the cloth stays. `prefers-reduced-motion` → the cloth settles once and one still frame is drawn; the pipeline shows still images per stage.
 
 ## Preview locally
 
