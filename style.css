@@ -48,7 +48,7 @@ strong { font-weight: 600; }
 .skip:focus { left: 8px; }
 
 /* Wordmark: official vector, inline SVG (#kl-wordmark in index.html), drawn in currentColor */
-.wordmark { display: block; height: 22px; width: auto; aspect-ratio: 5235 / 724; color: inherit; }
+.wordmark { display: block; height: 22px; width: auto; aspect-ratio: 5225.5 / 720; color: inherit; }
 
 .lead { color: var(--graphite); font-size: 1.125rem; max-width: 60ch; }
 .ko { color: var(--grey); font-size: .92em; }
