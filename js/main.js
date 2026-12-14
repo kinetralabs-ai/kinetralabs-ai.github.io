@@ -29,7 +29,7 @@
     });
   }
 
-  /* ---------- Problem: dancing vs real work toggle ---------- */
+  /* ---------- Problem: moving vs real work toggle ---------- */
   var contrast = document.querySelector('.contrast');
   if (contrast) {
     var segs = contrast.querySelectorAll('.seg-btn');

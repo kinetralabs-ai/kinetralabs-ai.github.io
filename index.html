@@ -138,7 +138,7 @@
           </li>
           <li>
             <h3>Humanoids</h3>
-            <p class="apply-kinds">From dancing and walking to real work</p>
+            <p class="apply-kinds">From moving to real work</p>
             <p>The hard part of humanoid work is manipulation that needs contact and force. Physical reasoning about grip, friction and weight is what we think separates a demo on stage from a task on a site.</p>
           </li>
           <li>
@@ -155,22 +155,22 @@
       </div>
     </section>
 
-    <!-- PROBLEM: motion vs manipulation, automation vs autonomy, a hardware-first industry -->
+    <!-- PROBLEM: moving vs real work, automation vs autonomy, a hardware-first industry -->
     <section id="problem" class="band rule-top">
       <div class="wrap">
         <div class="band-head">
-          <h2>Robots can run and dance. Why can't they do the work yet?</h2>
-          <p class="lead">Moving a body and handling objects are different problems. A dance happens on a predictable stage and touches almost nothing. Real work happens in places that keep changing, and it is all contact: grip, friction, force.</p>
+          <h2>Robots have learned to move. Real work is the harder part.</h2>
+          <p class="lead">Moving and real work are different problems. Moving is motion through free space, where the path and the balance of the body are what matter. Real work means handling objects, where grip, friction, weight and contact force decide the outcome.</p>
         </div>
 
         <div class="contrast" data-mode="work">
           <div class="contrast-fig">
-            <div class="seg" role="group" aria-label="Compare dancing with real work">
-              <button type="button" class="seg-btn" data-mode="dance" aria-pressed="false">Dancing</button>
+            <div class="seg" role="group" aria-label="Compare moving with real work">
+              <button type="button" class="seg-btn" data-mode="move" aria-pressed="false">Moving</button>
               <button type="button" class="seg-btn" data-mode="work" aria-pressed="true">Real work</button>
             </div>
             <svg class="grip" viewBox="0 0 480 300" role="img" aria-labelledby="grip-title">
-              <title id="grip-title">A robot gripper. In dancing it moves through open air and touches nothing. In real work it holds a can, with grip force, friction and weight acting at the contact.</title>
+              <title id="grip-title">A robot gripper. When moving, it travels through free space and touches nothing, so only the path and balance matter. In real work, it holds a can, with grip force, friction and weight acting at the contact.</title>
               <line class="g-floor" x1="30" y1="252" x2="450" y2="252"/>
               <path class="g-trail" d="M80 120 C 140 40, 340 40, 400 120"/>
               <g class="g-can">
@@ -197,16 +197,16 @@
                 <text x="240" y="274" text-anchor="middle">weight</text>
                 <text x="330" y="232">contact</text>
               </g>
-              <text class="g-note" x="240" y="284" text-anchor="middle">Nothing touched. Success means not falling over.</text>
+              <text class="g-note" x="240" y="284" text-anchor="middle">Free space, nothing touched. Only the path and balance matter.</text>
             </svg>
           </div>
           <table class="contrast-table">
-            <caption class="sr-only">Dancing compared with real work</caption>
-            <thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col" class="c-dance">Dancing</th><th scope="col" class="c-work">Real work</th></tr></thead>
+            <caption class="sr-only">Moving compared with real work</caption>
+            <thead><tr><th scope="col"><span class="sr-only">Aspect</span></th><th scope="col" class="c-move">Moving</th><th scope="col" class="c-work">Real work</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Setting</th><td class="c-dance">A predictable stage</td><td class="c-work">A site that keeps changing</td></tr>
-              <tr><th scope="row">Objects</th><td class="c-dance">Barely touched</td><td class="c-work">Contact and force control are essential</td></tr>
-              <tr><th scope="row">Success</th><td class="c-dance">Not falling over</td><td class="c-work">The quality of the result is checked too</td></tr>
+              <tr><th scope="row">What matters</th><td class="c-move">Body pose and balance</td><td class="c-work">Contact forces on the object</td></tr>
+              <tr><th scope="row">Environment</th><td class="c-move">Can be planned ahead</td><td class="c-work">Changes with every object</td></tr>
+              <tr><th scope="row">Success</th><td class="c-move">Reach the target pose</td><td class="c-work">The object ends up where and how it should be</td></tr>
             </tbody>
           </table>
         </div>
