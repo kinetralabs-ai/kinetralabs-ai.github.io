@@ -222,7 +222,7 @@
             var ang = Math.atan2(ddy, ddx) - ph;
             if (dist < lim && ang < a1 + 0.1 && ang > a0 - 0.15) { gx = Cb[0] + ddx / dist * lim; gy = Cb[1] + ddy / dist * lim; }
             var d = Math.hypot(gx - tip[0], gy - tip[1]);
-            sph(out, [gx, Math.max(r * g[3], gy), g[2]], r * g[3], clamp(0.08 + 0.84 * pen * pen * Math.exp(-d * d / 0.09), 0, 1));
+            sph(out, [gx, Math.max(r * g[3], gy), g[2]], r * g[3], clamp(0.08 + 0.84 * Math.pow(pen, 1.5) * Math.exp(-d * d / 0.16), 0, 1));
           });
           heap.forEach(function (g) { sph(out, xf(g), r * g[4], clamp(0.1 + 0.7 * pen * pen * Math.exp(-g[3] * g[3] / 0.12), 0, 1)); });
           var top = [], bot = [], ss = [];
@@ -276,12 +276,12 @@
         cam: { t: [0, 0.25, 0], d: 4.1, pitch: 0.27, yaw: 0.5, zoom: 1.22 }, still: 2.25,
         stat: function (out) { out.shadow.push({ c: [0, -0.25, 0], rx: 1.7, rz: 0.75, a: 0.08 }); },
         build: function (t, ld, out) {
-          var q = ld * (0.62 + 0.38 * Math.sin(TAU * t / P));
+          var q = ld * (0.8 + 0.2 * Math.sin(TAU * t / P)); // the pile stays on: the load swings 0.8-1.0 of its peak, never near unloaded
           function defl(x) { return -0.14 * q * Math.cos(Math.PI * x / (2 * L)); }
           function sig(x) { var u = x / L; return q * (1 - u * u); } // simply supported, spread load: the moment is a parabola, zero at the supports
           var top = [], bot = [], sg = [];
           for (var i = 0; i <= n; i++) { var x = -L + 2 * L * i / n, y = defl(x); top.push([x, y + h]); bot.push([x, y]); sg.push(sig(x)); }
-          strip(out, top, bot, function (i, d) { return clamp(0.05 + 0.92 * sg[i] * Math.pow(Math.abs(2 * d - 1), 0.6), 0, 1); }, -W, W, 8, 6);
+          strip(out, top, bot, function (i, d) { return clamp(0.05 + 0.92 * sg[i] * Math.pow(Math.abs(2 * d - 1), 0.45), 0, 1); }, -W, W, 8, 6);
           out.peak = 0.05 + 0.92 * q;
           [-L + 0.08, L - 0.08].forEach(function (x) {
             var y = defl(x), A = [x, y - 0.005, W], Bp = [x - 0.11, -0.25, W], Cp = [x + 0.11, -0.25, W];
