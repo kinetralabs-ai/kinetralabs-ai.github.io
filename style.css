@@ -879,3 +879,41 @@ td, th { text-wrap: pretty; }
   .sim-cap .sim-readout { flex-basis: 100%; }
   .sim-heat { margin: 0; }
 }
+
+/* chart A: six solver cards with identical contents (tag, title, scene, colour scale). js/heat.js draws each
+   scene with WebGL2 and hides the 2D drawing; without JS or WebGL the 2D drawing stays. */
+.solver { display: flex; flex-direction: column; }
+.heat-cv { display: none; }
+.solver.gl-on .heat-cv { display: block; width: 100%; aspect-ratio: 300 / 168; margin: 0 0 8px; }
+.solver.gl-on .heat-2d { display: none; }
+.heat-2d { margin-bottom: 8px; }
+.hk { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; font-size: .76rem; line-height: 1.3; color: var(--grey); padding-top: 8px; border-top: 1px solid var(--rule); }
+.hk-name { font-weight: 500; color: var(--graphite); padding-top: 1px; }
+.hk-scale { flex: 0 0 38%; max-width: 190px; min-width: 112px; }
+.hk-bar { position: relative; display: block; height: 6px; background: var(--heat); }
+.hk-bar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 4px;
+  background: linear-gradient(var(--grey), var(--grey)) 0 0 / 1px 100% no-repeat, linear-gradient(var(--grey), var(--grey)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--grey), var(--grey)) 50% 0 / 1px 100% no-repeat, linear-gradient(var(--grey), var(--grey)) 75% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--grey), var(--grey)) 100% 0 / 1px 100% no-repeat; }
+.hk-ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: .7rem; font-variant-numeric: tabular-nums; }
+.hk-peak { display: none; }
+.gl-on .hk-peak { display: block; position: absolute; top: -3px; left: 0; width: 2px; height: 12px; margin-left: -1px; background: var(--black); box-shadow: 0 0 0 1px var(--white); }
+/* the speed comparison: one strip under the cards, on every screen size */
+.speed { margin-top: 20px; padding: 16px; background: var(--white); border: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 4px 28px; align-items: start; }
+.speed .chart-k { grid-column: 1 / -1; }
+.speed h4 { margin: 0; font-size: 1.02rem; font-weight: 600; letter-spacing: -.01em; }
+.speed .chart-svg { max-width: 420px; }
+.pager { display: none; }
+@media (max-width: 860px) { .speed { grid-template-columns: 1fr; } }
+/* phones: the row scrolls without a bar; equal-height cards, taller scenes, and a pager under the row */
+@media (max-width: 640px) {
+  .solvers { padding-bottom: 4px; scrollbar-width: none; }
+  .solvers::-webkit-scrollbar { display: none; }
+  .solver { align-self: stretch; }
+  .solver.gl-on .heat-cv { aspect-ratio: 5 / 4; }
+  .pager { display: flex; gap: 6px; justify-content: center; margin: 10px 0 0; }
+  .pager i { display: block; width: 14px; height: 2px; background: var(--rule); }
+  .pager i.on { background: var(--black); }
+  .speed { margin-top: 14px; padding: 12px; }
+  .hk { font-size: .78rem; }
+}

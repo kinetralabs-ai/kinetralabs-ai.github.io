@@ -12,6 +12,8 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 | `style.css` | All styling (monochrome palette and type are CSS variables at the top) |
 | `js/main.js` | Name toggles and the scroll-driven real2sim pipeline canvas (plain JS) |
 | `js/plasma.js` | The shared heat colour scale (plasma) for every heatmap |
+| `js/heat.js` | Chart A: the six coupled-solver scenes in WebGL2 (reveal, per-scene motion, peak marker); 2D SVG fallback |
+| `js/scenes3d.js` | The uncertainty figure: cloth over a bottle on a 2D canvas |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
 | `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a cloth and a bottle as you scroll, then the cloth drops under live physics (mass-spring, Verlet). No pointer interaction |
 | `fonts/` | Instrument Sans (SIL OFL, license included) |

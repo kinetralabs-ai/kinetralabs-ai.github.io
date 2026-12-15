@@ -1,0 +1,648 @@
+/* Kinetra Labs: chart A's six coupled-solver scenes in 3D (WebGL2, no dependencies).
+   Smooth per-vertex heat colour on the site's shared scale (js/plasma.js), lambert + rim light, isolines,
+   faint mesh lines and a soft contact shadow. On entering view each scene "converges" (a coarse, noisy
+   field refines to the result in about 1.3 s), then the phenomenon runs; the camera barely moves.
+   The marker on each card's colour scale follows the field's current peak. No pointer interaction.
+   Only on-screen canvases render; prefers-reduced-motion draws one converged still frame.
+   Without JS or WebGL2 the 2D SVG drawing in each card stays. */
+(function () {
+  'use strict';
+  var H = window.KLHeat, reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var canvases = [].slice.call(document.querySelectorAll('canvas[data-heat]'));
+  if (!H || !canvases.length || !window.requestAnimationFrame) return;
+  var LUT = H.lut;
+  function cmap(s) { var c = H.rgb(s); return [c[0] / 255, c[1] / 255, c[2] / 255]; }
+  var probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) return;
+
+  /* ---------- math ---------- */
+  function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+  function sstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function norm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  var TAU = Math.PI * 2;
+  var INK = [0.11, 0.11, 0.11], STEEL = [0.30, 0.30, 0.30], PALE = [0.90, 0.90, 0.88], SIDE = [0.80, 0.80, 0.78];
+
+  /* ---------- geometry builders: tri data = pos3 nrm3 s g2 col3 flag (13 floats) ---------- */
+  function Out() { return { tri: [], sph: [], pts: [], lin: [], shadow: [], peak: 0 }; }
+  /* grid surface P(u,v) with value S(u,v). o: col (solid), cull, deco(0 = no iso/mesh lines), gs */
+  function grid(out, nu, nv, P, S, o) {
+    o = o || {};
+    var V = [], N = [], Sv = [], i, j, NU = nu + 1;
+    for (j = 0; j <= nv; j++) for (i = 0; i <= nu; i++) { V.push(P(i / nu, j / nv)); Sv.push(S ? S(i / nu, j / nv) : 0); }
+    for (j = 0; j <= nv; j++) for (i = 0; i <= nu; i++) {
+      var du = sub(V[j * NU + Math.min(i + 1, nu)], V[j * NU + Math.max(i - 1, 0)]);
+      var dv = sub(V[Math.min(j + 1, nv) * NU + i], V[Math.max(j - 1, 0) * NU + i]);
+      var n = o.nrm || norm(cross(du, dv));
+      N.push(o.flip ? [-n[0], -n[1], -n[2]] : n);
+    }
+    var gs = o.gs || [nu, nv], col = o.col || [-1, -1, -1];
+    var flag = (o.cull ? 1 : 0) + (o.col || o.deco === 0 ? 2 : 0), T = out.tri;
+    function vtx(i, j) {
+      var q = j * NU + i, p = V[q], nn = N[q];
+      T.push(p[0], p[1], p[2], nn[0], nn[1], nn[2], Sv[q], i / nu * gs[0], j / nv * gs[1], col[0], col[1], col[2], flag);
+    }
+    for (j = 0; j < nv; j++) for (i = 0; i < nu; i++) { vtx(i, j); vtx(i + 1, j); vtx(i + 1, j + 1); vtx(i, j); vtx(i + 1, j + 1); vtx(i, j + 1); }
+  }
+  function quad(out, a, b, c, d, col) {
+    var qn = norm(cross(sub(c, a), sub(d, b)));
+    grid(out, 1, 1, function (u, v) {
+      var p = [], q = 0;
+      for (q = 0; q < 3; q++) p.push((a[q] * (1 - u) + b[q] * u) * (1 - v) + (d[q] * (1 - u) + c[q] * u) * v);
+      return p;
+    }, null, { col: col, nrm: qn });
+  }
+  function box(out, x0, x1, y0, y1, z0, z1, col, xf) {
+    var P = function (x, y, z) { var p = [x, y, z]; return xf ? xf(p) : p; };
+    quad(out, P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), col);
+    quad(out, P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), col);
+    quad(out, P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0), col);
+    quad(out, P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), col);
+    quad(out, P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), col);
+    quad(out, P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), col);
+  }
+  /* a strip extruded along z between two 2D polylines; sFn(i, d) with d 0 (bot) .. 1 (top) */
+  function strip(out, top, bot, sFn, z0, z1, nz, nt) {
+    var n = top.length - 1;
+    nz = nz || 6; nt = nt || 4;
+    function at(i, d) { return [bot[i][0] + (top[i][0] - bot[i][0]) * d, bot[i][1] + (top[i][1] - bot[i][1]) * d]; }
+    function I(u) { return Math.round(u * n); }
+    grid(out, n, nz, function (u, v) { var p = top[I(u)]; return [p[0], p[1], z0 + (z1 - z0) * v]; }, function (u) { return sFn(I(u), 1); }, { gs: [n, nz] });
+    grid(out, n, nz, function (u, v) { var p = bot[I(u)]; return [p[0], p[1], z1 - (z1 - z0) * v]; }, function (u) { return sFn(I(u), 0); }, { gs: [n, nz] });
+    grid(out, n, nt, function (u, v) { var p = at(I(u), v); return [p[0], p[1], z1]; }, function (u, v) { return sFn(I(u), v); }, { gs: [n, nt] });
+    grid(out, n, nt, function (u, v) { var p = at(I(u), 1 - v); return [p[0], p[1], z0]; }, function (u, v) { return sFn(I(u), 1 - v); }, { gs: [n, nt] });
+    [0, n].forEach(function (e) {
+      grid(out, nt, nz, function (u, v) { var p = at(e, u); return [p[0], p[1], z0 + (z1 - z0) * v]; }, function (u) { return sFn(e, u); }, { gs: [nt, nz] });
+    });
+  }
+  function sph(out, p, r, s) { out.sph.push(p[0], p[1], p[2], r, s); if (s > out.peak) out.peak = s; }
+  /* points: size < 0 = white dot with a dark ring */
+  function pt(out, p, size, rgba) { out.pts.push(p[0], p[1], p[2], size, rgba[0], rgba[1], rgba[2], rgba[3]); }
+  function polyline(out, P, rgba) {
+    for (var i = 0; i < P.length - 1; i++) out.lin.push(P[i][0], P[i][1], P[i][2], rgba[0], rgba[1], rgba[2], rgba[3], 0, 0, P[i + 1][0], P[i + 1][1], P[i + 1][2], rgba[0], rgba[1], rgba[2], rgba[3], 0, 0);
+  }
+
+  /* ---------- scenes ---------- */
+  var SCENES = {
+    /* Grinding mill: the drum turns, the charge circulates (up the shell, down the surface) and
+       a few balls cascade onto the toe. Balls by contact force, liner by wear. */
+    mill: function () {
+      var R = 1, Z0 = -0.7, Z1 = 0.7, toe = -2.3, sh = 0.25, rb = 0.068, v = 0.27, wr = 0.35;
+      function wear(th) {
+        var d = Math.atan2(Math.sin(th - toe), Math.cos(th - toe));
+        var inC = 0.06 + 0.26 * sstep(toe - 0.35, toe - 0.05, th) * (1 - sstep(sh - 0.1, sh + 0.2, th));
+        return clamp(inC + 0.72 * Math.exp(-d * d / 0.18), 0, 1);
+      }
+      var Rc = 0.9 - rb, T = [Rc * Math.cos(toe), Rc * Math.sin(toe)], S = [Rc * Math.cos(sh), Rc * Math.sin(sh)];
+      var poly = [], k, nA = 48;
+      for (k = 0; k <= nA; k++) { var th = toe + (sh - toe) * k / nA; poly.push([Rc * Math.cos(th), Rc * Math.sin(th), 1]); }
+      for (k = 1; k < 12; k++) poly.push([S[0] + (T[0] - S[0]) * k / 12, S[1] + (T[1] - S[1]) * k / 12, 2]);
+      var G = [0, 0]; poly.forEach(function (p) { G[0] += p[0] / poly.length; G[1] += p[1] / poly.length; });
+      var loops = [1, 0.73, 0.46, 0.2].map(function (q) {
+        var P = poly.map(function (p) { return [G[0] + (p[0] - G[0]) * q, G[1] + (p[1] - G[1]) * q, p[2]]; });
+        var tau = [0], tot = 0;
+        for (var i = 0; i < P.length; i++) {
+          var a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          tot += l / (v * (a[2] === 2 || b[2] === 2 ? 2.2 : 1)); tau.push(tot);
+        }
+        return { P: P, tau: tau, T: tot, n: Math.max(2, Math.floor(tot * v / (2.15 * rb))) };
+      });
+      function onLoop(L, tt) {
+        tt = ((tt % L.T) + L.T) % L.T;
+        var i = 0; while (L.tau[i + 1] < tt) i++;
+        var f = (tt - L.tau[i]) / (L.tau[i + 1] - L.tau[i]), a = L.P[i], b = L.P[(i + 1) % L.P.length];
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      }
+      function force(x, y) {
+        var side = (S[0] - T[0]) * (y - T[1]) - (S[1] - T[1]) * (x - T[0]);
+        var dt = Math.hypot(x - T[0], y - T[1]), depth = Math.max(0, -side / Math.hypot(S[0] - T[0], S[1] - T[1]));
+        return clamp(0.1 + 0.72 * Math.exp(-dt * dt / 0.28) + 0.35 * depth, 0, 1);
+      }
+      return {
+        cam: { t: [0, -0.05, 0], d: 4.2, pitch: 0.18, yaw: 0.5 }, still: 3,
+        stat: function (out) {
+          grid(out, 72, 4, function (u, v) { var th = -Math.PI + TAU * u; return [R * Math.cos(th), R * Math.sin(th), Z0 + (Z1 - Z0) * v]; },
+            function (u) { return wear(-Math.PI + TAU * u); }, { cull: 1, gs: [36, 4] });
+          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: PALE, flip: 1 });
+          out.shadow.push({ c: [0, -1.07, 0], rx: 1.05, rz: 0.85, a: 0.2 });
+        },
+        build: function (t, ld, out, eye) {
+          var rot = t * wr, q, L;
+          for (q = 0; q < 10; q++) {
+            var th = rot + TAU * q / 10, w = 0.07, c = Math.cos(th), s = Math.sin(th), r0 = 0.985, r1 = 0.86;
+            var p = function (r, o, z) { return [r * c - o * s, r * s + o * c, z]; };
+            if (eye && (c * (eye[0] - c) + s * (eye[1] - s)) > 0) continue; // near side: hidden like the drum wall
+            quad(out, p(r1, -w, Z1), p(r1, w, Z1), p(r1, w, Z0), p(r1, -w, Z0), INK);
+            quad(out, p(r0, -w, Z1), p(r1, -w, Z1), p(r1, -w, Z0), p(r0, -w, Z0), INK);
+            quad(out, p(r1, w, Z1), p(r0, w, Z1), p(r0, w, Z0), p(r1, w, Z0), INK);
+            quad(out, p(r0, -w, Z1), p(r0, w, Z1), p(r1, w, Z1), p(r1, -w, Z1), STEEL);
+          }
+          var zs = [-0.45, -0.15, 0.15, 0.45];
+          for (q = 0; q < loops.length; q++) {
+            L = loops[q];
+            for (var zl = 0; zl < zs.length; zl++) for (var b = 0; b < L.n; b++) {
+              var xy = onLoop(L, (b + (zl % 2) * 0.5) / L.n * L.T + t);
+              sph(out, [xy[0], xy[1], zs[zl]], rb, force(xy[0], xy[1]));
+            }
+          }
+          for (b = 0; b < 6; b++) { // cascade from the shoulder onto the toe
+            var u = (t * 0.3 + b / 6) % 1, x0 = S[0] - 0.1, y0 = S[1] + 0.02, x1 = T[0] + 0.2, y1 = T[1] + 0.22;
+            var x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u + 0.42 * Math.sin(Math.PI * u) * (1 - u * 0.5);
+            sph(out, [x, y, (b % 3 - 1) * 0.3], rb, 0.1 + 0.6 * u * u);
+          }
+        }
+      };
+    },
+
+    /* Excavator bucket: a slow cut and curl into the soil and back. Grains by contact force
+       (highest at the cutting edge), shell by stress (towards the tooth), grains pushed aside. */
+    bucket: function () {
+      var r = 0.085, sp = 0.17, Zh = 0.42, C = [0.2, 0.62], RB = 0.56, a0 = -2.36, a1 = 0.1, n = 20;
+      var tip0 = [C[0] + RB * Math.cos(a0), C[1] + RB * Math.sin(a0)], bed = [], heap = [], layer, x, z;
+      for (layer = 0; layer < 3; layer++) {
+        var y = r + layer * sp * 0.82;
+        for (x = -1.7 + (layer % 2) * sp / 2; x < 1.7; x += sp) for (z = -0.5 + (layer % 2) * sp / 2; z <= 0.5; z += sp) {
+          if (layer === 2 && x > tip0[0] - 0.05) continue;
+          if (Math.hypot(x - C[0], y - C[1]) < RB + r && x > tip0[0] - 0.05) continue;
+          bed.push([x, y, z]);
+        }
+      }
+      for (var hx = tip0[0] + 0.12; hx < C[0] + 0.45; hx += sp) for (var hy = C[1] - RB + r + 0.02; hy < C[1] - 0.02; hy += sp * 0.85) {
+        if (Math.hypot(hx - C[0], hy - C[1]) > RB - r - 0.01) continue;
+        if (hy > tip0[1] + 0.32 + (hx - tip0[0]) * 0.1) continue;
+        for (var hz = -0.34; hz <= 0.35; hz += sp) heap.push([hx, hy, hz, Math.hypot(hx - tip0[0], hy - tip0[1])]);
+      }
+      var P = 9;
+      return {
+        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.42, yaw: 0.5, zoom: 1.2 }, still: 4.5,
+        stat: function (out) { out.shadow.push({ c: [0, 0, 0], rx: 1.95, rz: 0.78, a: 0.12 }); },
+        build: function (t, ld, out) {
+          var p = 0.5 - 0.5 * Math.cos(TAU * t / P), dx = -0.13 * p, dy = -0.05 * Math.sin(Math.PI * p), ph = -0.28 * sstep(0.3, 1, p);
+          var cph = Math.cos(ph), sph_ = Math.sin(ph);
+          function xf(q) { var X = q[0] - C[0], Y = q[1] - C[1]; return [C[0] + X * cph - Y * sph_ + dx, C[1] + X * sph_ + Y * cph + dy, q[2]]; }
+          var tip = xf([tip0[0], tip0[1], 0]), Cb = [C[0] + dx, C[1] + dy], pen = ld * (0.6 + 0.4 * Math.sin(Math.PI * p));
+          bed.forEach(function (g) {
+            var gx = g[0], gy = g[1], ddx = gx - Cb[0], ddy = gy - Cb[1], dist = Math.hypot(ddx, ddy), lim = RB + 0.045 + r;
+            var ang = Math.atan2(ddy, ddx) - ph;
+            if (dist < lim && ang < a1 + 0.1 && ang > a0 - 0.15) { gx = Cb[0] + ddx / dist * lim; gy = Cb[1] + ddy / dist * lim; }
+            var d = Math.hypot(gx - tip[0], gy - tip[1]);
+            sph(out, [gx, Math.max(r, gy), g[2]], r, clamp(0.08 + 0.92 * pen * Math.exp(-d * d / 0.09), 0, 1));
+          });
+          heap.forEach(function (g) { sph(out, xf(g), r, clamp(0.1 + 0.7 * pen * Math.exp(-g[3] * g[3] / 0.12), 0, 1)); });
+          var top = [], bot = [], ss = [];
+          for (var i = 0; i <= n; i++) {
+            var a = a0 + (a1 - a0) * i / n;
+            var pt1 = xf([C[0] + RB * Math.cos(a), C[1] + RB * Math.sin(a), 0]), pt2 = xf([C[0] + (RB + 0.045) * Math.cos(a), C[1] + (RB + 0.045) * Math.sin(a), 0]);
+            top.push(pt1); bot.push(pt2);
+            ss.push(clamp(0.1 + 0.9 * Math.pow(1 - i / n, 1.8) * (0.45 + 0.55 * pen), 0, 1));
+          }
+          strip(out, top, bot, function (i, d) { return ss[i] * (0.9 + 0.1 * d); }, -Zh, Zh, 4, 2);
+          out.peak = Math.max(out.peak, ss[0]);
+          var e = [C[0] + RB * Math.cos(a1), C[1] + RB * Math.sin(a1)];
+          box(out, e[0], e[0] + 0.05, e[1], e[1] + 0.42, -Zh, Zh, INK, xf);
+          box(out, e[0] - 0.05, e[0] + 0.65, e[1] + 0.36, e[1] + 0.48, -0.09, 0.09, STEEL, xf);
+          var side = [tip0]; for (i = 0; i <= n; i++) { var aa = a0 + (a1 - a0) * i / n; side.push([C[0] + RB * Math.cos(aa), C[1] + RB * Math.sin(aa)]); }
+          side.push([e[0], e[1] + 0.42]);
+          var cx = 0, cy = 0; side.forEach(function (q) { cx += q[0] / side.length; cy += q[1] / side.length; });
+          grid(out, side.length - 1, 1, function (u, v) { var q = side[Math.round(u * (side.length - 1))]; return xf([cx + (q[0] - cx) * v, cy + (q[1] - cy) * v, -Zh]); }, null, { col: SIDE });
+          polyline(out, side.concat([tip0]).map(function (q) { return xf([q[0], q[1], Zh]); }), [0, 0, 0, 0.5]);
+        }
+      };
+    },
+
+    /* Grain pile on a plate held at both ends: the load cycles, the plate deflects and the
+       bending stress spreads from mid-span; zero on the neutral axis through the thickness. */
+    plate: function () {
+      var L = 1.45, h = 0.07, W = 0.5, n = 36, r = 0.075, sp = 0.16, K = 6, grains = [], P = 9;
+      for (var k = 0; k < K; k++) {
+        var half = 0.95 - k * 0.16, zh = Math.max(0, Math.min(W - r, 0.42 - k * 0.07));
+        for (var gx = -half + (k % 2) * sp / 2; gx <= half + 1e-6; gx += sp) for (var gz = -zh + (k % 2) * sp / 2; gz <= zh + 1e-6; gz += sp)
+          grains.push([gx, k, gz, clamp((1 - k / K) * (1 - 0.65 * Math.abs(gx)) * 1.05, 0.05, 1)]);
+      }
+      return {
+        cam: { t: [0, 0.25, 0], d: 4.1, pitch: 0.45, yaw: 0.5, zoom: 1.22 }, still: 2.25,
+        stat: function (out) { out.shadow.push({ c: [0, -0.25, 0], rx: 1.7, rz: 0.75, a: 0.16 }); },
+        build: function (t, ld, out) {
+          var q = ld * (0.62 + 0.38 * Math.sin(TAU * t / P));
+          function defl(x) { return -0.14 * q * Math.cos(Math.PI * x / (2 * L)); }
+          function sig(x) { var w = 0.1 + 0.32 * q; return q * Math.exp(-(x / L) * (x / L) / w); }
+          var top = [], bot = [], sg = [];
+          for (var i = 0; i <= n; i++) { var x = -L + 2 * L * i / n, y = defl(x); top.push([x, y + h]); bot.push([x, y]); sg.push(sig(x)); }
+          strip(out, top, bot, function (i, d) { return clamp(0.05 + 0.92 * sg[i] * Math.pow(Math.abs(2 * d - 1), 0.85), 0, 1); }, -W, W, 8, 6);
+          out.peak = 0.05 + 0.92 * q;
+          [-L + 0.08, L - 0.08].forEach(function (x) {
+            var y = defl(x), A = [x, y - 0.005, W], Bp = [x - 0.11, -0.25, W], Cp = [x + 0.11, -0.25, W];
+            var A2 = [x, y - 0.005, -W], B2 = [x - 0.11, -0.25, -W], C2 = [x + 0.11, -0.25, -W];
+            quad(out, A, A, Cp, Bp, INK); quad(out, A2, A2, B2, C2, INK);
+            quad(out, A, A2, B2, Bp, INK); quad(out, Cp, C2, A2, A, INK);
+          });
+          grains.forEach(function (g) {
+            var y = defl(g[0]) * (1 - g[1] * 0.06) + h + r + g[1] * sp * 0.8 * (1 - 0.03 * q);
+            sph(out, [g[0], y, g[2]], r, clamp(0.05 + g[3] * (0.35 + 0.65 * q), 0, 1));
+          });
+        }
+      };
+    },
+
+    /* Laminar channel flow over a grain bed: flow speed on the back wall, tracers carried by the
+       flow, grains rolling and hopping along the floor coloured by drag. */
+    channel: function () {
+      var X = 1.7, H = 1, Z = 0.45, i, j;
+      function u(y) { var q = clamp(y / H, 0, 1); return 4 * q * (1 - q); }
+      var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+      var grains = [];
+      for (i = 0; i < 26; i++) {
+        var r = 0.05 + rnd() * 0.07, gx = rnd(), gz = -Z + 0.1 + rnd() * (2 * Z - 0.2), dr = clamp(u(2 * r) / u(0.24) * 0.95, 0.05, 1);
+        grains.push([r, gx, gz, dr, rnd()]);
+      }
+      var tr = [];
+      for (j = 1; j < 8; j++) for (i = 0; i < 4; i++) tr.push([H * j / 8, -0.3 + i * 0.2 + (j % 2) * 0.1, (j * 0.37 + i * 0.29) % 1]);
+      var Lx = 2 * X + 0.5;
+      return {
+        cam: { t: [0, 0.42, 0], d: 4.3, pitch: 0.28, yaw: 0.42, zoom: 1.28 }, still: 5, clipX: X,
+        stat: function (out) {
+          grid(out, 34, 16, function (a, b) { return [-X + 2 * X * a, H * b, -Z]; }, function (a, b) { return u(H * b) * 0.96; }, { gs: [34, 16] });
+          grid(out, 1, 1, function (a, b) { return [-X + 2 * X * a, 0, -Z + 2 * Z * b]; }, null, { col: PALE });
+          polyline(out, [[-X, H, Z], [X, H, Z]], [0, 0, 0, 0.3]);
+          polyline(out, [[-X, 0, Z], [X, 0, Z]], [0, 0, 0, 0.55]);
+          polyline(out, [[-X, H, -Z], [-X, H, Z], [-X, 0, Z]], [0, 0, 0, 0.3]);
+          polyline(out, [[X, H, -Z], [X, H, Z], [X, 0, Z]], [0, 0, 0, 0.3]);
+          out.shadow.push({ c: [0, -0.002, 0], rx: 1.95, rz: 0.62, a: 0.1 });
+        },
+        build: function (t, ld, out) {
+          grains.forEach(function (g) {
+            var vg = (0.05 + 0.2 * g[3]) * ld, x = -X - 0.25 + ((g[1] * Lx + vg * t) % Lx);
+            var hop = g[3] > 0.55 ? 0.07 * g[3] * Math.pow(Math.max(0, Math.sin(TAU * (t * 0.25 + g[4]))), 2) : 0;
+            sph(out, [x, g[0] + hop, g[2]], g[0], clamp(g[3] * (0.85 + 0.15 * ld) + hop * 1.2, 0, 1));
+          });
+          tr.forEach(function (q) {
+            var s = u(q[0]), x = -X - 0.2 + ((q[2] * Lx + t * 0.28 * (0.2 + s)) % Lx);
+            for (var k = 0; k < 4; k++) pt(out, [x - k * 0.05 * (0.4 + s), q[0], q[1]], k ? 0.022 - k * 0.004 : -0.034, [1, 1, 1, k ? 0.55 - k * 0.12 : 1]);
+          });
+          out.peak = 0.96;
+        }
+      };
+    },
+
+    /* Fluid–structure: elastic plate behind a cylinder. Flow speed on the back plane with the wake
+       alternating, tracers advected along the streamlines, plate by stress (highest at its root). */
+    fsi: function () {
+      var X = 1.7, Y = 0.8, Z = 0.4, a = 0.24, xc = -0.75, Pf = 2.6;
+      function vel(x, y) {
+        var dx = x - xc, r2 = dx * dx + y * y, r4 = r2 * r2;
+        if (r2 < a * a) return [0, 0];
+        var ux = 1 - a * a * (dx * dx - y * y) / r4, uy = -2 * a * a * dx * y / r4;
+        if (dx > 0) { var w = 1 - 0.85 * Math.exp(-y * y / 0.05) * Math.exp(-(dx - a) / 1.6); ux *= w; uy *= w; }
+        return [ux, uy];
+      }
+      function spd(x, y, t) {
+        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 1.9, dx = x - xc;
+        if (dx > a) {
+          var env = sstep(0, 0.5, dx - a) * Math.exp(-(dx - a) * 0.45), ph = 5 * dx - TAU * t / Pf;
+          s += 0.17 * env * (Math.exp(-(y - 0.13) * (y - 0.13) / 0.01) * Math.sin(ph) - Math.exp(-(y + 0.13) * (y + 0.13) / 0.01) * Math.sin(ph + 0.6));
+        }
+        return clamp(s, 0, 1);
+      }
+      var lines = [-0.68, -0.5, -0.33, -0.17, 0.17, 0.33, 0.5, 0.68].map(function (y0) {
+        var p = [-X - 0.1, y0], pts = [];
+        for (var k = 0; k < 2000 && p[0] < X + 0.1; k++) {
+          pts.push([p[0], p[1]]);
+          var v = vel(p[0], p[1]), m = Math.hypot(v[0], v[1]);
+          if (m < 0.05) { v = [0.05, 0]; }
+          p = [p[0] + 0.012 * v[0], clamp(p[1] + 0.012 * v[1], -Y, Y)];
+        }
+        return pts;
+      });
+      var L = 1.0, x0p = xc + a - 0.01, hh = 0.025;
+      return {
+        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.3, yaw: 0.45, zoom: 1.3 }, still: 0.65, clipX: X,
+        stat: function (out) {
+          var nc = 32;
+          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), Z - 2 * Z * v]; }, null, { col: [0.16, 0.16, 0.16] });
+          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * v * Math.cos(th), a * v * Math.sin(th), Z]; }, null, { col: [0.23, 0.23, 0.23] });
+          lines.forEach(function (pts) {
+            var P = []; for (var k = 0; k < pts.length; k += 6) if (Math.abs(pts[k][0]) <= X) P.push([pts[k][0], pts[k][1], -Z + 0.004]);
+            polyline(out, P, [1, 1, 1, 0.45]);
+          });
+          out.shadow.push({ c: [0, -0.86, 0], rx: 1.8, rz: 0.6, a: 0.12 });
+        },
+        build: function (t, ld, out) {
+          grid(out, 64, 30, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { return spd(-X + 2 * X * u, -Y + 2 * Y * v, t); }, { gs: [44, 22] });
+          var A = 0.16 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
+          for (var q = 0; q <= n; q++) {
+            var xi = q / n, x = x0p + L * xi, y = A * xi * xi;
+            top.push([x, y + hh]); bot.push([x, y - hh]);
+            ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.16), 0, 1));
+          }
+          strip(out, top, bot, function (i, d) { return ss[i] * (0.75 + 0.25 * Math.abs(2 * d - 1)); }, -Z + 0.02, Z - 0.02, 3, 2);
+          out.peak = ss[0];
+          lines.forEach(function (pts, li) {
+            var N = pts.length;
+            for (var k = 0; k < 4; k++) {
+              var f = ((k / 4 + li * 0.13 + t * 2.2 / N * 60) % 1), idx = f * (N - 1), i0 = Math.floor(idx), w = idx - i0, i1 = Math.min(N - 1, i0 + 1);
+              var x = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * w, y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * w;
+              pt(out, [x, y, -Z + 0.01], -0.036, [1, 1, 1, 1]);
+            }
+          });
+        }
+      };
+    },
+
+    /* Thermal–structural: a strip clamped at one end, heated from below. Heat diffuses up through
+       the thickness, the hot side expands and the strip curls; heat rises from beneath. */
+    thermal: function () {
+      var W = 0.45, h = 0.16, Ls = 2.7, x0 = -1.3, n = 36, P = 10;
+      return {
+        cam: { t: [0, 0.1, 0], d: 4.2, pitch: 0.25, yaw: 0.5, zoom: 1.28 }, still: 2.5,
+        stat: function (out) {
+          box(out, -1.55, x0, -0.45, 0.55, -W - 0.06, W + 0.06, [0.24, 0.24, 0.24]);
+          out.shadow.push({ c: [0, -0.62, 0], rx: 1.7, rz: 0.62, a: 0.12 });
+        },
+        build: function (t, ld, out) {
+          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.9 + 0.1 * osc), dl = 0.05 + ld * (0.42 + 0.1 * osc);
+          var kap = 0.02 + 0.66 * Tb * Math.min(dl, 0.6) * 0.886, top = [], bot = [];
+          for (var i = 0; i <= n; i++) {
+            var s = Ls * i / n, th = kap * s, cx = x0 + Math.sin(th) / kap, cy = (1 - Math.cos(th)) / kap - h / 2;
+            var nx = -Math.sin(th), ny = Math.cos(th);
+            top.push([cx + nx * h / 2, cy + ny * h / 2]); bot.push([cx - nx * h / 2, cy - ny * h / 2]);
+          }
+          strip(out, top, bot, function (i, d) {
+            var u = i / n, along = (1 - 0.15 * u) * (0.72 + 0.28 * sstep(0, 0.14, u));
+            return clamp(0.04 + 0.94 * Tb * along * Math.exp(-(d / dl) * (d / dl)), 0, 1);
+          }, -W, W, 6, 8);
+          out.peak = 0.04 + 0.94 * Tb;
+          var hc = cmap(0.9);
+          for (var w = 0; w < 7; w++) {
+            var hx = x0 + 0.3 + w * 0.36;
+            for (var kk = 0; kk < 2; kk++) {
+              var ph = (t * 0.22 + w * 0.37 + kk / 2) % 1;
+              for (var j = 0; j < 6; j++) {
+                var yy = -0.6 + (ph * 0.3) + j * 0.022, xx = hx + 0.035 * Math.sin(yy * 22 + w * 1.7);
+                pt(out, [xx, yy, (kk - 0.5) * 0.3], 0.016, [hc[0], hc[1], hc[2], 0.55 * Math.sin(Math.PI * ph) * (1 - j / 7) * ld]);
+              }
+            }
+          }
+        }
+      };
+    }
+  };
+
+  /* ---------- GL ---------- */
+  var VS_SURF = '#version 300 es\nlayout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in float aS;layout(location=3) in vec2 aG;layout(location=4) in vec3 aC;layout(location=5) in float aF;' +
+    'uniform mat4 uVP;out vec3 vN;out vec3 vW;out float vS;out vec2 vG;out vec3 vC;flat out float vF;' +
+    'void main(){vN=aN;vW=aP;vS=aS;vG=aG;vC=aC;vF=aF;gl_Position=uVP*vec4(aP,1.);}';
+  var VS_SPH = '#version 300 es\nlayout(location=0) in vec3 aP;layout(location=6) in vec4 aI;layout(location=7) in float aIS;' +
+    'uniform mat4 uVP;out vec3 vN;out vec3 vW;out float vS;out vec2 vG;out vec3 vC;flat out float vF;' +
+    'void main(){vN=aP;vW=aI.xyz+aP*aI.w;vS=aIS;vG=vec2(float(gl_InstanceID)*1.7,3.1);vC=vec3(-1.);vF=4.;gl_Position=uVP*vec4(vW,1.);}';
+  var FS_SURF = '#version 300 es\nprecision highp float;in vec3 vN;in vec3 vW;in float vS;in vec2 vG;in vec3 vC;flat in float vF;' +
+    'uniform sampler2D uMap;uniform vec3 uEye;uniform vec3 uL;uniform float uConv;uniform float uClipX;out vec4 o;' +
+    'float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
+    'void main(){if(abs(vW.x)>uClipX)discard;vec3 N=normalize(vN);vec3 V=normalize(uEye-vW);float ndv=dot(N,V);' +
+    'bool cull=mod(vF,2.)>.5;bool deco=vF<1.5;bool sph=vF>3.5;if(cull&&ndv>0.)discard;if(ndv<0.){N=-N;ndv=-ndv;}' +
+    'float k=uConv;float s=vS;float res=mix(.25,1.,k*k);' +
+    'if(k<1.&&vC.r<0.){vec2 cell=sph?vG:floor(vG*res);float nz=hs(cell)-.5;float lev=mix(3.,40.,k*k);s=mix(.18,s,smoothstep(0.,.85,k))+nz*.55*(1.-k);s=floor(clamp(s,0.,1.)*lev+.5)/lev;}' +
+    'vec3 base=vC.r>=0.?vC:texture(uMap,vec2(clamp(s,0.,1.)*.996+.002,.5)).rgb;' +
+    'float lam=max(dot(N,uL),0.);vec3 c=base*(vC.r>=0.?.5+.55*lam:.76+.3*lam);' +
+    'float rim=pow(1.-ndv,3.);c+=rim*(sph?.18:.14)*(1.-c);vec3 H=normalize(uL+V);c+=pow(max(dot(N,H),0.),48.)*(sph?.14:.07);' +
+    'if(deco&&vC.r<0.){float lum=dot(base,vec3(.299,.587,.114));vec3 lc=lum>.68?vec3(0.):vec3(1.);' +
+    'float f=s*10.;float w=max(fwidth(f),1e-4);float d=abs(fract(f+.5)-.5);float l=1.-smoothstep(.5*w,1.5*w,d);' +
+    'c=mix(c,lc,l*(lum>.68?.28:.5)*smoothstep(.6,1.,k)*(1.-smoothstep(.12,.3,w)));' +
+    'vec2 g=vG*res;vec2 gw=max(fwidth(g),vec2(1e-4));vec2 gd=abs(fract(g+.5)-.5);vec2 gl=1.-smoothstep(.5*gw,1.5*gw,gd);' +
+    'float dense=1.-smoothstep(.16,.34,max(gw.x,gw.y));c=mix(c,vec3(0.),max(gl.x,gl.y)*mix(.4,.07,k)*dense);}' +
+    'o=vec4(c,1.);}';
+  var VS_FLAT = '#version 300 es\nlayout(location=0) in vec3 aP;layout(location=1) in vec4 aC;layout(location=2) in vec2 aL;uniform mat4 uVP;out vec4 vC;out vec2 vL;' +
+    'void main(){vC=aC;vL=aL;gl_Position=uVP*vec4(aP,1.);}';
+  var FS_FLAT = '#version 300 es\nprecision mediump float;in vec4 vC;in vec2 vL;uniform float uBlob;out vec4 o;' +
+    'void main(){float a=vC.a;if(uBlob>.5){float r=length(vL);a*=pow(1.-smoothstep(0.,1.,r),1.6);}o=vec4(vC.rgb*a,a);}';
+  var VS_PT = '#version 300 es\nlayout(location=0) in vec3 aP;layout(location=1) in float aZ;layout(location=2) in vec4 aC;uniform mat4 uVP;uniform float uF;out vec4 vC;out float vR;out float vX;' +
+    'void main(){vC=aC;vR=aZ<0.?1.:0.;vX=aP.x;gl_Position=uVP*vec4(aP,1.);gl_PointSize=max(1.,abs(aZ)*uF/gl_Position.w);}';
+  var FS_PT = '#version 300 es\nprecision mediump float;in vec4 vC;in float vR;in float vX;uniform float uClipX;out vec4 o;' +
+    'void main(){if(abs(vX)>uClipX)discard;float d=length(gl_PointCoord-.5);float a=1.-smoothstep(.42,.5,d);vec3 c=vC.rgb;' +
+    'if(vR>.5){c=mix(c,vec3(.05),smoothstep(.26,.34,d));}a*=vC.a;o=vec4(c*a,a);}';
+
+  function prog(gl, vs, fs) {
+    function sh(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+    var p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    var u = {}, nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (var i = 0; i < nu; i++) { var inf = gl.getActiveUniform(p, i); u[inf.name] = gl.getUniformLocation(p, inf.name); }
+    return { p: p, u: u };
+  }
+  function icosphere(div) {
+    var t = (1 + Math.sqrt(5)) / 2, V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+    var F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    for (var d = 0; d < div; d++) {
+      var cache = {}, NF = [];
+      var mid = function (a, b) { var key = a < b ? a + '_' + b : b + '_' + a; if (cache[key] === undefined) { cache[key] = V.length; V.push(norm([(V[a][0] + V[b][0]) / 2, (V[a][1] + V[b][1]) / 2, (V[a][2] + V[b][2]) / 2])); } return cache[key]; };
+      F.forEach(function (f) { var a = mid(f[0], f[1]), b = mid(f[1], f[2]), c = mid(f[2], f[0]); NF.push([f[0], a, c], [f[1], b, a], [f[2], c, b], [a, b, c]); });
+      F = NF;
+    }
+    return { v: new Float32Array([].concat.apply([], V)), i: new Uint16Array([].concat.apply([], F)) };
+  }
+  var ICO = icosphere(2);
+
+  function Scene(cv) {
+    var name = cv.getAttribute('data-heat');
+    this.cv = cv; this.def = SCENES[name](); this.name = name;
+    var gl = this.gl = cv.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+    this.pS = prog(gl, VS_SURF, FS_SURF); this.pB = prog(gl, VS_SPH, FS_SURF); this.pF = prog(gl, VS_FLAT, FS_FLAT); this.pP = prog(gl, VS_PT, FS_PT);
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, LUT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    function triVAO() {
+      var vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      var st = 13 * 4; [[0, 3, 0], [1, 3, 3], [2, 1, 6], [3, 2, 7], [4, 3, 9], [5, 1, 12]].forEach(function (a) { gl.enableVertexAttribArray(a[0]); gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, st, a[2] * 4); });
+      return { vao: vao, buf: buf, n: 0 };
+    }
+    function flatVAO() {
+      var vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      [[0, 3, 0], [1, 4, 3], [2, 2, 7]].forEach(function (a) { gl.enableVertexAttribArray(a[0]); gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, 36, a[2] * 4); });
+      return { vao: vao, buf: buf, n: 0 };
+    }
+    this.tS = triVAO(); this.tD = triVAO(); this.fS = flatVAO(); this.fD = flatVAO(); this.sh = flatVAO();
+    // spheres
+    var vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    var vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, ICO.v, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    var ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ICO.i, gl.STATIC_DRAW);
+    var inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 20, 0); gl.vertexAttribDivisor(6, 1);
+    gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 20, 16); gl.vertexAttribDivisor(7, 1);
+    this.sp = { vao: vao, buf: inst, n: 0 };
+    vao = gl.createVertexArray(); gl.bindVertexArray(vao); var pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+    [[0, 3, 0], [1, 1, 3], [2, 4, 4]].forEach(function (a) { gl.enableVertexAttribArray(a[0]); gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, 32, a[2] * 4); });
+    this.pt = { vao: vao, buf: pb, n: 0 };
+    gl.bindVertexArray(null);
+    // static geometry
+    var so = Out(); if (this.def.stat) this.def.stat(so);
+    this.upTri(this.tS, so.tri, gl.STATIC_DRAW);
+    this.upFlat(this.fS, so.lin, gl.STATIC_DRAW);
+    var sd = [];
+    so.shadow.forEach(function (s) {
+      var c = s.c, P = function (u, v) { return [c[0] + u * s.rx, c[1], c[2] + v * s.rz, 0, 0, 0, s.a, u, v]; };
+      [P(-1, -1), P(1, -1), P(1, 1), P(-1, -1), P(1, 1), P(-1, 1)].forEach(function (q) { sd.push.apply(sd, q); });
+    });
+    this.upFlat(this.sh, sd, gl.STATIC_DRAW);
+    this.fit = this.fitScene();
+    this.revealAt = -1;
+  }
+  Scene.prototype.upTri = function (o, arr, usage) { var gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, o.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), usage || gl.DYNAMIC_DRAW); o.n = arr.length / 13; };
+  Scene.prototype.upFlat = function (o, arr, usage) { var gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, o.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), usage || gl.DYNAMIC_DRAW); o.n = arr.length / 9; };
+
+  function view(cam, yaw) {
+    var C = [cam.t[0] + cam.d * Math.sin(yaw) * Math.cos(cam.pitch), cam.t[1] + cam.d * Math.sin(cam.pitch), cam.t[2] + cam.d * Math.cos(yaw) * Math.cos(cam.pitch)];
+    var W = norm(sub(C, cam.t)), U = norm(cross([0, 1, 0], W));
+    return { C: C, W: W, U: U, V: cross(W, U) };
+  }
+  var SWAY = 0.035;
+  Scene.prototype.fitScene = function () {
+    var d = this.def, cam = d.cam, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, so = Out(), clip = d.clipX || 99;
+    d.stat(so);
+    var sets = [so];
+    for (var k = 0; k < 4; k++) { var o = Out(); d.build((d.still || 0) + k * 2.3, 1, o); sets.push(o); }
+    [cam.yaw - SWAY, cam.yaw + SWAY].forEach(function (yaw) {
+      var V = view(cam, yaw);
+      function add(p, r) {
+        if (Math.abs(p[0]) > clip + 0.01) return;
+        var q = sub(p, V.C), z = -dot(q, V.W), x = dot(q, V.U) / z, y = dot(q, V.V) / z, e = (r || 0) / z;
+        x0 = Math.min(x0, x - e); x1 = Math.max(x1, x + e); y0 = Math.min(y0, y - e); y1 = Math.max(y1, y + e);
+      }
+      sets.forEach(function (s) {
+        var i;
+        for (i = 0; i < s.tri.length; i += 13) add([s.tri[i], s.tri[i + 1], s.tri[i + 2]]);
+        for (i = 0; i < s.sph.length; i += 5) add([s.sph[i], s.sph[i + 1], s.sph[i + 2]], s.sph[i + 3]);
+      });
+    });
+    return { w: x1 - x0, h: y1 - y0, mx: (x0 + x1) / 2, my: (y0 + y1) / 2 };
+  };
+  Scene.prototype.size = function () {
+    var r = this.cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = Math.max(1, r.width); this.h = Math.max(1, r.height); this.dpr = dpr;
+    var W = Math.round(this.w * dpr), H = Math.round(this.h * dpr);
+    if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
+  };
+  Scene.prototype.draw = function (t, conv, ld) {
+    var gl = this.gl, d = this.def, cam = d.cam, w = this.w, h = this.h, F = this.fit;
+    var yaw = cam.yaw + (reduce ? 0 : SWAY * Math.sin(t * 0.21)), V = view(cam, yaw), pad = 0.04;
+    var f = Math.min(w * (1 - 2 * pad) / F.w, h * (1 - 2 * pad) / F.h);
+    var n = 0.3, fa = 30, A = -(fa + n) / (fa - n), Bz = -2 * fa * n / (fa - n);
+    // eye coords: xe = q.U, ye = q.V, ze = -q.W (q = p - C)
+    var sx = 2 * f / w, sy = 2 * f / h, ox = 2 * F.mx * f / w, oy = 2 * F.my * f / h;
+    var U = V.U, Vv = V.V, Wv = V.W, C = V.C;
+    var te = [-dot(U, C), -dot(Vv, C), -dot(Wv, C)];
+    // P * View, column-major
+    var M = new Float32Array(16);
+    function row(r0, r1, r2, r3) { return [r0, r1, r2, r3]; }
+    var vrow = [row(U[0], U[1], U[2], te[0]), row(Vv[0], Vv[1], Vv[2], te[1]), row(Wv[0], Wv[1], Wv[2], te[2])];
+    // P rows: [sx,0,-ox... ] act on eye (x, y, ze) with ze = -(W.q) ... build eye-space rows with ze = row2 (camera looks along -W)
+    // clip.x = sx*xe + ox*ze ; clip.y = sy*ye + oy*ze ; clip.z = A*ze + B ; clip.w = -ze  where ze = vrow2 dot p (eye z, negative in front)
+    var P = [
+      [sx, 0, ox, 0],
+      [0, sy, oy, 0],
+      [0, 0, A, Bz],
+      [0, 0, -1, 0]
+    ];
+    for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
+      var s = P[r][0] * vrow[0][c] + P[r][1] * vrow[1][c] + P[r][2] * vrow[2][c] + (c === 3 ? P[r][3] : 0);
+      M[c * 4 + r] = s;
+    }
+    var out = Out(); d.build(t, ld, out, C); this.peak = out.peak;
+    this.upTri(this.tD, out.tri); this.upFlat(this.fD, out.lin);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sp.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out.sph), gl.DYNAMIC_DRAW); this.sp.n = out.sph.length / 5;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.pt.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out.pts), gl.DYNAMIC_DRAW); this.pt.n = out.pts.length / 8;
+
+    gl.viewport(0, 0, this.cv.width, this.cv.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    var L = norm([-0.45, 0.85, 0.55]), clip = d.clipX || 99;
+    // shadows
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(this.pF.p); gl.uniformMatrix4fv(this.pF.u.uVP, false, M); gl.uniform1f(this.pF.u.uBlob, 1);
+    gl.bindVertexArray(this.sh.vao); gl.drawArrays(gl.TRIANGLES, 0, this.sh.n);
+    // opaque
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    [this.pS, this.pB].forEach(function (p) {
+      gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uVP, false, M); gl.uniform3fv(p.u.uEye, C); gl.uniform3fv(p.u.uL, L);
+      gl.uniform1f(p.u.uConv, conv); gl.uniform1f(p.u.uClipX, p === this.pB ? clip : 99); gl.uniform1i(p.u.uMap, 0);
+    }, this);
+    gl.useProgram(this.pS.p);
+    gl.bindVertexArray(this.tS.vao); gl.drawArrays(gl.TRIANGLES, 0, this.tS.n);
+    gl.bindVertexArray(this.tD.vao); gl.drawArrays(gl.TRIANGLES, 0, this.tD.n);
+    if (this.sp.n) { gl.useProgram(this.pB.p); gl.bindVertexArray(this.sp.vao); gl.drawElementsInstanced(gl.TRIANGLES, ICO.i.length, gl.UNSIGNED_SHORT, 0, this.sp.n); }
+    // lines and points
+    gl.enable(gl.BLEND); gl.depthMask(false);
+    gl.useProgram(this.pF.p); gl.uniform1f(this.pF.u.uBlob, 0);
+    gl.bindVertexArray(this.fS.vao); gl.drawArrays(gl.LINES, 0, this.fS.n);
+    gl.bindVertexArray(this.fD.vao); gl.drawArrays(gl.LINES, 0, this.fD.n);
+    if (this.pt.n) {
+      gl.useProgram(this.pP.p); gl.uniformMatrix4fv(this.pP.u.uVP, false, M); gl.uniform1f(this.pP.u.uF, f * this.dpr); gl.uniform1f(this.pP.u.uClipX, clip);
+      gl.bindVertexArray(this.pt.vao); gl.drawArrays(gl.POINTS, 0, this.pt.n);
+    }
+    gl.depthMask(true); gl.bindVertexArray(null);
+    if (this.marker) {
+      this.mk = this.mk === undefined ? this.peak : this.mk + (this.peak - this.mk) * 0.15;
+      this.marker.style.left = (clamp(this.mk, 0, 1) * 100).toFixed(2) + '%';
+    }
+  };
+
+  /* ---------- run ---------- */
+  var scenes = [], visible = new Set(), raf = 0, last = 0, start = performance.now(), REVEAL = 1300;
+  canvases.forEach(function (cv) {
+    var sc, fig = cv.closest('.solver');
+    try { sc = new Scene(cv); } catch (e) { return; }
+    if (fig) {
+      fig.classList.add('gl-on');
+      sc.marker = fig.querySelector('.hk-peak');
+      var svg = fig.querySelector('.heat-2d');
+      if (svg) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', svg.getAttribute('aria-label')); cv.removeAttribute('aria-hidden'); }
+    }
+    cv.addEventListener('webglcontextlost', function () { sc.lost = 1; visible.delete(sc); if (fig) fig.classList.remove('gl-on'); });
+    scenes.push(sc); sc.size();
+    if (reduce) sc.draw(sc.def.still || 0, 1, 1);
+    else sc.draw(0, 0, 0);
+  });
+  function ease(x) { x = clamp(x, 0, 1); return 1 - Math.pow(1 - x, 3); }
+  function loop(now) {
+    raf = 0;
+    if (!visible.size) return;
+    if (now - last >= 30) {
+      last = now;
+      var t = (now - start) / 1000;
+      visible.forEach(function (sc) {
+        if (sc.revealAt < 0) sc.revealAt = now;
+        var e = now - sc.revealAt;
+        sc.draw(t, ease(e / REVEAL), ease(e / (REVEAL * 1.35)));
+      });
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  if (!reduce && 'IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        var sc = scenes.filter(function (s) { return s.cv === e.target; })[0];
+        if (!sc || sc.lost) return;
+        if (e.isIntersecting && e.intersectionRatio >= 0.3) visible.add(sc);
+        else if (!e.isIntersecting) visible.delete(sc);
+      });
+      if (visible.size && !raf) raf = requestAnimationFrame(loop);
+    }, { threshold: [0, 0.3, 0.6] });
+    scenes.forEach(function (s) { io.observe(s.cv); });
+  }
+  var rt = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () {
+      scenes.forEach(function (s) { if (s.lost) return; s.size(); if (reduce) s.draw(s.def.still || 0, 1, 1); });
+    }, 120);
+  });
+  /* phone row pager */
+  var row = document.querySelector('.solvers'), dots = [].slice.call(document.querySelectorAll('.pager i'));
+  if (row && dots.length) {
+    row.addEventListener('scroll', function () {
+      var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 12 : 1, k = Math.round(row.scrollLeft / stepW);
+      dots.forEach(function (d, i) { d.classList.toggle('on', i === k); });
+    }, { passive: true });
+  }
+})();
