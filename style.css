@@ -849,3 +849,16 @@ td, th { text-wrap: pretty; }
 .unc-fig.s3d-on .unc-svg { position: relative; z-index: 1; }
 .unc-fig.s3d-on .unc-ground, .unc-fig.s3d-on .unc-body, .unc-fig.s3d-on .unc-band, .unc-fig.s3d-on .unc-zone,
 .unc-fig.s3d-on .unc-cloth, .unc-fig.s3d-on .unc-lead, .unc-fig.s3d-on .unc-2d { display: none; }
+
+/* stacked hero: the strain scale sits in the empty faded strip at the bottom of the scene band, so the
+   headline comes up by a line */
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .sim-heat { position: absolute; left: 28px; top: calc(var(--sim-h) - 36px); margin: 0; }
+}
+@media (max-width: 640px) { .sim-heat { left: 20px; } }
+/* phones: "Built to work with" as a 2 x 2 list with rules instead of a slash run that breaks unevenly */
+@media (max-width: 560px) {
+  .for-list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; font-size: 1.2rem; }
+  .for-list li:not(:last-child)::after { content: none; }
+  .for-list a { display: flex; align-items: center; min-height: 46px; border-top: 1px solid var(--rule); }
+}

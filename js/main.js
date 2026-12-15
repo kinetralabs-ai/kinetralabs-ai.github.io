@@ -214,7 +214,7 @@
     var x0 = (W - cw) / 2;
     for (var c = 0; c < COLS; c++) pinX[c] = x0 + c * clothSpacing;
     ball.r = Math.min(W, H) * 0.1;
-    if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) * 0.98; }
+    if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) + ball.r * 0.7; }
   }
   function initCloth(hard) {
     clothGeom();
@@ -234,7 +234,7 @@
     }
     // ball follows the pointer (spring), acts as collider
     if (pointer.active) { ball.x += (pointer.x - ball.x) * 0.25; ball.y += (pointer.y - ball.y) * 0.25; }
-    else { ball.x += (W / 2 + Math.sin(t * 0.7) * W * 0.12 - ball.x) * 0.03; ball.y += (pinY + clothSpacing * (ROWS - 1) * 0.98 - ball.y) * 0.03; }
+    else { ball.x += (W / 2 + Math.sin(t * 0.7) * W * 0.12 - ball.x) * 0.03; ball.y += (pinY + clothSpacing * (ROWS - 1) + ball.r * 0.7 - ball.y) * 0.03; }
     for (var it = 0; it < 4; it++) {
       for (i = 0; i < N; i++) {
         var c = i % COLS;
