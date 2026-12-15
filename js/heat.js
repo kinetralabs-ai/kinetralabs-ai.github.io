@@ -23,7 +23,7 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
   var TAU = Math.PI * 2;
-  var INK = [0.11, 0.11, 0.11], STEEL = [0.30, 0.30, 0.30], PALE = [0.90, 0.90, 0.88], SIDE = [0.80, 0.80, 0.78];
+  var SUPP = [0.5, 0.5, 0.49], INK = [0.11, 0.11, 0.11], STEEL = [0.30, 0.30, 0.30], PALE = [0.90, 0.90, 0.88], SIDE = [0.80, 0.80, 0.78];
 
   /* ---------- geometry builders: tri data = pos3 nrm3 s g2 col3 flag (13 floats) ---------- */
   function Out() { return { tri: [], sph: [], pts: [], lin: [], shadow: [], peak: 0 }; }
@@ -125,7 +125,7 @@
         stat: function (out) {
           grid(out, 72, 4, function (u, v) { var th = -Math.PI + TAU * u; return [R * Math.cos(th), R * Math.sin(th), Z0 + (Z1 - Z0) * v]; },
             function (u) { return wear(-Math.PI + TAU * u); }, { cull: 1, gs: [36, 4] });
-          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [1.18, 1.18, 1.16], flip: 1 });
+          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [1.06, 1.06, 1.04], flip: 1 });
           var rim = []; for (var k = 0; k <= 96; k++) rim.push([R * Math.cos(TAU * k / 96), R * Math.sin(TAU * k / 96), Z1]);
           polyline(out, rim, [0, 0, 0, 0.6]);
           var arc = [], a0r = -0.55, a1r = 0.75, Ra = R * 1.1; // direction of rotation (anticlockwise), as in the 2D drawing
@@ -166,7 +166,7 @@
     /* Excavator bucket: a slow cut and curl into the soil and back. Grains by contact force
        (highest at the cutting edge), shell by stress (towards the tooth), grains pushed aside. */
     bucket: function () {
-      var r = 0.064, sp = 0.128, Zh = 0.42, C = [0.2, 0.62], RB = 0.56, a0 = -2.36, a1 = 0.1, n = 20;
+      var r = 0.064, sp = 0.128, Zh = 0.42, C = [0.2, 0.8], RB = 0.56, a0 = -2.36, a1 = 0.1, n = 20;
       var tip0 = [C[0] + RB * Math.cos(a0), C[1] + RB * Math.sin(a0)], bed = [], heap = [], layer, x, z;
       for (layer = 0; layer < 4; layer++) {
         var y = r + layer * sp * 0.82;
@@ -184,7 +184,7 @@
       }
       var P = 9;
       return {
-        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.3, yaw: 0.34, zoom: 1.2 }, still: 4.5,
+        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.24, yaw: 0.26, zoom: 1.2 }, still: 4.5,
         stat: function (out) { out.shadow.push({ c: [0, 0, 0], rx: 1.95, rz: 0.78, a: 0.12 }); },
         build: function (t, ld, out) {
           var p = 0.5 - 0.5 * Math.cos(TAU * t / P), dx = -0.13 * p, dy = -0.05 * Math.sin(Math.PI * p), ph = -0.28 * sstep(0.3, 1, p);
@@ -250,8 +250,15 @@
           [-L + 0.08, L - 0.08].forEach(function (x) {
             var y = defl(x), A = [x, y - 0.005, W], Bp = [x - 0.11, -0.25, W], Cp = [x + 0.11, -0.25, W];
             var A2 = [x, y - 0.005, -W], B2 = [x - 0.11, -0.25, -W], C2 = [x + 0.11, -0.25, -W];
-            quad(out, A, A, Cp, Bp, INK); quad(out, A2, A2, B2, C2, INK);
-            quad(out, A, A2, B2, Bp, INK); quad(out, Cp, C2, A2, A, INK);
+            if (x > 0) { // roller
+              var rr = 0.1, cy0 = y - 0.005 - rr;
+              grid(out, 20, 1, function (u, v) { var th = TAU * u; return [x + rr * Math.cos(th), cy0 + rr * Math.sin(th), W - 2 * W * v]; }, null, { col: SUPP });
+              [W, -W].forEach(function (zc) { grid(out, 20, 1, function (u, v) { var th = TAU * u; return [x + rr * v * Math.cos(th), cy0 + rr * v * Math.sin(th), zc]; }, null, { col: SUPP }); });
+              box(out, x - 0.16, x + 0.16, cy0 - rr - 0.04, cy0 - rr, -W, W, SUPP);
+              return;
+            }
+            quad(out, A, A, Cp, Bp, SUPP); quad(out, A2, A2, B2, C2, SUPP);
+            quad(out, A, A2, B2, Bp, SUPP); quad(out, Cp, C2, A2, A, SUPP);
           });
           grains.forEach(function (g) {
             var y = defl(g[0]) * (1 - g[1] * 0.06) + h + r + g[1] * sp * 0.8 * (1 - 0.03 * q);
@@ -336,8 +343,8 @@
         cam: { t: [0, 0, 0], d: 4.0, pitch: 0.16, yaw: 0.24, zoom: 1.3 }, still: 0.65, clipX: X, iso: 6,
         stat: function (out) {
           var nc = 32;
-          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), Z - 2 * Z * v]; }, null, { col: [0.16, 0.16, 0.16] });
-          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * v * Math.cos(th), a * v * Math.sin(th), Z]; }, null, { col: [0.23, 0.23, 0.23] });
+          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), Z - 2 * Z * v]; }, null, { col: [0.42, 0.42, 0.41] });
+          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * v * Math.cos(th), a * v * Math.sin(th), Z]; }, null, { col: [0.5, 0.5, 0.49] });
           lines.forEach(function (pts) {
             var P = []; for (var k = 0; k < pts.length; k += 6) if (Math.abs(pts[k][0]) <= X) P.push([pts[k][0], pts[k][1], -Z + 0.004]);
             polyline(out, P, [1, 1, 1, 0.45]);
@@ -369,15 +376,17 @@
     /* Thermal–structural: a strip clamped at one end, heated from below. Heat diffuses up through
        the thickness, the hot side expands and the strip curls; heat rises from beneath. */
     thermal: function () {
-      var W = 0.45, h = 0.16, Ls = 2.7, x0 = -1.3, n = 36, P = 10;
+      var W = 0.45, h = 0.2, Ls = 2.7, x0 = -1.3, n = 36, P = 10;
       return {
-        cam: { t: [0, 0.1, 0], d: 4.2, pitch: 0.25, yaw: 0.5, zoom: 1.28 }, still: 2.5,
+        cam: { t: [0, 0.05, 0], d: 4.2, pitch: 0.14, yaw: 0.55, zoom: 1.28 }, still: 2.5,
         stat: function (out) {
           box(out, -1.55, x0, -0.45, 0.55, -W - 0.06, W + 0.06, [0.24, 0.24, 0.24]);
+          grid(out, 24, 2, function (u, v) { return [x0 + 0.15 + 2.4 * u, -0.74, -W + 2 * W * v]; }, function () { return 0.84; }, { deco: 0 }); // the heater plate below (hot)
+          box(out, x0 + 0.15, x0 + 2.55, -0.8, -0.745, -W, W, [0.3, 0.3, 0.3]);
           out.shadow.push({ c: [0, -0.62, 0], rx: 1.7, rz: 0.62, a: 0.12 });
         },
         build: function (t, ld, out) {
-          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.8 + 0.18 * osc), dl = 0.05 + ld * (0.42 + 0.1 * osc);
+          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.8 + 0.18 * osc), dl = 0.05 + ld * (0.52 + 0.1 * osc);
           var kap = 0.02 + 0.66 * Tb * Math.min(dl, 0.6) * 0.886, top = [], bot = [];
           for (var i = 0; i <= n; i++) {
             var s = Ls * i / n, th = kap * s, cx = x0 + Math.sin(th) / kap, cy = (1 - Math.cos(th)) / kap - h / 2;
@@ -395,8 +404,8 @@
             for (var kk = 0; kk < 2; kk++) {
               var ph = (t * 0.22 + w * 0.37 + kk / 2) % 1;
               for (var j = 0; j < 6; j++) {
-                var yy = -0.6 + (ph * 0.3) + j * 0.022, xx = hx + 0.035 * Math.sin(yy * 22 + w * 1.7);
-                pt(out, [xx, yy, (kk - 0.5) * 0.3], 0.016, [hc[0], hc[1], hc[2], 0.55 * Math.sin(Math.PI * ph) * (1 - j / 7) * ld]);
+                var yy = -0.7 + (ph * 0.34) + j * 0.022, xx = hx + 0.035 * Math.sin(yy * 22 + w * 1.7);
+                pt(out, [xx, yy, (kk - 0.5) * 0.3], 0.016, [hc[0], hc[1], hc[2], 0.75 * Math.sin(Math.PI * ph) * (1 - j / 7) * ld]);
               }
             }
           }
@@ -418,7 +427,7 @@
     'void main(){if(abs(vW.x)>uClipX)discard;vec3 N=normalize(vN);vec3 V=normalize(uEye-vW);float ndv=dot(N,V);' +
     'bool cull=mod(vF,2.)>.5;bool deco=vF<1.5;bool sph=vF>3.5;if(cull&&ndv>0.)discard;if(ndv<0.){N=-N;ndv=-ndv;}' +
     'float k=uConv;float s=vS;float res=1.;' +
-    'if(k<1.&&vC.r<0.){vec2 cell=sph?vG:floor(vG);float nz=hs(cell)-.5;float r=1.-k;s=mix(.1,s,smoothstep(.08,.92,k))+nz*.34*r*r;}' +
+    'if(k<1.&&vC.r<0.){float nz=sph?hs(vG)-.5:.5*sin(vW.x*6.1+vW.y*4.3+k*5.)*sin(vW.y*5.7-vW.z*6.9+vW.x*2.3);float r=1.-k;s=mix(.1,s,smoothstep(.08,.92,k))+nz*.3*r*r;}' +
     'vec3 hc=texture(uMap,vec2(clamp(s,0.,1.)*.996+.002,.5)).rgb;' +
     'vec3 base=vC.r>=0.?vC:mix(vec3(.86,.86,.84),hc,smoothstep(.02,.38,k));' +
     'float lam=max(dot(N,uL),0.);vec3 c=base*(vC.r>=0.?.5+.55*lam:.76+.3*lam);' +
@@ -599,7 +608,8 @@
     }
     gl.depthMask(true); gl.bindVertexArray(null);
     if (this.marker) {
-      this.mk = this.mk === undefined ? this.peak : this.mk + (this.peak - this.mk) * 0.15;
+      var tgt = this.peak * sstep(0.15, 0.85, conv); // the marker rises with the reveal, from 0
+      this.mk = this.mk === undefined ? tgt : this.mk + (tgt - this.mk) * 0.15;
       this.marker.style.left = (clamp(this.mk, 0, 1) * 100).toFixed(2) + '%';
     }
   };
@@ -658,7 +668,7 @@
   var row = document.querySelector('.solvers'), dots = [].slice.call(document.querySelectorAll('.pager i'));
   if (row && dots.length) {
     row.addEventListener('scroll', function () {
-      var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 12 : 1, k = Math.round(row.scrollLeft / stepW);
+      var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 14 : 1, k = Math.round(row.scrollLeft / stepW);
       dots.forEach(function (d, i) { d.classList.toggle('on', i === k); });
     }, { passive: true });
   }

@@ -333,7 +333,11 @@ function init() {
       let bottom = H - 8;
       if (capR && capR.height && capR.top > cr.top && capR.top < cr.bottom) bottom = capR.top - cr.top - 12;
       const top = Math.max(12, H * 0.06);
-      safe = { x: left, y: top, w: Math.max(120, W - left - 24), h: Math.max(120, bottom - top), bottom: Math.max(132, bottom) };
+      // the right edge of the scene is the grid's right edge (where the nav and the caption end), not the canvas edge
+      const hc = document.querySelector('.hero-content');
+      let right = W - 24;
+      if (hc) { const hr = hc.getBoundingClientRect(); right = Math.min(right, hr.right - parseFloat(getComputedStyle(hc).paddingRight || 0) - cr.left); }
+      safe = { x: left, y: top, w: Math.max(120, right - left), h: Math.max(120, bottom - top), bottom: Math.max(132, bottom) };
       // the caption sits under the scene, not under the text
       host.style.setProperty('--sim-safe-l', `${Math.max(0, Math.round(left - (cr.width - host.getBoundingClientRect().width)))}px`);
       host.style.setProperty('--sim-fade', `${Math.round(left)}px`);
