@@ -797,8 +797,8 @@ section[id] { scroll-margin-top: 60px; }
   .hero-sub, .hero-sub.ko { order: 2; }
   .hero-hint { order: 3; margin-top: 4px; }
 }
-/* stacked tablets on shorter screens: buttons right under the headline too */
-@media (min-width: 560px) and (max-width: 860px) and (max-aspect-ratio: 4/5) and (max-height: 960px) {
+/* stacked tablets: buttons right under the headline too, same order as phones */
+@media (min-width: 560px) and (max-width: 860px) and (max-aspect-ratio: 4/5) {
   .hero > .hero-content { display: flex; flex-direction: column; }
   .hero-content .cta { order: 1; margin-bottom: 1.6rem; }
   .hero-sub, .hero-sub.ko { order: 2; }
@@ -938,3 +938,13 @@ td, th { text-wrap: pretty; }
 }
 .sim-heat .heat-name, .sim-heat .heat-live { grid-row: 1; white-space: nowrap; }
 .sim-heat .heat-ticks { margin-top: -2px; }
+/* portrait tablets (stacked hero, 641-860px): the headline scales up with the width instead of staying phone-sized */
+@media (min-width: 641px) and (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .hero-content h1 { font-size: clamp(2.6rem, 6.5vw, 3.4rem); max-width: 16ch; }
+}
+/* phones: every card's legend is the same shape (name on one row, the full-width scale under it), so the bar and
+   its marker stay in one place as the cards are swiped */
+@media (max-width: 640px) {
+  .hk { flex-direction: column; align-items: stretch; gap: 6px; }
+  .hk-scale { flex: none; max-width: none; min-width: 0; width: 100%; }
+}

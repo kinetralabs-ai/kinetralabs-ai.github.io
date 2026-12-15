@@ -382,8 +382,10 @@ function init() {
     if (released && p < 0.5 && !reduce) hold();
     place(cc, null, c, clothTarget); place(bc, bt, c); place(fc, ft, c);
     cc.mat.opacity = 1 - mesh * (released ? 1 : 0.7);
-    bc.mat.opacity = 1 - mesh * 0.75;
-    fc.mat.opacity = 1 - mesh * 0.45;
+    // once the cloth is simulating, the raw scan has done its job: the floor points fade to a faint trace
+    const gone = released ? (reduce ? 1 : smooth(0.4, 2.4, time - relAt)) : 0;
+    bc.mat.opacity = (1 - mesh * 0.75) * (1 - gone);
+    fc.mat.opacity = (1 - mesh * 0.45) * (1 - 0.9 * gone);
     cc.mat.visible = cc.mat.opacity > 0.01;
     clothMat.opacity = mesh; clothMat.transparent = mesh < 1; clothMat.depthWrite = mesh > 0.5;
     gridMat.opacity = mesh * 0.42;

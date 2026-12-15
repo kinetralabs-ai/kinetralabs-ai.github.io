@@ -77,6 +77,16 @@
       grid(out, nt, nz, function (u, v) { var p = at(e, u); return [p[0], p[1], z0 + (z1 - z0) * v]; }, function (u) { return sFn(e, u); }, { gs: [nt, nz] });
     });
   }
+  /* a short cylinder along z (pin) and a cylinder between two points in the z = 0 plane (rod) */
+  function rod(out, c, r, hz, col) {
+    grid(out, 16, 1, function (u, v) { var th = TAU * u; return [c[0] + r * Math.cos(th), c[1] + r * Math.sin(th), -hz + 2 * hz * v]; }, null, { col: col });
+    grid(out, 16, 1, function (u, v) { var th = TAU * u; return [c[0] + r * v * Math.cos(th), c[1] + r * v * Math.sin(th), hz]; }, null, { col: col });
+  }
+  function tube(out, A, B, r, col) {
+    var d = norm(sub(B, A)), n1 = norm(cross(d, [0, 0, 1])), n2 = cross(d, n1);
+    grid(out, 12, 1, function (u, v) { var th = TAU * u, cs = Math.cos(th) * r, sn = Math.sin(th) * r;
+      return [A[0] + (B[0] - A[0]) * v + n1[0] * cs + n2[0] * sn, A[1] + (B[1] - A[1]) * v + n1[1] * cs + n2[1] * sn, A[2] + (B[2] - A[2]) * v + n1[2] * cs + n2[2] * sn]; }, null, { col: col });
+  }
   function sph(out, p, r, s) { out.sph.push(p[0], p[1], p[2], r, s); if (s > out.peak) out.peak = s; }
   /* points: size < 0 = white dot with a dark ring */
   function pt(out, p, size, rgba) { out.pts.push(p[0], p[1], p[2], size, rgba[0], rgba[1], rgba[2], rgba[3]); }
@@ -125,7 +135,8 @@
         stat: function (out) {
           grid(out, 72, 4, function (u, v) { var th = -Math.PI + TAU * u; return [R * Math.cos(th), R * Math.sin(th), Z0 + (Z1 - Z0) * v]; },
             function (u) { return wear(-Math.PI + TAU * u); }, { cull: 1, gs: [36, 4] });
-          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [1.06, 1.06, 1.04], flip: 1 });
+          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [0.96, 0.96, 0.94], flip: 1 });
+          for (var sm = 0; sm < 16; sm++) { var sa = TAU * sm / 16; polyline(out, [[0.18 * Math.cos(sa), 0.18 * Math.sin(sa), Z0 + 0.002], [0.97 * Math.cos(sa), 0.97 * Math.sin(sa), Z0 + 0.002]], [0, 0, 0, 0.1]); }
           var rim = []; for (var k = 0; k <= 96; k++) rim.push([R * Math.cos(TAU * k / 96), R * Math.sin(TAU * k / 96), Z1]);
           polyline(out, rim, [0, 0, 0, 0.6]);
           var arc = [], a0r = -0.55, a1r = 0.75, Ra = R * 1.1; // direction of rotation (anticlockwise), as in the 2D drawing
@@ -168,10 +179,11 @@
     bucket: function () {
       var r = 0.064, sp = 0.128, Zh = 0.42, C = [0.2, 0.8], RB = 0.56, a0 = -2.36, a1 = 0.1, n = 20;
       var tip0 = [C[0] + RB * Math.cos(a0), C[1] + RB * Math.sin(a0)], bed = [], heap = [], layer, x, z;
-      for (layer = 0; layer < 4; layer++) {
+      for (layer = 0; layer < 7; layer++) {
         var y = r + layer * sp * 0.82;
         for (x = -1.7 + (layer % 2) * sp / 2; x < 1.7; x += sp) for (z = -0.5 + (layer % 2) * sp / 2; z <= 0.5; z += sp) {
           if (layer >= 2 && x > tip0[0] - 0.05) continue;
+          if (layer >= 5 && x < tip0[0] - 0.5 + (layer - 5) * 0.2) continue; // heave piled up ahead of the teeth
           if (Math.hypot(x - C[0], y - C[1]) < RB + r && x > tip0[0] - 0.05) continue;
           var jh = Math.sin(x * 91.7 + z * 37.3 + layer * 5.1) * 43758.5; jh -= Math.floor(jh); // packing jitter
           if (z <= 0.03) bed.push([x + (jh - 0.5) * 0.03, y + (jh - 0.5) * 0.02 * layer, z]); // section view: the near half of the bed is cut away
@@ -218,6 +230,10 @@
           var e = [C[0] + RB * Math.cos(a1), C[1] + RB * Math.sin(a1)];
           box(out, e[0], e[0] + 0.05, e[1], e[1] + 0.42, -Zh, 0.06, INK, xf);
           box(out, e[0] - 0.05, e[0] + 0.65, e[1] + 0.36, e[1] + 0.48, -0.09, 0.09, STEEL, xf);
+          rod(out, xf([e[0], e[1] + 0.42, 0]), 0.045, 0.14, INK); // pin
+          var hA = xf([e[0] + 0.6, e[1] + 0.56, 0]), hB = xf([e[0] + 0.03, e[1] + 0.2, 0]);
+          tube(out, hA, [hA[0] + (hB[0] - hA[0]) * 0.55, hA[1] + (hB[1] - hA[1]) * 0.55, 0], 0.035, STEEL); // hydraulic cylinder
+          tube(out, [hA[0] + (hB[0] - hA[0]) * 0.5, hA[1] + (hB[1] - hA[1]) * 0.5, 0], hB, 0.018, [0.6, 0.6, 0.58]); // and its rod
           var side = [tip0]; for (i = 0; i <= n; i++) { var aa = a0 + (a1 - a0) * i / n; side.push([C[0] + RB * Math.cos(aa), C[1] + RB * Math.sin(aa)]); }
           side.push([e[0], e[1] + 0.42]);
           var cx = 0, cy = 0; side.forEach(function (q) { cx += q[0] / side.length; cy += q[1] / side.length; });
@@ -314,7 +330,7 @@
     /* Fluid–structure: elastic plate behind a cylinder. Flow speed on the back plane with the wake
        alternating, tracers advected along the streamlines, plate by stress (highest at its root). */
     fsi: function () {
-      var X = 1.7, Y = 0.8, Z = 0.4, a = 0.24, xc = -0.75, Pf = 2.6;
+      var X = 1.7, Y = 0.8, Z = 0.4, D = 0.34, a = 0.24, xc = -0.75, Pf = 2.6; // D: depth of the body and plate in front of the flow sheet
       function vel(x, y) {
         var dx = x - xc, r2 = dx * dx + y * y, r4 = r2 * r2;
         if (r2 < a * a) return [0, 0];
@@ -323,7 +339,7 @@
         return [ux, uy];
       }
       function spd(x, y, t) {
-        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 1.9, dx = x - xc;
+        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 2.2, dx = x - xc;
         if (dx > a) {
           var env = sstep(0, 0.5, dx - a) * Math.exp(-(dx - a) * 0.45), ph = 5 * dx - TAU * t / Pf;
           s += 0.17 * env * (Math.exp(-(y - 0.13) * (y - 0.13) / 0.01) * Math.sin(ph) - Math.exp(-(y + 0.13) * (y + 0.13) / 0.01) * Math.sin(ph + 0.6));
@@ -345,8 +361,8 @@
         cam: { t: [0, 0, 0], d: 4.0, pitch: 0.14, yaw: 0.15, zoom: 1.3 }, still: 0.65, clipX: X, iso: 4,
         stat: function (out) {
           var nc = 32;
-          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), Z - 2 * Z * v]; }, null, { col: [0.42, 0.42, 0.41] });
-          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * v * Math.cos(th), a * v * Math.sin(th), Z]; }, null, { col: [0.5, 0.5, 0.49] });
+          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), -Z + D - D * v]; }, null, { col: [0.42, 0.42, 0.41] });
+          grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * v * Math.cos(th), a * v * Math.sin(th), -Z + D]; }, null, { col: [0.5, 0.5, 0.49] });
           lines.forEach(function (pts) {
             var P = []; for (var k = 0; k < pts.length; k += 6) if (Math.abs(pts[k][0]) <= X) P.push([pts[k][0], pts[k][1], -Z + 0.004]);
             polyline(out, P, [1, 1, 1, 0.45]);
@@ -361,7 +377,7 @@
             top.push([x, y + hh]); bot.push([x, y - hh]);
             ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.2), 0, 1));
           }
-          strip(out, top, bot, function (i, d) { return ss[i] * (0.75 + 0.25 * Math.abs(2 * d - 1)); }, -Z + 0.02, Z - 0.02, 3, 2);
+          strip(out, top, bot, function (i, d) { return ss[i] * (0.75 + 0.25 * Math.abs(2 * d - 1)); }, -Z + 0.02, -Z + D - 0.02, 3, 2);
           out.peak = ss[0];
           lines.forEach(function (pts, li) {
             var N = pts.length;
