@@ -351,7 +351,7 @@
     /* Fluid–structure: elastic plate behind a cylinder. Flow speed on the back plane with the wake
        alternating, tracers advected along the streamlines, plate by stress (highest at its root). */
     fsi: function () {
-      var X = 1.7, Y = 0.8, Z = 0.4, D = 0.18, a = 0.24, xc = -0.75, Pf = 2.6; // D: depth of the body and plate in front of the flow sheet
+      var X = 1.35, Y = 0.8, Z = 0.4, D = 0.18, a = 0.24, xc = -0.62, Pf = 2.6; // a shorter sheet (body, plate and near wake) so they read larger while the whole field still fits the card // D: depth of the body and plate in front of the flow sheet
       function vel(x, y) {
         var dx = x - xc, r2 = dx * dx + y * y, r4 = r2 * r2;
         if (r2 < a * a) { var sc = a / Math.max(1e-3, Math.sqrt(r2)); dx *= sc; y *= sc; r2 = a * a; r4 = r2 * r2; } // behind the body: no hole in the sheet
