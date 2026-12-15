@@ -392,11 +392,11 @@
         build: function (t, ld, out) {
           var fmax = 0;
           grid(out, 96, 44, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { var f = spd(-X + 2 * X * u, -Y + 2 * Y * v, t); if (f > fmax) fmax = f; return f; }, { gs: [44, 22] });
-          var A = 0.2 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
+          var A = 0.27 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
           for (var q = 0; q <= n; q++) {
             var xi = q / n, x = x0p + L * xi, y = A * xi * xi + 0.05 * ld * Math.sin(TAU * t / Pf - 2.4 * xi) * xi * xi * xi;
             top.push([x, y + hh]); bot.push([x, y - hh]);
-            ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.2), 0, 1));
+            ss.push(clamp(Math.pow(1 - xi, 1.1) * (0.5 + 0.5 * Math.abs(A) / 0.27), 0, 1)); // cantilever: bending stress falls off toward the tip
           }
           strip(out, top, bot, function (i) { return ss[i]; }, -Z + 0.02, -Z + D - 0.02, 3, 2); // stress varies along the plate only
           var zf = -Z + D - 0.017; polyline(out, top.map(function (q) { return [q[0], q[1], zf]; }).concat(bot.slice().reverse().map(function (q) { return [q[0], q[1], zf]; }), [[top[0][0], top[0][1], zf]]), [1, 1, 1, 0.85]); // plate outline, light so the plate stays separate from the dark wake

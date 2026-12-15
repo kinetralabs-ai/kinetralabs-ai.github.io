@@ -988,10 +988,15 @@ td, th { text-wrap: pretty; }
 .gap-fig line, .gap-fig path { stroke: var(--black); stroke-width: 1.5; fill: none; }
 .gap-fig .gap-tick { stroke: #767674; stroke-width: 1; }
 .gap-fig circle { fill: var(--black); }
-.gap-fig text { font: 500 14.5px var(--font); fill: var(--grey); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.gap-fig text { font: 500 16px var(--font); fill: var(--grey); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .gap-fig .gap-fig-k { text-anchor: start; fill: var(--black); font-weight: 600; }
 .gap-list { counter-reset: gapn; }
 .gap-list > div { counter-increment: gapn; }
 .gap-list dt { display: flex; }
 .gap-list dt::before { content: counter(gapn); flex: none; min-width: 1.5em; color: var(--grey); font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .gap-fig text { font-size: 17px; } }
+/* wide screens: the gap numbers hang in the gutter left of the list, so the label column keeps its full width */
+@media (min-width: 1101px) {
+  .gap-list dt { position: relative; }
+  .gap-list dt::before { position: absolute; right: 100%; min-width: 0; padding-right: .9em; }
+}
