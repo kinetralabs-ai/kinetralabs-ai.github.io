@@ -256,11 +256,16 @@
     /* Grain pile on a plate held at both ends: the load cycles, the plate deflects and the
        bending stress spreads from mid-span; zero on the neutral axis through the thickness. */
     plate: function () {
-      var L = 1.45, h = 0.07, W = 0.5, n = 36, r = 0.075, sp = 0.16, K = 6, grains = [], P = 9;
+      var L = 1.45, h = 0.07, W = 0.5, n = 36, r = 0.075, sp = 0.16, K = 5, grains = [], P = 9;
       for (var k = 0; k < K; k++) {
-        var half = 0.95 - k * 0.16, zh = Math.max(0, Math.min(W - r, 0.42 - k * 0.07));
+        var half = 0.95 - k * 0.17, zh = Math.max(0, Math.min(W - r, 0.42 - k * 0.07));
         for (var gx = -half + (k % 2) * sp / 2; gx <= half + 1e-6; gx += sp) for (var gz = -zh + (k % 2) * sp / 2; gz <= zh + 1e-6; gz += sp)
-          grains.push([gx, k, gz, clamp((1 - k / K) * (1 - 0.65 * Math.abs(gx)) * 1.05, 0.05, 1)]);
+          { // random packing: jittered positions, mixed radii, ragged flanks (angle of repose), flattened top
+            var jh = Math.sin(gx * 61.3 + gz * 29.7 + k * 7.9) * 31871.3; jh -= Math.floor(jh);
+            var j2 = (jh * 13.7) % 1, j3 = (jh * 41.3) % 1;
+            if (Math.abs(gx) > half - sp * 0.6 && j3 < 0.35) continue;
+            grains.push([gx + (jh - 0.5) * 0.05, k, gz + (j2 - 0.5) * 0.05, clamp((1 - k / K) * (1 - 0.65 * Math.abs(gx)) * 1.05, 0.05, 1), (j3 - 0.5) * 0.03, 0.8 + 0.32 * j2]);
+          }
       }
       return {
         cam: { t: [0, 0.25, 0], d: 4.1, pitch: 0.27, yaw: 0.5, zoom: 1.22 }, still: 2.25,
@@ -287,8 +292,8 @@
             quad(out, A, A2, B2, Bp, SUPP); quad(out, Cp, C2, A2, A, SUPP);
           });
           grains.forEach(function (g) {
-            var y = defl(g[0]) * (1 - g[1] * 0.06) + h + r + g[1] * sp * 0.8 * (1 - 0.03 * q);
-            sph(out, [g[0], y, g[2]], r, clamp(0.05 + g[3] * (0.35 + 0.65 * q), 0, 1));
+            var y = defl(g[0]) * (1 - g[1] * 0.06) + h + r * g[5] + g[1] * sp * 0.8 * (1 - 0.03 * q) + (g[1] ? g[4] : 0);
+            sph(out, [g[0], y, g[2]], r * g[5], clamp(0.05 + g[3] * (0.35 + 0.65 * q), 0, 1));
           });
         }
       };
@@ -378,7 +383,7 @@
           out.shadow.push({ c: [0, -0.86, 0], rx: 1.8, rz: 0.6, a: 0.06 });
         },
         build: function (t, ld, out) {
-          grid(out, 64, 30, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { return spd(-X + 2 * X * u, -Y + 2 * Y * v, t); }, { gs: [44, 22] });
+          grid(out, 96, 44, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { return spd(-X + 2 * X * u, -Y + 2 * Y * v, t); }, { gs: [44, 22] });
           var A = 0.2 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
           for (var q = 0; q <= n; q++) {
             var xi = q / n, x = x0p + L * xi, y = A * xi * xi + 0.05 * ld * Math.sin(TAU * t / Pf - 2.4 * xi) * xi * xi * xi;
@@ -505,7 +510,7 @@
     'float lam=max(dot(N,uL),0.);vec3 c=base*(vC.r>=0.?.5+.55*lam:.76+.3*lam);' +
     'float rim=pow(1.-ndv,3.);c+=rim*(sph?.04:.1)*(1.-c);vec3 H=normalize(uL+V);c+=pow(max(dot(N,H),0.),48.)*(sph?.05:.03);if(sph){float ow=fwidth(ndv);c=mix(c,c*.42,1.-smoothstep(.1,.1+2.*ow+.12,ndv));}' +
     'if(deco&&vC.r<0.){float lum=dot(base,vec3(.299,.587,.114));vec3 lc=lum>.68?vec3(0.):vec3(1.);' +
-    'float f=s*uIso;float w=max(fwidth(f),1e-4);float d=abs(fract(f+.5)-.5);float l=1.-smoothstep(.5*w,1.5*w,d);' +
+    'float f=s*uIso;float w=max(fwidth(f),1e-4);float d=abs(fract(f+.5)-.5);float l=(1.-smoothstep(.5*w,1.5*w,d))*smoothstep(.25,.5,f)*(1.-smoothstep(uIso-.5,uIso-.25,f));' +
     'c=mix(c,lc,l*(lum>.68?.28:.5)*uIsoA*smoothstep(.6,1.,k)*(1.-smoothstep(.12,.3,w)));' +
     'vec2 g=vG*res;vec2 gw=max(fwidth(g),vec2(1e-4));vec2 gd=abs(fract(g+.5)-.5);vec2 gl=1.-smoothstep(.5*gw,1.5*gw,gd);' +
     'float dense=1.-smoothstep(.16,.34,max(gw.x,gw.y));c=mix(c,vec3(0.),max(gl.x,gl.y)*mix(.4,.07,k)*dense);}' +
@@ -765,9 +770,16 @@
   /* phone row pager */
   var row = document.querySelector('.solvers'), dots = [].slice.call(document.querySelectorAll('.pager i'));
   if (row && dots.length) {
-    row.addEventListener('scroll', function () {
+    // the speed strip under the row covers the last two cards (FSI, thermal): on phones it is held back
+    // while cards 1-4 are showing
+    var speed = document.querySelector('.speed');
+    var sync = function () {
       var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 14 : 1, k = Math.round(row.scrollLeft / stepW);
       dots.forEach(function (d, i) { d.classList.toggle('on', i === k); });
-    }, { passive: true });
+      if (speed) speed.classList.toggle('sp-off', row.scrollWidth > row.clientWidth + 4 && k < dots.length - 2);
+    };
+    row.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    sync();
   }
 })();

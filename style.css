@@ -378,7 +378,8 @@ section[id] { scroll-margin-top: 60px; }
   .step:first-child { min-height: 40vh; padding-top: 28px; }
   /* stacked: the step text sits right under the sticky canvas, no black gap */
   .pipe { --frame-h: min(40vh, 66vw); }
-  .js .step, .js .step:first-child, .js .step:last-child { min-height: 90vh; padding: 0; }
+  .js .step, .js .step:first-child, .js .step:last-child { min-height: 115vh; padding: 0; }
+  .js .step[data-stage="2"] { min-height: 135vh; } /* the cloth needs time to drop: Simulate holds for about a screen */
   .js .step-in { top: calc(60px + 12px + var(--frame-h) + 32px); transform: none; padding: 0 0 24px; }
   .js .step-head { display: inline-flex; }
 }
@@ -959,3 +960,8 @@ td, th { text-wrap: pretty; }
   .lead { font-size: 1.0625rem; }
   #numbers .band-head { margin-bottom: 32px; }
 }
+
+/* phones: the speed strip belongs to cards 5 and 6 (FSI, thermal); quieter while cards 1-4 show */
+.speed { transition: opacity .3s ease; }
+.speed.sp-off { opacity: .4; }
+@media (prefers-reduced-motion: reduce) { .speed { transition: none; } }

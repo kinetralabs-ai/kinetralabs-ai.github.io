@@ -90,6 +90,10 @@ function init() {
     if (j < CY - 2) add(a, idx(i, j + 2), rest * 2);
   }
   const S = new Float32Array(springs), SPRINGS = S.length / 3;
+  // stiffness per spring: stretch and shear full, bending (two-node springs) soft so the hem folds instead of
+  // hanging as a flat panel
+  const KS = new Float32Array(SPRINGS);
+  for (let s = 0; s < SPRINGS; s++) KS[s] = Math.abs(S[s * 3 + 2] - rest * 2) < 1e-6 ? 0.06 : 1;
   // FEM-style strain field shown on the cloth once it drops: per-node mean stretch of its structural springs
   const STRUCT = [];
   for (let s = 0; s < SPRINGS; s++) if (Math.abs(S[s * 3 + 2] - rest) < 1e-6) STRUCT.push(s);
@@ -146,7 +150,7 @@ function init() {
       for (let s = 0; s < SPRINGS; s++) {
         const a = S[s * 3] * 3, b = S[s * 3 + 1] * 3, L = S[s * 3 + 2];
         const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2];
-        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, f = (d - L) / d * 0.5;
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, f = (d - L) / d * 0.5 * KS[s];
         pos[a] += dx * f; pos[a + 1] += dy * f; pos[a + 2] += dz * f;
         pos[b] -= dx * f; pos[b + 1] -= dy * f; pos[b + 2] -= dz * f;
       }
