@@ -185,13 +185,20 @@
           if (layer >= 5 && x < tip0[0] - 0.5 + (layer - 5) * 0.2) continue; // heave piled up ahead of the teeth
           if (Math.hypot(x - C[0], y - C[1]) < RB + r && x > tip0[0] - 0.05) continue;
           var jh = Math.sin(x * 91.7 + z * 37.3 + layer * 5.1) * 43758.5; jh -= Math.floor(jh); // packing jitter
-          if (z <= 0.03) bed.push([x + (jh - 0.5) * 0.03, y + (jh - 0.5) * 0.02 * layer, z]); // section view: the near half of the bed is cut away
+          var jz = Math.sin(x * 23.1 - z * 71.9 + layer * 2.7) * 9431.7; jz -= Math.floor(jz);
+          if (z <= 0.03) bed.push([x + (jh - 0.5) * 0.04, y + (jh - 0.5) * 0.02 * layer, Math.min(0.03, z + (jz - 0.5) * 0.04), 0.82 + 0.3 * jz]); // section view: the near half of the bed is cut away
         }
       }
-      for (var hx = tip0[0] + 0.12; hx < C[0] + 0.45; hx += sp) for (var hy = C[1] - RB + r + 0.02; hy < C[1] - 0.02; hy += sp * 0.85) {
+      var hx0 = tip0[0] + 0.08, hx1 = C[0] + 0.5, hrow = 0;
+      for (var hy = C[1] - RB + r + 0.02; hy < C[1] + 0.3; hy += sp * 0.85, hrow++) for (var hx = hx0 + (hrow % 2) * sp / 2; hx < hx1; hx += sp) {
         if (Math.hypot(hx - C[0], hy - C[1]) > RB - r - 0.01) continue;
-        if (hy > tip0[1] + 0.32 + (hx - tip0[0]) * 0.1) continue;
-        for (var hz = -0.34; hz <= 0.35; hz += sp) if (hz <= 0.03) heap.push([hx, hy, hz, Math.hypot(hx - tip0[0], hy - tip0[1])]);
+        var hu = (hx - hx0) / (hx1 - hx0), dome = tip0[1] + 0.3 + 0.2 * Math.sin(Math.PI * clamp(hu * 1.15, 0, 1)); // a rounded heap over the lip
+        if (hy > dome) continue;
+        for (var hz = -0.34 + (hrow % 2) * sp / 2; hz <= 0.03; hz += sp) {
+          var hj = Math.sin(hx * 57.3 + hy * 19.1 + hz * 83.7) * 24634.6; hj -= Math.floor(hj);
+          var hq = [hx + (hj - 0.5) * 0.035, hy + (hj - 0.5) * 0.02, Math.min(0.03, hz + (hj - 0.5) * 0.03)];
+          heap.push([hq[0], hq[1], hq[2], Math.hypot(hq[0] - tip0[0], hq[1] - tip0[1]), 0.84 + 0.26 * ((hj * 7.3) % 1)]);
+        }
       }
       var P = 9;
       return {
@@ -211,9 +218,9 @@
             var ang = Math.atan2(ddy, ddx) - ph;
             if (dist < lim && ang < a1 + 0.1 && ang > a0 - 0.15) { gx = Cb[0] + ddx / dist * lim; gy = Cb[1] + ddy / dist * lim; }
             var d = Math.hypot(gx - tip[0], gy - tip[1]);
-            sph(out, [gx, Math.max(r, gy), g[2]], r, clamp(0.08 + 0.84 * pen * pen * Math.exp(-d * d / 0.09), 0, 1));
+            sph(out, [gx, Math.max(r * g[3], gy), g[2]], r * g[3], clamp(0.08 + 0.84 * pen * pen * Math.exp(-d * d / 0.09), 0, 1));
           });
-          heap.forEach(function (g) { sph(out, xf(g), r, clamp(0.1 + 0.7 * pen * pen * Math.exp(-g[3] * g[3] / 0.12), 0, 1)); });
+          heap.forEach(function (g) { sph(out, xf(g), r * g[4], clamp(0.1 + 0.7 * pen * pen * Math.exp(-g[3] * g[3] / 0.12), 0, 1)); });
           var top = [], bot = [], ss = [];
           for (var i = 0; i <= n; i++) {
             var a = a0 + (a1 - a0) * i / n;
@@ -334,16 +341,16 @@
       var X = 1.7, Y = 0.8, Z = 0.4, D = 0.18, a = 0.24, xc = -0.75, Pf = 2.6; // D: depth of the body and plate in front of the flow sheet
       function vel(x, y) {
         var dx = x - xc, r2 = dx * dx + y * y, r4 = r2 * r2;
-        if (r2 < a * a) return [0, 0];
+        if (r2 < a * a) { var sc = a / Math.max(1e-3, Math.sqrt(r2)); dx *= sc; y *= sc; r2 = a * a; r4 = r2 * r2; } // behind the body: no hole in the sheet
         var ux = 1 - a * a * (dx * dx - y * y) / r4, uy = -2 * a * a * dx * y / r4;
         if (dx > 0) { var w = 1 - 0.85 * Math.exp(-y * y / 0.05) * Math.exp(-(dx - a) / 1.6); ux *= w; uy *= w; }
         return [ux, uy];
       }
       function spd(x, y, t) {
-        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 2.8, dx = x - xc;
-        if (dx > a) {
-          var env = sstep(0, 0.5, dx - a) * Math.exp(-(dx - a) * 0.45), ph = 5 * dx - TAU * t / Pf;
-          s += 0.26 * env * (Math.exp(-(y - 0.13) * (y - 0.13) / 0.01) * Math.sin(ph) - Math.exp(-(y + 0.13) * (y + 0.13) / 0.01) * Math.sin(ph + 0.6));
+        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 3.2, dx = x - xc; // free stream midway between two contour levels
+        if (dx > a) { // the alternating vortex street: broad cells of fast and slow flow either side of the wake
+          var env = sstep(0, 0.9, dx - a) * Math.exp(-(dx - a) * 0.3), ph = 4.2 * dx - TAU * t / Pf;
+          s += 0.34 * env * (Math.exp(-(y - 0.17) * (y - 0.17) / 0.03) * Math.sin(ph) - Math.exp(-(y + 0.17) * (y + 0.17) / 0.03) * Math.sin(ph + Math.PI * 0.5));
         }
         return clamp(s, 0, 1);
       }
@@ -359,7 +366,7 @@
       });
       var L = 1.0, x0p = xc + a - 0.01, hh = 0.04;
       return {
-        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.14, yaw: 0.15, zoom: 1.3 }, still: 0.65, clipX: X, iso: 4, isoA: 0.5,
+        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.14, yaw: 0.15, zoom: 1.3 }, still: 0.65, clipX: X, iso: 5, isoA: 0.6,
         stat: function (out) {
           var nc = 32;
           grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), -Z + D - D * v]; }, null, { col: [0.42, 0.42, 0.41] });
@@ -401,12 +408,12 @@
         cam: { t: [0, 0.05, 0], d: 4.2, pitch: 0.14, yaw: 0.55, zoom: 1.28 }, still: 2.5,
         stat: function (out) {
           box(out, -1.55, x0, -0.45, 0.55, -W - 0.06, W + 0.06, [0.24, 0.24, 0.24]);
-          box(out, x0 + 0.15, x0 + 2.55, -0.8, -0.74, -W, W, [0.3, 0.3, 0.3]); // the heater plate below
-          out.shadow.push({ c: [0, -0.62, 0], rx: 1.7, rz: 0.62, a: 0.06 });
+          box(out, x0 + 0.15, x0 + 2.55, -0.44, -0.38, -W, W, [0.3, 0.3, 0.3]); // the heater plate below
+          out.shadow.push({ c: [0, -0.46, 0], rx: 1.7, rz: 0.62, a: 0.06 });
         },
         build: function (t, ld, out) {
           var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.8 + 0.18 * osc), dl = 0.05 + ld * (0.52 + 0.1 * osc);
-          var kap = 0.02 + 0.66 * Tb * Math.min(dl, 0.6) * 0.886, top = [], bot = [];
+          var kap = 0.02 + 0.46 * Tb * Math.min(dl, 0.6) * 0.886, top = [], bot = [];
           for (var i = 0; i <= n; i++) {
             var s = Ls * i / n, th = kap * s, cx = x0 + Math.sin(th) / kap, cy = (1 - Math.cos(th)) / kap - h / 2;
             var nx = -Math.sin(th), ny = Math.cos(th);
@@ -421,7 +428,7 @@
           for (var w = 0; w < 6; w++) { // heat rising from the plate: evenly spaced wavy strokes
             var hx = x0 + 0.45 + w * 0.4, wave = [];
             for (var j = 0; j <= 16; j++) {
-              var yy = -0.72 + j * 0.022;
+              var yy = -0.36 + j * 0.014;
               wave.push([hx + 0.03 * Math.sin(yy * 26 - t * 2.4 + w), yy, W * 0.6]);
             }
             polyline(out, wave, [hc[0], hc[1], hc[2], 0.75 * ld]);

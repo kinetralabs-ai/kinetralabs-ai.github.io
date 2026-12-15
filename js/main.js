@@ -478,21 +478,53 @@
     return Math.abs(Math.sqrt(dx * dx + dy * dy) / clothSpacing - 1);
   }
   var strainMax = 0, strainMean = 0, statT = 0;
+  var nodeE = new Float32Array(N), nodeK = new Uint8Array(N), bx_ = 0, by_ = 0, heatCache = {};
+  function bil(i, i1, i2, i3, u, v) {
+    bx_ = (px[i] * (1 - u) + px[i1] * u) * (1 - v) + (px[i2] * (1 - u) + px[i3] * u) * v;
+    by_ = (py[i] * (1 - u) + py[i1] * u) * (1 - v) + (py[i2] * (1 - u) + py[i3] * u) * v;
+  }
+  function heatQ(v, al) { // heat() quantised to 128 levels, cached per alpha
+    var q = Math.round(Math.max(0, Math.min(1, v)) * 127), key = q + '|' + al.toFixed(2);
+    return heatCache[key] || (heatCache[key] = heat(q / 127, +al.toFixed(2)));
+  }
   function drawCloth(a) {
     // while the points morph into the hanging cloth (first 0.6 s) the edges are far from rest length: draw the
     // mesh neutral and hold the readouts until the cloth is actually simulating
     var settle = reduce ? 1 : stageT >= 0.6 ? 1 : 0;
     var i, c, r, sMax = 0, sSum = 0, cells = 0;
-    // filled cells (the field), then a faint mesh on top, then the sphere in front
+    // filled cells (the field), then a faint mesh on top, then the sphere in front. The field is smooth like the
+    // hero and chart A: strain per node (mean of its edges), each cell drawn as S x S bilinear sub-cells.
+    for (i = 0; i < N; i++) { nodeE[i] = 0; nodeK[i] = 0; }
     for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
       i = r * COLS + c;
-      var e = (edgeStrain(i, i + 1) + edgeStrain(i + COLS, i + COLS + 1) + edgeStrain(i, i + COLS) + edgeStrain(i + 1, i + COLS + 1)) / 4;
+      var e1 = edgeStrain(i, i + 1), e2 = edgeStrain(i + COLS, i + COLS + 1), e3 = edgeStrain(i, i + COLS), e4 = edgeStrain(i + 1, i + COLS + 1);
+      var e = (e1 + e2 + e3 + e4) / 4;
       if (e > sMax) sMax = e; sSum += e; cells++;
-      ctx.fillStyle = settle < 1 ? white(0.12 * a) : heat(e / SMAX, 0.92 * a);
-      ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); ctx.lineTo(px[i + COLS + 1], py[i + COLS + 1]); ctx.lineTo(px[i + COLS], py[i + COLS]); ctx.closePath();
-      ctx.fill();
+      nodeE[i] += e; nodeK[i]++; nodeE[i + 1] += e; nodeK[i + 1]++; nodeE[i + COLS] += e; nodeK[i + COLS]++; nodeE[i + COLS + 1] += e; nodeK[i + COLS + 1]++;
     }
-    ctx.lineWidth = 0.6; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    for (i = 0; i < N; i++) nodeE[i] = nodeK[i] ? nodeE[i] / nodeK[i] / SMAX : 0;
+    var S = 3, al = 0.92 * a;
+    ctx.lineWidth = 0.7; ctx.lineJoin = 'round';
+    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
+      i = r * COLS + c;
+      var i1 = i + 1, i2 = i + COLS, i3 = i + COLS + 1;
+      if (settle < 1) {
+        ctx.fillStyle = white(0.12 * a);
+        ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i1], py[i1]); ctx.lineTo(px[i3], py[i3]); ctx.lineTo(px[i2], py[i2]); ctx.closePath(); ctx.fill();
+        continue;
+      }
+      for (var sv = 0; sv < S; sv++) for (var su = 0; su < S; su++) {
+        var u0 = su / S, u1 = (su + 1) / S, v0 = sv / S, v1 = (sv + 1) / S, uc = (su + 0.5) / S, vc = (sv + 0.5) / S;
+        var val = (nodeE[i] * (1 - uc) + nodeE[i1] * uc) * (1 - vc) + (nodeE[i2] * (1 - uc) + nodeE[i3] * uc) * vc;
+        var col = heatQ(val, al);
+        ctx.fillStyle = col; ctx.strokeStyle = col;
+        ctx.beginPath();
+        bil(i, i1, i2, i3, u0, v0); ctx.moveTo(bx_, by_); bil(i, i1, i2, i3, u1, v0); ctx.lineTo(bx_, by_);
+        bil(i, i1, i2, i3, u1, v1); ctx.lineTo(bx_, by_); bil(i, i1, i2, i3, u0, v1); ctx.lineTo(bx_, by_);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+    ctx.lineWidth = 0.5; ctx.strokeStyle = 'rgba(0,0,0,0.2)';
     ctx.beginPath();
     for (i = 0; i < N; i++) {
       c = i % COLS;
@@ -706,4 +738,20 @@
   setStage(0);
   snap();
   start();
+})();
+
+/* Chart B is an SVG scaled to its panel; keep its labels at the caption size of charts A and C (13 px on
+   screen) instead of growing with the panel. --svgk is viewBox units per CSS pixel. */
+(function () {
+  var svgs = [].slice.call(document.querySelectorAll('.chart-svg[viewBox]'));
+  if (!svgs.length) return;
+  function fit() {
+    svgs.forEach(function (s) {
+      var w = s.getBoundingClientRect().width;
+      if (w > 0) s.style.setProperty('--svgk', (s.viewBox.baseVal.width / w).toFixed(4));
+    });
+  }
+  fit();
+  if ('ResizeObserver' in window) svgs.forEach(function (s) { new ResizeObserver(fit).observe(s); });
+  else window.addEventListener('resize', fit);
 })();

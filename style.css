@@ -602,9 +602,9 @@ section[id] { scroll-margin-top: 60px; }
 .solver { margin: 0; padding: 16px; background: var(--white); border: 1px solid var(--rule); min-width: 0; }
 .solver h4 { margin: 0 0 12px; font-size: 1.02rem; font-weight: 600; letter-spacing: -.01em; }
 .chart-svg { width: 100%; height: auto; overflow: visible; font-family: var(--font); }
-.chart-svg .t-s { font-size: 10.5px; fill: var(--grey); }
-.chart-svg .t-m { font-size: 12.5px; font-weight: 600; fill: var(--black); }
-.chart-svg .t-in { font-size: 10.5px; fill: var(--black); }
+.chart-svg .t-s { font-size: min(10.5px, calc(13px * var(--svgk, 1))); fill: var(--grey); }
+.chart-svg .t-m { font-size: min(12.5px, calc(14.5px * var(--svgk, 1))); font-weight: 600; fill: var(--black); }
+.chart-svg .t-in { font-size: min(10.5px, calc(13px * var(--svgk, 1))); fill: var(--black); }
 .chart-svg .t-in.inv { fill: var(--white); }
 .chart-svg .axis { stroke: var(--black); stroke-width: 1; }
 .chart-svg .wall { fill: url(#hatch); stroke: var(--black); stroke-width: 1; }
@@ -952,4 +952,10 @@ td, th { text-wrap: pretty; }
    (6 : 5), so each right column starts on the same line as the leads above it */
 @media (min-width: 1101px) {
   .gap, .barriers { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+}
+
+/* Phones: the section intros at body size, so the first chart is reached sooner */
+@media (max-width: 600px) {
+  .lead { font-size: 1.0625rem; }
+  #numbers .band-head { margin-bottom: 32px; }
 }
