@@ -17,7 +17,7 @@
   --white: #ffffff;
   --black: #000000;
   --graphite: #3d3d3d;
-  --grey: #6e6e6e;
+  --grey: #5f5f5f; /* 5.4:1 on paper, AA for small text */
   --rule: rgba(0, 0, 0, .16);
   --rule-inv: rgba(255, 255, 255, .2);
   --max: 1200px;
@@ -39,7 +39,8 @@ h2 { font-size: clamp(1.8rem, 3.4vw, 2.8rem); font-stretch: 92%; }
 h3 { font-size: 1.2rem; }
 p { margin: 0 0 1em; }
 strong { font-weight: 600; }
-:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--black); outline-offset: 3px; }
+.dark :focus-visible, .nav.inv :focus-visible, .layer-twin :focus-visible { outline-color: var(--white); }
 .nobr { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -93,8 +94,8 @@ section[id] { scroll-margin-top: 60px; }
 .hero-sub { color: var(--graphite); }
 .hero-sub.ko { color: var(--grey); margin-bottom: 1.8rem; }
 .cta { display: flex; flex-wrap: wrap; gap: 10px; }
-.hero-hint { margin: 28px 0 0; font-size: .88rem; color: var(--grey); display: none; }
-.webgl .hero-hint { display: block; }
+.hero-hint { margin: 28px 0 0; font-size: .88rem; color: var(--grey); visibility: hidden; }
+.webgl .hero-hint { visibility: visible; } /* space kept from the start: no layout shift when WebGL starts */
 
 /* BANDS */
 .band { padding: clamp(80px, 11vw, 140px) 0; }
@@ -259,6 +260,7 @@ section[id] { scroll-margin-top: 60px; }
 .for-note { grid-column: 2; margin: 4px 0 0; color: var(--graphite); font-size: .98rem; }
 @media (max-width: 760px) {
   .for-inner { grid-template-columns: 1fr; }
+  .for-note { grid-column: 1; }
 }
 @media (max-width: 560px) {
   .for-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
@@ -367,6 +369,9 @@ section[id] { scroll-margin-top: 60px; }
   .etym-parts { grid-template-columns: 1fr; }
   .pipe-hud { flex-direction: column; gap: 2px; }
   .pipe-hint { text-align: left; font-size: .78rem; }
+  /* the stage label and hint get their own strip above the drawing, so they never sit on it */
+  .pipe-frame { height: calc(min(40vh, 66vw) + 48px); }
+  #pipe-canvas { inset: 52px 0 0; height: calc(100% - 52px); }
 }
 
 /* Landscape phones: pipeline side by side so the canvas uses the full height */
@@ -386,7 +391,7 @@ section[id] { scroll-margin-top: 60px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .webgl .hero-hint { display: none; }
+  .webgl .hero-hint { visibility: hidden; }
 }
 
 /* Narrowest phones: smaller header links so Applications and Contact both fit */

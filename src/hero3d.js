@@ -207,17 +207,18 @@ function init() {
     if (reduce) still();
     placeReadout(h);
   }
-  // keep the readout caption just under the cloth instead of at the bottom of a tall box
+  // keep the readout caption just under the cloth instead of at the bottom of a tall box.
+  // Placed from the fully hanging cloth (not the current frame) so it never jumps or overlaps.
   const pv = new Vector3();
   function placeReadout(h) {
     if (!readout || getComputedStyle(readout).display === 'none') return;
+    const hang = TOP - (CY - 1) * rest * 0.97;
     let low = -1;
-    for (let i = 0; i < CX; i++) {
-      const k = idx(i, CY - 1) * 3;
-      pv.set(pos[k], pos[k + 1], pos[k + 2]).project(camera);
+    for (const x of [-WID * 0.4, 0, WID * 0.4]) for (const z of [-0.3, 0.6]) {
+      pv.set(x, hang, z).project(camera);
       low = Math.max(low, (1 - pv.y) / 2);
     }
-    const y = Math.min(h - 40, low * h + 28);
+    const y = Math.min(h - 40, low * h + 24);
     readout.style.top = Math.round(y) + 'px';
     readout.style.bottom = 'auto';
   }
@@ -246,7 +247,6 @@ function init() {
     frames++; fpsT += dt;
     if (fpsT > 1 && readout) {
       readout.textContent = info(`Verlet integration at 120 Hz, drawing ${Math.round(frames / fpsT)} fps`);
-      placeReadout(host.clientHeight);
       frames = 0; fpsT = 0;
     }
     raf = requestAnimationFrame(frame);

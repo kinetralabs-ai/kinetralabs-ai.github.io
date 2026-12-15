@@ -82,6 +82,7 @@
   var pointer = { x: -1e4, y: -1e4, px: -1e4, py: -1e4, active: false };
   var ball = { x: 0, y: 0, r: 0 };
 
+  function hudAbove() { return canvas.offsetTop > 10; } // phones: the caption strip sits above the canvas
   function resize() {
     var r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -151,7 +152,7 @@
   }
   function panelLayout() {
     var cols = W > 520 ? 3 : 2, rows = cols === 3 ? 2 : 3;
-    var pad = 18, top = 52, bot = 44;
+    var pad = 18, top = hudAbove() ? 16 : 52, bot = 44;
     var pw = (W - pad * (cols + 1)) / cols, ph = (H - top - bot - pad * (rows - 1)) / rows;
     return { cols: cols, rows: rows, pad: pad, top: top, pw: pw, ph: ph };
   }
@@ -184,8 +185,9 @@
   /* --- cloth --- */
   var clothSpacing = 0, pinX = new Float32Array(COLS), pinY = 0;
   function clothGeom() {
-    pinY = Math.max(H * 0.2, W < 520 ? 94 : 56); // clear of the caption, which wraps to two lines on narrow frames
-    clothSpacing = Math.min(W * 0.7 / (COLS - 1), (H - pinY - 30) / (ROWS - 1) / 1.12);
+    // clear of the caption, which wraps to two lines on narrow frames; on phones the caption sits above the canvas
+    pinY = hudAbove() ? Math.max(H * 0.1, 18) : Math.max(H * 0.2, W < 520 ? 94 : 56);
+    clothSpacing = Math.min(W * 0.7 / (COLS - 1), (H - pinY - 30) / (ROWS - 1) / (hudAbove() ? 1.32 : 1.12));
     var cw = clothSpacing * (COLS - 1);
     var x0 = (W - cw) / 2;
     for (var c = 0; c < COLS; c++) pinX[c] = x0 + c * clothSpacing;
@@ -372,9 +374,17 @@
       project(p0[0], 0.8, p0[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
     }
     ctx.stroke();
+    // points with depth shading
+    for (i = 0; i < N; i++) {
+      var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
+      var depth = Math.max(0, Math.min(1, (out[2] + 2) / 4));
+      ctx.fillStyle = white(0.95 - depth * 0.6);
+      var s = 2.6 - depth * 1.2;
+      ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
+    }
     // input frame inset (the video frame this scene came from)
-    var iw = Math.min(W * 0.36, 230), ih = iw / 1.5, ix = W - iw - 18, iy = 44;
-    ctx.fillStyle = 'rgba(11,11,11,.9)'; ctx.fillRect(ix, iy, iw, ih);
+    var iw = Math.min(W * 0.36, 230), ih = iw / 1.5, ix = W - iw - 18, iy = hudAbove() ? 14 : 44;
+    ctx.fillStyle = '#0b0b0b'; ctx.fillRect(ix - 6, iy - 6, iw + 12, ih + 32); // drawn over the points, on its own plate
     // greyscale still of the clip this scene came from
     var gc = Math.max(2, iw / 56), gcols = Math.floor(iw / gc), grows = Math.floor(ih / gc);
     for (var gr = 0; gr < grows; gr++) for (var gq = 0; gq < gcols; gq++) {
@@ -390,14 +400,6 @@
     ctx.fillText('video frame', ix, iy + ih + 21);
     var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
     ctx.fillText(tc, ix + iw - ctx.measureText(tc).width, iy + ih + 21);
-    // points with depth shading
-    for (i = 0; i < N; i++) {
-      var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
-      var depth = Math.max(0, Math.min(1, (out[2] + 2) / 4));
-      ctx.fillStyle = white(0.95 - depth * 0.6);
-      var s = 2.6 - depth * 1.2;
-      ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
-    }
   }
 
   function drawCloth(a) {
@@ -454,7 +456,9 @@
       ctx.beginPath(); ctx.moveTo(L.x + 8, L.y + L.h * 0.85); ctx.lineTo(L.x + L.w - 8, L.y + L.h * 0.85); ctx.stroke();
       ctx.fillStyle = white((hit ? 1 : 0.6) * a);
       ctx.font = (hit ? '700' : '500') + ' 12px "Instrument Sans", system-ui, sans-serif';
-      ctx.fillText('env ' + (k + 1) + (hit ? '  unsafe: hits the wall' : '  ok: misses the wall'), L.x + 10, L.y + 18);
+      var tag = 'env ' + (k + 1) + (hit ? '  unsafe: hits the wall' : '  ok: misses the wall');
+      if (ctx.measureText(tag).width > L.w - 20) tag = 'env ' + (k + 1) + (hit ? '  unsafe' : '  ok'); // narrow panels: short label, no overflow
+      ctx.fillText(tag, L.x + 10, L.y + 18);
       if (hit) { // mark the predicted impact
         ctx.strokeStyle = white(a); ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(hx - 6, hy - 6); ctx.lineTo(hx + 6, hy + 6); ctx.moveTo(hx + 6, hy - 6); ctx.lineTo(hx - 6, hy + 6); ctx.stroke();
