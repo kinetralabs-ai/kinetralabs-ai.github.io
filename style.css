@@ -720,3 +720,14 @@ section[id] { scroll-margin-top: 60px; }
   .team-cols .team-career { padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
   .team-avatar { width: 52px; height: 52px; }
 }
+
+/* PHONES: the caption (step marks and strain scale) hangs in its own strip under the cloth instead of
+   sitting on top of it, and the cloth keeps a usable height on short screens. */
+@media (max-width: 559px) {
+  .hero-sim { --cap-h: 58px; height: clamp(180px, 30svh, 300px); margin-bottom: calc(var(--cap-h) + 8px); }
+  .sim-cap { top: 100%; bottom: auto; height: var(--cap-h); display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+}
+@media (max-width: 559px) and (max-height: 640px) {
+  .hero-sim { --cap-h: 52px; height: clamp(150px, 26svh, 200px); margin-top: 12px; }
+  .hero-content h1 { font-size: 1.6rem; }
+}
