@@ -779,13 +779,9 @@
   /* phone row pager */
   var row = document.querySelector('.solvers'), dots = [].slice.call(document.querySelectorAll('.pager i'));
   if (row && dots.length) {
-    // the speed strip under the row covers the last two cards (FSI, thermal): on phones it is held back
-    // while cards 1-4 are showing
-    var speed = document.querySelector('.speed');
     var sync = function () {
       var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 14 : 1, k = Math.round(row.scrollLeft / stepW);
       dots.forEach(function (d, i) { d.classList.toggle('on', i === k); });
-      if (speed) speed.classList.toggle('sp-off', row.scrollWidth > row.clientWidth + 4 && k < dots.length - 2);
     };
     row.addEventListener('scroll', sync, { passive: true });
     window.addEventListener('resize', sync);
