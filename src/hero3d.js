@@ -70,7 +70,7 @@ function init() {
   bottleLines.position.copy(bottle.position); scene.add(bottleLines);
 
   /* ---------- cloth (the site's model, square and held flat above the bottle) ---------- */
-  const CX = small ? 28 : 40, CY = CX, N = CX * CY;
+  const CX = 40, CY = CX, N = CX * CY;
   const WID = 2.7, HOLD = 1.78, CZ0 = 0.1;
   const rest = WID / (CX - 1);
   const pos = new Float32Array(N * 3), prev = new Float32Array(N * 3), flat = new Float32Array(N * 3);
