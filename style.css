@@ -866,3 +866,8 @@ td, th { text-wrap: pretty; }
 .numbers-band, #example { padding-bottom: clamp(56px, 6vw, 84px); }
 /* team: the lead's photo stays in view while the longer career list beside it scrolls */
 @media (min-width: 761px) { .team-lead .team-photo { position: sticky; top: 88px; } }
+/* phones: the six solver cards as a swipeable row (one card and the edge of the next), not 3.5 screens of stack */
+@media (max-width: 640px) {
+  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 84%; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 0 20px 12px; scroll-padding: 0 20px; scrollbar-width: thin; }
+  .solver { scroll-snap-align: start; align-self: start; }
+}
