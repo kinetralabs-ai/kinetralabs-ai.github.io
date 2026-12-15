@@ -483,7 +483,7 @@
   function drawCloth(a) {
     // while the points morph into the hanging cloth (first 0.6 s) the edges are far from rest length: draw the
     // mesh neutral and hold the readouts until the cloth is actually simulating
-    var settle = reduce ? 1 : stageT > 0.75 ? 1 : 0;
+    var settle = reduce ? 1 : stageT >= 0.6 ? 1 : 0;
     var i, c, r, sMax = 0, sSum = 0, cells = 0;
     // filled cells (the field), then a faint mesh on top, then the sphere in front
     for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
