@@ -926,7 +926,8 @@ td, th { text-wrap: pretty; }
   .pager { display: flex; gap: 8px; justify-content: center; margin: 12px 0 0; }
   .pager i { display: block; width: 18px; height: 3px; background: #b4b4b2; }
   .pager i.on { background: var(--black); }
-  .speed { margin-top: 14px; padding: 12px; }
+  .speed { margin-top: 28px; padding: 16px 0 0; background: transparent; border: 0; border-top: 1px solid var(--black); } /* phones: the speed comparison is not a seventh swipe card; it opens under a black rule below the pager, like a chart footer */
+  .speed h4 { margin-bottom: 6px; }
   .hk { font-size: .78rem; }
 }
 
