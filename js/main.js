@@ -214,7 +214,7 @@
     var x0 = (W - cw) / 2;
     for (var c = 0; c < COLS; c++) pinX[c] = x0 + c * clothSpacing;
     ball.r = Math.min(W, H) * 0.1;
-    if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) * 0.72; }
+    if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) * 0.98; }
   }
   function initCloth(hard) {
     clothGeom();
@@ -234,7 +234,7 @@
     }
     // ball follows the pointer (spring), acts as collider
     if (pointer.active) { ball.x += (pointer.x - ball.x) * 0.25; ball.y += (pointer.y - ball.y) * 0.25; }
-    else { ball.x += (W / 2 + Math.sin(t * 0.7) * W * 0.12 - ball.x) * 0.03; ball.y += (pinY + clothSpacing * (ROWS - 1) * 0.72 - ball.y) * 0.03; }
+    else { ball.x += (W / 2 + Math.sin(t * 0.7) * W * 0.12 - ball.x) * 0.03; ball.y += (pinY + clothSpacing * (ROWS - 1) * 0.98 - ball.y) * 0.03; }
     for (var it = 0; it < 4; it++) {
       for (i = 0; i < N; i++) {
         var c = i % COLS;
@@ -521,7 +521,9 @@
     ctx.textAlign = 'left';
   }
   function drawClothStats(a) {
-    var narrow = W < 520, x = 16, y = H - (narrow ? 60 : 66), lh = narrow ? 14 : 16;
+    // stacked layouts name the four stages along the bottom of the frame (style.css): keep the stats above them
+    var railed = matchMedia('(max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1)').matches;
+    var narrow = W < 520, x = 16, y = H - (narrow ? 60 : 66) - (railed ? 30 : 0), lh = narrow ? 14 : 16;
     ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px "Instrument Sans", system-ui, sans-serif';
     ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
     var springs = (COLS - 1) * ROWS + COLS * (ROWS - 1);
