@@ -239,7 +239,7 @@
         </div>
         <svg class="ex-defs" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
           <symbol id="ex-sponge" viewBox="0 0 64 28" overflow="visible"><path vector-effect="non-scaling-stroke" d="M6 2 H58 Q62 2 62 6 V22 Q62 26 58 26 H6 Q2 26 2 22 V6 Q2 2 6 2 Z"/><g fill="none" stroke="#5f5f5f" stroke-width="1"><circle vector-effect="non-scaling-stroke" cx="13" cy="10" r="2.2"/><circle vector-effect="non-scaling-stroke" cx="26" cy="17" r="2.8"/><circle vector-effect="non-scaling-stroke" cx="38" cy="9" r="1.8"/><circle vector-effect="non-scaling-stroke" cx="50" cy="16" r="2.4"/><circle vector-effect="non-scaling-stroke" cx="19" cy="21" r="1.4"/><circle vector-effect="non-scaling-stroke" cx="44" cy="21" r="1.4"/></g></symbol>
-          <symbol id="ex-grip" viewBox="0 0 60 60" overflow="visible"><path fill="#000" stroke="none" d="M27 0 H33 V18 H27 Z M6 18 H54 V24 H6 Z M10 24 H16 V54 H10 Z M44 24 H50 V54 H44 Z"/></symbol>
+          <symbol id="ex-grip" viewBox="0 0 60 60" overflow="visible"><path vector-effect="non-scaling-stroke" d="M27 0 H33 V18 H54 V24 H50 V54 H44 V24 H16 V54 H10 V24 H6 V18 H27 Z"/></symbol>
         </svg>
         <ol class="ex-steps">
           <li class="ex-step">
@@ -271,7 +271,7 @@
             <svg class="ex-ico" viewBox="0 0 240 140" aria-hidden="true">
               <line x1="14" y1="112" x2="226" y2="112"/>
               <path class="ex-arrow" d="M105 18 V40"/><path class="ex-solid" d="M100 36 L105 45 L110 36 Z"/>
-              <rect class="ex-solid" x="101" y="50" width="8" height="28"/><rect class="ex-solid" x="76" y="78" width="58" height="9"/>
+              <path d="M101 50 H109 V78 H134 V87 H76 V78 H101 Z"/>
               <path d="M72 112 Q64 101 74 92 H136 Q146 101 138 112 Z"/>
               <circle class="ex-pore" cx="86" cy="100" r="2"/><circle class="ex-pore" cx="101" cy="104" r="2.4"/><circle class="ex-pore" cx="116" cy="99" r="1.8"/><circle class="ex-pore" cx="127" cy="105" r="1.6"/>
               <circle cx="164" cy="107" r="4.5"/><circle cx="173" cy="107" r="4.5"/><circle cx="182" cy="107" r="4.5"/><circle cx="168.5" cy="99" r="4.5"/><circle cx="177.5" cy="99" r="4.5"/>
@@ -346,24 +346,55 @@
         </div>
         <ul class="apply">
           <li>
+            <svg class="ex-ico ap-ico" viewBox="0 0 240 120" aria-hidden="true">
+              <line x1="20" y1="20" x2="20" y2="104"/><rect x="14" y="54" width="12" height="16"/>
+              <use href="#ex-grip" x="166" y="4" width="44" height="44"/>
+              <path class="ex-cable" d="M188 40 C186 92, 140 104, 110 84 S 64 40, 26 62"/>
+              <rect x="128" y="88" width="10" height="12" transform="rotate(-20 133 94)"/><rect x="74" y="52" width="10" height="12" transform="rotate(30 79 58)"/>
+              <path class="ex-dash" d="M188 40 C192 70, 160 86, 132 74 S 70 24, 26 62"/>
+            </svg>
             <h3>Robots</h3>
             <p class="apply-kinds">Industrial and collaborative arms, mobile manipulators</p>
             <p class="apply-task"><span>Example task</span>Routing a flexible cable</p>
             <p>The cable bends, twists and drags along whatever it touches, so where it ends up is hard to guess. The routing would be tried in the twin and checked for snags before the arm moves. <em>Use: safety validation.</em></p>
           </li>
           <li>
+            <svg class="ex-ico ap-ico" viewBox="0 0 240 120" aria-hidden="true">
+              <line x1="150" y1="34" x2="226" y2="34"/><line x1="14" y1="110" x2="226" y2="110"/>
+              <use href="#ex-grip" x="52" y="0" width="34" height="34"/><use href="#ex-grip" x="104" y="0" width="34" height="34"/>
+              <path d="M62 28 H128 Q140 60 130 92 Q96 104 60 92 Q50 60 62 28 Z"/>
+              <g class="ex-grain"><circle cx="70" cy="86" r="2"/><circle cx="76" cy="88" r="2"/><circle cx="82" cy="89" r="2"/><circle cx="88" cy="90" r="2"/><circle cx="94" cy="90" r="2"/><circle cx="100" cy="89" r="2"/><circle cx="73" cy="81" r="2"/><circle cx="79" cy="83" r="2"/><circle cx="85" cy="84" r="2"/><circle cx="91" cy="85" r="2"/><circle cx="68" cy="76" r="2"/><circle cx="74" cy="76" r="2"/><circle cx="80" cy="78" r="2"/><circle cx="86" cy="79" r="2"/><circle cx="66" cy="70" r="2"/><circle cx="72" cy="71" r="2"/><circle cx="78" cy="72" r="2"/><circle cx="67" cy="64" r="2"/><circle cx="106" cy="88" r="2"/><circle cx="97" cy="84" r="2"/></g>
+              <path class="ex-arrow" d="M118 66 H84"/><path class="ex-solid" d="M88 61 L79 66 L88 71 Z"/>
+            </svg>
             <h3>Humanoids</h3>
             <p class="apply-kinds">Manipulation with contact and force</p>
             <p class="apply-task"><span>Example task</span>Lifting a sack of loose grain</p>
             <p>The grain flows inside the sack as it moves, shifting the robot's balance, and the grip has to hold through the lift. Simulated lifts with sacks filled to different levels become training data. <em>Use: robot-learning data.</em></p>
           </li>
           <li>
+            <svg class="ex-ico ap-ico" viewBox="0 0 240 120" aria-hidden="true">
+              <line x1="14" y1="104" x2="226" y2="104"/>
+              <path class="ex-dash" d="M118 104 H170 L190 72 H130"/>
+              <path d="M40 104 H118 L130 72 H70 Z"/>
+              <path class="ex-mesh" d="M66 104 L88 72 M92 104 L109 72 M55 88 H124"/>
+              <path d="M118 104 L130 72 Q120 46 108 28 L86 56 Q104 78 118 104 Z"/>
+              <path class="ex-mesh" d="M124 88 Q112 62 97 42"/>
+              <path class="ex-dash" d="M190 72 Q172 20 112 26"/><path class="ex-solid" d="M116 21 L107 26 L116 31 Z"/>
+            </svg>
             <h3>World models</h3>
             <p class="apply-kinds">Physically grounded training and evaluation</p>
             <p class="apply-task"><span>Example task</span>Predicting how a cloth folds</p>
             <p>Cloth is where contact and deformation are hardest to guess. A twin calibrated to a real cloth gives a reference to check predictions against. <em>Use: physical prediction.</em></p>
           </li>
           <li>
+            <svg class="ex-ico ap-ico" viewBox="0 0 240 120" aria-hidden="true">
+              <line x1="14" y1="108" x2="226" y2="108"/>
+              <g class="ex-ghost"><use href="#ex-grip" x="44" y="20" width="56" height="56" transform="rotate(-24 72 90)"/><use href="#ex-grip" x="140" y="20" width="56" height="56" transform="rotate(24 168 90)"/></g>
+              <use href="#ex-grip" x="90" y="8" width="60" height="60"/>
+              <line class="ex-faint" x1="120" y1="78" x2="120" y2="108"/>
+              <path d="M103 38 Q120 32 137 38 L133 55 L137 72 Q120 78 103 72 L107 55 Z"/>
+              <circle class="ex-pore" cx="114" cy="46" r="2"/><circle class="ex-pore" cx="125" cy="58" r="2.4"/><circle class="ex-pore" cx="115" cy="66" r="1.6"/><circle class="ex-pore" cx="128" cy="44" r="1.6"/>
+            </svg>
             <h3>VLA models</h3>
             <p class="apply-kinds">A complement, not a competitor</p>
             <p class="apply-task"><span>Example task</span>Picking up a soft sponge</p>

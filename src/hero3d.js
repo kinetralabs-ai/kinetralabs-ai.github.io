@@ -244,11 +244,6 @@ function init() {
     while (acc >= DT && n < 4) { step(DT); acc -= DT; n++; }
     if (n === 4) acc = 0;
     draw();
-    frames++; fpsT += dt;
-    if (fpsT > 1 && readout) {
-      readout.textContent = info(`Verlet integration at 120 Hz, drawing ${Math.round(frames / fpsT)} fps`);
-      frames = 0; fpsT = 0;
-    }
     raf = requestAnimationFrame(frame);
   }
   function start() { if (!raf && !reduce && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
