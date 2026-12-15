@@ -481,13 +481,16 @@
   }
   var strainMax = 0, strainMean = 0, statT = 0;
   function drawCloth(a) {
+    // while the points morph into the hanging cloth (first 0.6 s) the edges are far from rest length: draw the
+    // mesh neutral and hold the readouts until the cloth is actually simulating
+    var settle = reduce ? 1 : stageT > 0.75 ? 1 : 0;
     var i, c, r, sMax = 0, sSum = 0, cells = 0;
     // filled cells (the field), then a faint mesh on top, then the sphere in front
     for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
       i = r * COLS + c;
       var e = (edgeStrain(i, i + 1) + edgeStrain(i + COLS, i + COLS + 1) + edgeStrain(i, i + COLS) + edgeStrain(i + 1, i + COLS + 1)) / 4;
       if (e > sMax) sMax = e; sSum += e; cells++;
-      ctx.fillStyle = heat(e / SMAX, 0.92 * a);
+      ctx.fillStyle = settle < 1 ? white(0.12 * a) : heat(e / SMAX, 0.92 * a);
       ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); ctx.lineTo(px[i + COLS + 1], py[i + COLS + 1]); ctx.lineTo(px[i + COLS], py[i + COLS]); ctx.closePath();
       ctx.fill();
     }
@@ -501,7 +504,8 @@
     ctx.stroke();
     // readouts refresh a few times a second so they can be read
     statT += 1 / 60;
-    if (statT > 0.25 || !strainMax) { statT = 0; strainMax = sMax; strainMean = cells ? sSum / cells : 0; }
+    if (!settle) { strainMax = 0; strainMean = 0; statT = 1; }
+    else if (statT > 0.25) { statT = 0; strainMax = sMax; strainMean = cells ? sSum / cells : 0; }
     // ball (collider)
     var gr = ctx.createLinearGradient(ball.x - ball.r, ball.y - ball.r, ball.x + ball.r, ball.y + ball.r);
     gr.addColorStop(0, '#d6d6d6');
@@ -541,7 +545,7 @@
     ctx.fillText(N + ' nodes · ' + springs + ' springs · ' + (COLS - 1) * (ROWS - 1) + ' cells', x, y);
     ctx.fillText('Verlet · Δt = 1/60 s · 4 constraint passes · g = 900 px/s²', x, y + lh);
     ctx.fillStyle = '#fff';
-    ctx.fillText('ε max ' + (strainMax * 100).toFixed(1) + ' %   ·   ε mean ' + (strainMean * 100).toFixed(2) + ' %', x, y + lh * 2);
+    ctx.fillText(strainMax ? 'ε max ' + (strainMax * 100).toFixed(1) + ' %   ·   ε mean ' + (strainMean * 100).toFixed(2) + ' %' : 'ε max —   ·   ε mean —', x, y + lh * 2);
     if (narrow) return;
     ctx.fillStyle = white(0.6 * a); ctx.textAlign = 'right';
     ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
