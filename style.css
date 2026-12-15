@@ -962,10 +962,9 @@ td, th { text-wrap: pretty; }
 }
 
 /* phones: the speed strip belongs to cards 5 and 6 (FSI, thermal); quieter while cards 1-4 show */
-/* quieter by tone, not opacity: the strip drops its white panel and its bars go grey, while every text line keeps
-   AA contrast on the paper (black labels, --grey values 6.4:1) */
+/* quieter by tone, not opacity: the strip keeps the cards' white panel and only its bars go grey, while every
+   text line keeps AA contrast (graphite labels, --grey values) */
 .speed, .speed .sp-row i { transition: background-color .3s ease, border-color .3s ease; }
-.speed.sp-off { background-color: transparent; }
 .speed.sp-off .sp-full, .speed.sp-off .sp-solid { background-color: #8a8a88; }
 .speed.sp-off .sp-hatch { border-color: #8a8a88; background: repeating-linear-gradient(135deg, #8a8a88 0 1.2px, transparent 1.2px 4.5px); }
 .speed.sp-off h4, .speed.sp-off .sp-l { color: var(--graphite); }
