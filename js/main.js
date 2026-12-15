@@ -463,6 +463,18 @@
     var top = Math.max(hudAbove() ? 10 : 50, hudBottom() + 8) + legendH();
     return { x: 12, y: top, w: W - 24, h: Math.max(60, statsTop() - 8 - top) };
   }
+  // the robot's forearms and grippers are drawn after the scene; anything of them behind the crate is hidden by its front and right faces
+  // (the robot always stands behind the crate; a hand working on the crate top projects above these faces, so it stays in view)
+  function frontPassBehindCrate(views) {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H);
+    views.forEach(function (v) {
+      var C = [[CX0, 0, CZ0], [CX1, 0, CZ0], [CX1, 0, CZ1], [CX1, CH, CZ1], [CX1, CH, CZ0], [CX0, CH, CZ0]];
+      C.forEach(function (c, i) { P(v, c[0], c[1], c[2]); if (i) ctx.lineTo(PXv, PYv); else ctx.moveTo(PXv, PYv); }); ctx.closePath();
+    });
+    ctx.clip('evenodd');
+    KLG1.draw(ctx, W, H, dpr, 'front');
+    ctx.restore();
+  }
   function depthKey(x, y, z) { return z - KX * x - KY * y; } // larger is farther from the viewer
   var V = { S: 1, ox: 0, oy: 0 };
 
@@ -843,7 +855,7 @@
     drawTable(v, 'sim', a, true);
     drawWorld(w, v, 'sim', a);
     var spread = w.spHeld ? SPW / 2 * w.sq + 0.006 : 0;
-    if (g1) KLG1.draw(ctx, W, H, dpr, 'front');
+    if (g1) frontPassBehindCrate([v]);
     else if (fb) { drawArm(v, shoulder(w, -1), w.gA, w.closedA, 0, a, -1); drawArm(v, shoulder(w, 1), w.gB, w.closedB, spread, a, 1); }
     // readouts refresh a few times a second so they can be read
     simStat.tt += 1 / 60;
@@ -936,7 +948,7 @@
         ctx.fillText(' · ' + e.res, L.x + 8 + w0, L.y + fs + 5);
       }
     }
-    if (g1) KLG1.draw(ctx, W, H, dpr, 'front');
+    if (g1) frontPassBehindCrate(vs);
     VB.x0 = save.x0; VB.x1 = save.x1; VB.y0 = save.y0; VB.y1 = save.y1; VB.train = false;
   }
 
