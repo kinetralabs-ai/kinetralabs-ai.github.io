@@ -135,7 +135,11 @@
         stat: function (out) {
           grid(out, 72, 4, function (u, v) { var th = -Math.PI + TAU * u; return [R * Math.cos(th), R * Math.sin(th), Z0 + (Z1 - Z0) * v]; },
             function (u) { return wear(-Math.PI + TAU * u); }, { cull: 1, gs: [36, 4] });
-          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [0.84, 0.84, 0.82], flip: 1 });
+          for (var ring = 0; ring < 8; ring++) { // far wall: lit at the centre, darker towards the shell, faint ring lines
+            var ra = R * ring / 8, rb2 = R * (ring + 1) / 8, sh = 0.88 - 0.2 * Math.pow((ring + 0.5) / 8, 1.6);
+            grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = ra + (rb2 - ra) * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [sh, sh, sh - 0.02], flip: 1 });
+            if (ring) { var rl = []; for (var kk = 0; kk <= 72; kk++) rl.push([ra * Math.cos(TAU * kk / 72), ra * Math.sin(TAU * kk / 72), Z0 + 0.002]); polyline(out, rl, [0, 0, 0, 0.07]); }
+          }
           var rim = []; for (var k = 0; k <= 96; k++) rim.push([R * Math.cos(TAU * k / 96), R * Math.sin(TAU * k / 96), Z1]);
           polyline(out, rim, [0, 0, 0, 0.6]);
           var arc = [], a0r = -0.55, a1r = 0.75, Ra = R * 1.1; // direction of rotation (anticlockwise), as in the 2D drawing
@@ -332,7 +336,10 @@
           });
           tr.forEach(function (q) {
             var s = u(q[0]), x = -X - 0.2 + ((q[2] * Lx + t * 0.28 * (0.2 + s)) % Lx);
-            for (var k = 0; k < 4; k++) pt(out, [x - k * 0.05 * (0.4 + s), q[0], q[1]], k ? 0.022 - k * 0.004 : -0.034, [1, 1, 1, k ? 0.55 - k * 0.12 : 1]);
+            for (var k = 0; k < 4; k++) { // tracers fade in at the inlet and out at the outlet: never drawn outside the field
+              var xk = x - k * 0.05 * (0.4 + s), fe = sstep(0.15, 0.5, X - Math.abs(xk));
+              if (fe > 0.01) pt(out, [xk, q[0], q[1]], k ? 0.022 - k * 0.004 : -0.034, [1, 1, 1, (k ? 0.55 - k * 0.12 : 1) * fe]);
+            }
           });
           grid(out, 34, 16, function (a, b) { return [-X + 2 * X * a, H * b, -Z]; }, function (a, b) { return u(H * b) * G; }, { gs: [34, 16] });
           out.peak = Math.max(out.peak, G);
@@ -390,7 +397,8 @@
             top.push([x, y + hh]); bot.push([x, y - hh]);
             ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.2), 0, 1));
           }
-          strip(out, top, bot, function (i, d) { return ss[i] * (0.75 + 0.25 * Math.abs(2 * d - 1)); }, -Z + 0.02, -Z + D - 0.02, 3, 2);
+          strip(out, top, bot, function (i) { return ss[i]; }, -Z + 0.02, -Z + D - 0.02, 3, 2); // stress varies along the plate only
+          var zf = -Z + D - 0.017; polyline(out, top.map(function (q) { return [q[0], q[1], zf]; }).concat(bot.slice().reverse().map(function (q) { return [q[0], q[1], zf]; }), [[top[0][0], top[0][1], zf]]), [0, 0, 0, 0.55]); // plate outline
           out.peak = ss[0];
           lines.forEach(function (pts, li) {
             var N = pts.length;

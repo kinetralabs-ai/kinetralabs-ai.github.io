@@ -324,8 +324,7 @@
     if (u > 0.49 && u < 0.77 && v > 0.25 && v <= 0.3) val = 0.95;      // cloth over the top
     if (u > 0.17 && u < 0.37 && v > 0.5 && v < 0.61) {               // sponge, with pores
       val = v < 0.525 ? 0.9 : 0.74 - (v - 0.525) * 1.6;
-      var h = Math.sin(Math.floor(u * 90) * 12.9898 + Math.floor(v * 90) * 78.233) * 43758.5453;
-      if (h - Math.floor(h) > 0.78) val *= 0.5;
+      val *= 0.84 + 0.16 * Math.sin(u * 190 + 1.3 * Math.sin(v * 90)) * Math.sin(v * 230 + 1.1 * Math.sin(u * 70)); // soft pores
     }
     if (v > 0.61 && v < 0.635 && u > 0.17 && u < 0.39) val *= 0.5;    // sponge contact shadow
     for (var bi = 0; bi < BEADS.length; bi++) {                       // beads
@@ -334,21 +333,27 @@
     }
     return Math.max(0, Math.min(1, val));
   }
-  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  function ditherFrame(x, y, w, h, cell, a) {
-    // ordered dithering of the still, like a coarse camera frame
-    var cols = Math.floor(w / cell), rows = Math.floor(h / cell);
-    ctx.fillStyle = white(0.9 * a);
-    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
-      var v = imgVal((c + 0.5) / cols, (r + 0.5) / rows);
-      if (v * 16 > BAYER[(r % 4) * 4 + (c % 4)] + 0.5) ctx.fillRect(x + c * cell, y + r * cell, cell - 0.4, cell - 0.4);
+  var stillCv = null, stillKey = '';
+  function stillFrame(x, y, w, h, a) {
+    // the video still as a clean, soft grey frame (rendered once per size at low resolution, scaled up smoothly)
+    var cw = 288, ch = Math.max(1, Math.round(cw * h / w)), key = cw + 'x' + ch;
+    if (key !== stillKey) {
+      stillCv = document.createElement('canvas'); stillCv.width = cw; stillCv.height = ch;
+      var sc = stillCv.getContext('2d'), im = sc.createImageData(cw, ch);
+      for (var r = 0; r < ch; r++) for (var c = 0; c < cw; c++) {
+        var v = Math.round(255 * imgVal((c + 0.5) / cw, (r + 0.5) / ch)), k = (r * cw + c) * 4;
+        im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255;
+      }
+      sc.putImageData(im, 0, 0); stillKey = key;
     }
+    ctx.save(); ctx.globalAlpha = a; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(stillCv, x, y, w, h); ctx.restore();
   }
   function drawReal(a) {
     var f = frameRect(), i;
     var scan = (t * 0.35) % 1;
-    ditherFrame(f.x, f.y, f.w, f.h, Math.max(3.2, f.w / 120), 0.42);
-    // the objects in thin outline over the dithered still, so the scene reads: table edge, cloth over a crate,
+    stillFrame(f.x, f.y, f.w, f.h, 0.5 * a);
+    // the objects in thin outline over the still, so the scene reads: table edge, cloth over a crate,
     // sponge, beads
     var X = function (u) { return f.x + u * f.w; }, Y = function (v) { return f.y + v * f.h; };
     ctx.strokeStyle = white(0.8 * a); ctx.lineWidth = 1.2;
@@ -449,11 +454,7 @@
     var iw = Math.min(W * 0.36, 230), ih = iw / 1.5, ix = W - iw - 18, iy = hudAbove() ? 14 : 44;
     ctx.fillStyle = '#0b0b0b'; ctx.fillRect(ix - 6, iy - 6, iw + 12, ih + 32); // drawn over the points, on its own plate
     // greyscale still of the clip this scene came from
-    var gc = Math.max(2, iw / 56), gcols = Math.floor(iw / gc), grows = Math.floor(ih / gc);
-    for (var gr = 0; gr < grows; gr++) for (var gq = 0; gq < gcols; gq++) {
-      ctx.fillStyle = white(imgVal((gq + 0.5) / gcols, (gr + 0.5) / grows) * 0.95 * a);
-      ctx.fillRect(ix + gq * gc, iy + gr * gc, gc + 0.3, gc + 0.3);
-    }
+    stillFrame(ix, iy, iw, ih, 0.95 * a);
     ctx.strokeStyle = white(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
     // scrub bar: camera position along the clip
     var prog = (Math.sin(t * 0.6) + 1) / 2;
