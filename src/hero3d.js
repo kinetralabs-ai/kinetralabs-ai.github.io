@@ -358,9 +358,9 @@ function init() {
     if (stacked) { host.style.removeProperty('--sim-safe-l'); host.style.removeProperty('--sim-fade'); host.style.removeProperty('--sim-cap-top'); }
     fits[0] = fit(twinPts, safe, 0.9);
     fits[1] = fit(drapePts, safe, 0.86);
-    // never push in so far that the drape is bigger on screen than the twin was by more than a third
-    fits[1].d = Math.max(fits[1].d, fits[0].d * 0.75);
-    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2) - (safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.12 : 0); }
+    // never push in so far that the drape is bigger on screen than the twin was by more than about a half
+    fits[1].d = Math.max(fits[1].d, fits[0].d * 0.68);
+    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2) - (safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.04 : 0); } // side by side: centred in the free area, a touch toward the caption
     applyFit();
   }
 
