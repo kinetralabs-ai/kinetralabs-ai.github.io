@@ -748,7 +748,7 @@ section[id] { scroll-margin-top: 60px; }
    (--sim-fade) and the caption is centred under the scene (--sim-safe-l). */
 @media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
   #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); mask-composite: intersect; }
-  .sim-cap { left: var(--sim-safe-l, 0px); right: max(28px, calc((100vw - var(--max)) / 2 + 28px)); padding-right: 0; }
+  .sim-cap { left: var(--sim-safe-l, 0px); }
 }
 @media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
   .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; min-height: 0; }
@@ -902,7 +902,17 @@ td, th { text-wrap: pretty; }
 .speed { margin-top: 20px; padding: 16px; background: var(--white); border: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 4px 28px; align-items: start; }
 .speed .chart-k { grid-column: 1 / -1; }
 .speed h4 { margin: 0; font-size: 1.02rem; font-weight: 600; letter-spacing: -.01em; }
-.speed .chart-svg { max-width: 420px; }
+.speed .sp { --u: calc(100% - 26px); font-size: .86rem; font-variant-numeric: tabular-nums; }
+.sp p { margin: 0; }
+.sp-l { font-weight: 600; color: var(--black); margin-top: 10px !important; }
+.sp-l:first-child { margin-top: 0 !important; }
+.sp-row { display: flex; align-items: center; gap: 0; margin-top: 5px !important; height: 14px; }
+.sp-row i { display: block; height: 14px; flex: none; }
+.sp-full { width: var(--u); background: var(--black); }
+.sp-solid { width: calc(var(--u) * .01); min-width: 2px; background: var(--black); }
+.sp-hatch { width: calc(var(--u) * .09); min-width: 26px; box-sizing: border-box; border: 1px solid var(--black); border-left: 0; background: repeating-linear-gradient(135deg, var(--black) 0 1.2px, var(--white) 1.2px 4.5px); }
+.sp-v { padding-left: 8px; color: var(--grey); white-space: nowrap; }
+.sp-axis { margin-top: 12px !important; padding-top: 6px; border-top: 1px solid var(--black); text-align: right; color: var(--grey); font-size: .8rem; }
 .pager { display: none; }
 @media (max-width: 860px) { .speed { grid-template-columns: 1fr; } }
 /* phones: the row scrolls without a bar; equal-height cards, taller scenes, and a pager under the row */
@@ -910,10 +920,21 @@ td, th { text-wrap: pretty; }
   .solvers { padding-bottom: 4px; scrollbar-width: none; }
   .solvers::-webkit-scrollbar { display: none; }
   .solver { align-self: stretch; }
-  .solver.gl-on .heat-cv { aspect-ratio: 3 / 2; }
+  .solver.gl-on .heat-cv { aspect-ratio: 16 / 10; flex: 1 1 auto; min-height: 0; } /* fills the card's free height: no dead band above the legend */
   .pager { display: flex; gap: 6px; justify-content: center; margin: 10px 0 0; }
   .pager i { display: block; width: 14px; height: 2px; background: var(--rule); }
   .pager i.on { background: var(--black); }
   .speed { margin-top: 14px; padding: 12px; }
   .hk { font-size: .78rem; }
 }
+
+/* side by side: the caption is a right-aligned block on the grid's right edge (two short lines: the steps and Replay,
+   then the strain scale), so it never runs past the 1200 grid or gets squeezed beside a wide scene */
+@media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 861px) {
+  .sim-cap { --cap-r: max(28px, calc((100vw - var(--max)) / 2 + 28px - clamp(0px, calc((100vw - var(--max)) / 2 - 96px), 400px))); left: auto; right: var(--cap-r); width: max-content; max-width: min(36rem, calc(100% - var(--sim-safe-l, 0px) - var(--cap-r) - 24px)); padding: 0;
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; row-gap: 8px; text-align: right; }
+  .sim-cap .sim-readout { flex-basis: auto; max-width: 100%; margin: 0; }
+  .sim-marks, .sim-marks ol { flex-wrap: nowrap; white-space: nowrap; }
+}
+.sim-heat .heat-name, .sim-heat .heat-live { grid-row: 1; white-space: nowrap; }
+.sim-heat .heat-ticks { margin-top: -2px; }

@@ -179,7 +179,13 @@
             <div class="speed">
               <p class="chart-k">Speed · FSI and thermal–structural</p>
               <h4>Full coupled solve vs. with surrogate models</h4>
-              <svg class="chart-svg" viewBox="0 120 300 94" role="img" aria-label="Relative time per step, full coupled solve 1, with surrogate models about 0.01 to 0.1 (Pfaff et al., ICLR 2021)."><text class="t-m" x="0" y="134">Full coupled solve</text><rect class="bar-a" x="0" y="140" width="260" height="12"/><text class="t-s" x="266" y="150">1</text><text class="t-m" x="0" y="170">With surrogate models</text><rect class="bar-b" x="0" y="176" width="2.6" height="12"/><rect class="bar-r" x="2.6" y="176" width="23.4" height="12" fill="url(#hatch)"/><text class="t-s" x="32" y="186">≈ 0.01–0.1 (10–100× faster)</text><line class="axis" x1="0" y1="196" x2="290" y2="196"/><text class="t-s" x="290" y="210" text-anchor="end">relative time per step (full solve = 1) →</text></svg>
+              <div class="sp" role="img" aria-label="Relative time per step, full coupled solve 1, with surrogate models about 0.01 to 0.1 (Pfaff et al., ICLR 2021).">
+                <p class="sp-l">Full coupled solve</p>
+                <p class="sp-row"><i class="sp-full"></i><span class="sp-v">1</span></p>
+                <p class="sp-l">With surrogate models</p>
+                <p class="sp-row"><i class="sp-solid"></i><i class="sp-hatch"></i><span class="sp-v">≈ 0.01–0.1 (10–100× faster)</span></p>
+                <p class="sp-axis">relative time per step (full solve = 1) →</p>
+              </div>
             </div>
             <figcaption class="src-note">Source: Pfaff et al., <a href="https://arxiv.org/abs/2010.03409" rel="noopener">Learning Mesh-Based Simulation with Graph Networks</a>, ICLR 2021</figcaption>
           </figure>

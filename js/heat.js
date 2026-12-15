@@ -128,10 +128,15 @@
           grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [1.18, 1.18, 1.16], flip: 1 });
           var rim = []; for (var k = 0; k <= 96; k++) rim.push([R * Math.cos(TAU * k / 96), R * Math.sin(TAU * k / 96), Z1]);
           polyline(out, rim, [0, 0, 0, 0.6]);
+          var arc = [], a0r = -0.55, a1r = 0.75, Ra = R * 1.1; // direction of rotation (anticlockwise), as in the 2D drawing
+          for (k = 0; k <= 24; k++) { var aa = a0r + (a1r - a0r) * k / 24; arc.push([Ra * Math.cos(aa), Ra * Math.sin(aa), Z1]); }
+          polyline(out, arc, [0, 0, 0, 0.55]);
+          var tipA = [Ra * Math.cos(a1r), Ra * Math.sin(a1r)], tg = [-Math.sin(a1r), Math.cos(a1r)], nr = [Math.cos(a1r), Math.sin(a1r)];
+          polyline(out, [[tipA[0] - 0.09 * tg[0] + 0.05 * nr[0], tipA[1] - 0.09 * tg[1] + 0.05 * nr[1], Z1], [tipA[0], tipA[1], Z1], [tipA[0] - 0.09 * tg[0] - 0.05 * nr[0], tipA[1] - 0.09 * tg[1] - 0.05 * nr[1], Z1]], [0, 0, 0, 0.55]);
           out.shadow.push({ c: [0, -1.07, 0], rx: 1.05, rz: 0.85, a: 0.2 });
         },
         build: function (t, ld, out, eye) {
-          var rot = t * wr, q, L;
+          var rot = t * wr, q, L, gain = 0.78 + 0.14 * Math.sin(TAU * t / 6.5);
           for (q = 0; q < 10; q++) {
             var th = rot + TAU * q / 10, w = 0.07, c = Math.cos(th), s = Math.sin(th), r0 = 0.985, r1 = 0.86;
             var p = function (r, o, z) { return [r * c - o * s, r * s + o * c, z]; };
@@ -146,7 +151,7 @@
             L = loops[q];
             for (var zl = 0; zl < zs.length; zl++) for (var b = 0; b < L.n; b++) {
               var xy = onLoop(L, (b + (zl % 2) * 0.5) / L.n * L.T + t);
-              sph(out, [xy[0], xy[1], zs[zl]], rb, force(xy[0], xy[1]));
+              sph(out, [xy[0], xy[1], zs[zl]], rb, force(xy[0], xy[1]) * gain);
             }
           }
           for (b = 0; b < 10; b++) { // cascade from the shoulder onto the toe
@@ -168,7 +173,8 @@
         for (x = -1.7 + (layer % 2) * sp / 2; x < 1.7; x += sp) for (z = -0.5 + (layer % 2) * sp / 2; z <= 0.5; z += sp) {
           if (layer >= 2 && x > tip0[0] - 0.05) continue;
           if (Math.hypot(x - C[0], y - C[1]) < RB + r && x > tip0[0] - 0.05) continue;
-          if (z <= 0.03) bed.push([x, y, z]); // section view: the near half of the bed is cut away
+          var jh = Math.sin(x * 91.7 + z * 37.3 + layer * 5.1) * 43758.5; jh -= Math.floor(jh); // packing jitter
+          if (z <= 0.03) bed.push([x + (jh - 0.5) * 0.03, y + (jh - 0.5) * 0.02 * layer, z]); // section view: the near half of the bed is cut away
         }
       }
       for (var hx = tip0[0] + 0.12; hx < C[0] + 0.45; hx += sp) for (var hy = C[1] - RB + r + 0.02; hy < C[1] - 0.02; hy += sp * 0.85) {
@@ -190,15 +196,15 @@
             var ang = Math.atan2(ddy, ddx) - ph;
             if (dist < lim && ang < a1 + 0.1 && ang > a0 - 0.15) { gx = Cb[0] + ddx / dist * lim; gy = Cb[1] + ddy / dist * lim; }
             var d = Math.hypot(gx - tip[0], gy - tip[1]);
-            sph(out, [gx, Math.max(r, gy), g[2]], r, clamp(0.08 + 0.92 * pen * Math.exp(-d * d / 0.09), 0, 1));
+            sph(out, [gx, Math.max(r, gy), g[2]], r, clamp(0.08 + 0.84 * pen * pen * Math.exp(-d * d / 0.09), 0, 1));
           });
-          heap.forEach(function (g) { sph(out, xf(g), r, clamp(0.1 + 0.7 * pen * Math.exp(-g[3] * g[3] / 0.12), 0, 1)); });
+          heap.forEach(function (g) { sph(out, xf(g), r, clamp(0.1 + 0.7 * pen * pen * Math.exp(-g[3] * g[3] / 0.12), 0, 1)); });
           var top = [], bot = [], ss = [];
           for (var i = 0; i <= n; i++) {
             var a = a0 + (a1 - a0) * i / n;
             var pt1 = xf([C[0] + RB * Math.cos(a), C[1] + RB * Math.sin(a), 0]), pt2 = xf([C[0] + (RB + 0.045) * Math.cos(a), C[1] + (RB + 0.045) * Math.sin(a), 0]);
             top.push(pt1); bot.push(pt2);
-            ss.push(clamp(0.1 + 0.9 * Math.pow(1 - i / n, 1.8) * (0.45 + 0.55 * pen), 0, 1));
+            ss.push(clamp(0.1 + 0.82 * Math.pow(1 - i / n, 1.8) * (0.3 + 0.7 * pen * pen), 0, 1));
           }
           strip(out, top, bot, function (i, d) { return ss[i] * (0.9 + 0.1 * d); }, -Zh, 0.06, 4, 2);
           out.peak = Math.max(out.peak, ss[0]);
@@ -263,16 +269,15 @@
       var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
       var grains = [];
       for (i = 0; i < 26; i++) {
-        var r = 0.05 + rnd() * 0.07, gx = rnd(), gz = -Z + 0.1 + rnd() * (2 * Z - 0.2), dr = clamp(u(r) / 0.5, 0.05, 1);
+        var r = 0.05 + rnd() * 0.07, gx = rnd(), gz = -Z + 0.1 + rnd() * (2 * Z - 0.2), dr = clamp(Math.pow(u(r) / 0.45, 1.6), 0.05, 1);
         grains.push([r, gx, gz, dr, rnd()]);
       }
       var tr = [];
       for (j = 1; j < 8; j++) for (i = 0; i < 4; i++) tr.push([H * j / 8, -0.3 + i * 0.2 + (j % 2) * 0.1, (j * 0.37 + i * 0.29) % 1]);
       var Lx = 2 * X + 0.5;
       return {
-        cam: { t: [0, 0.42, 0], d: 4.3, pitch: 0.28, yaw: 0.42, zoom: 1.28 }, still: 5, clipX: X,
+        cam: { t: [0, 0.42, 0], d: 4.3, pitch: 0.28, yaw: 0.42, zoom: 1.28 }, still: 5, clipX: X, iso: 6,
         stat: function (out) {
-          grid(out, 34, 16, function (a, b) { return [-X + 2 * X * a, H * b, -Z]; }, function (a, b) { return u(H * b) * 0.96; }, { gs: [34, 16] });
           grid(out, 1, 1, function (a, b) { return [-X + 2 * X * a, 0, -Z + 2 * Z * b]; }, null, { col: PALE });
           polyline(out, [[-X, H, Z], [X, H, Z]], [0, 0, 0, 0.3]);
           polyline(out, [[-X, 0, Z], [X, 0, Z]], [0, 0, 0, 0.55]);
@@ -281,16 +286,18 @@
           out.shadow.push({ c: [0, -0.002, 0], rx: 1.95, rz: 0.62, a: 0.1 });
         },
         build: function (t, ld, out) {
+          var G = 0.8 + 0.14 * Math.sin(TAU * t / 7) * ld + 0.02; // pulsating inflow
           grains.forEach(function (g) {
             var vg = (0.05 + 0.2 * g[3]) * ld, x = -X - 0.25 + ((g[1] * Lx + vg * t) % Lx);
             var hop = g[3] > 0.55 ? 0.07 * g[3] * Math.pow(Math.max(0, Math.sin(TAU * (t * 0.25 + g[4]))), 2) : 0;
-            sph(out, [x, g[0] + hop, g[2]], g[0], clamp(g[3] * (0.85 + 0.15 * ld) + hop * 1.2, 0, 1));
+            sph(out, [x, g[0] + hop, g[2]], g[0], clamp(g[3] * (0.85 + 0.15 * ld) * G / 0.94 + hop * 1.2, 0, 1));
           });
           tr.forEach(function (q) {
             var s = u(q[0]), x = -X - 0.2 + ((q[2] * Lx + t * 0.28 * (0.2 + s)) % Lx);
             for (var k = 0; k < 4; k++) pt(out, [x - k * 0.05 * (0.4 + s), q[0], q[1]], k ? 0.022 - k * 0.004 : -0.034, [1, 1, 1, k ? 0.55 - k * 0.12 : 1]);
           });
-          out.peak = 0.96;
+          grid(out, 34, 16, function (a, b) { return [-X + 2 * X * a, H * b, -Z]; }, function (a, b) { return u(H * b) * G; }, { gs: [34, 16] });
+          out.peak = Math.max(out.peak, G);
         }
       };
     },
@@ -326,7 +333,7 @@
       });
       var L = 1.0, x0p = xc + a - 0.01, hh = 0.025;
       return {
-        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.3, yaw: 0.45, zoom: 1.3 }, still: 0.65, clipX: X,
+        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.16, yaw: 0.24, zoom: 1.3 }, still: 0.65, clipX: X, iso: 6,
         stat: function (out) {
           var nc = 32;
           grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), Z - 2 * Z * v]; }, null, { col: [0.16, 0.16, 0.16] });
@@ -339,18 +346,18 @@
         },
         build: function (t, ld, out) {
           grid(out, 64, 30, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { return spd(-X + 2 * X * u, -Y + 2 * Y * v, t); }, { gs: [44, 22] });
-          var A = 0.16 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
+          var A = 0.2 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
           for (var q = 0; q <= n; q++) {
-            var xi = q / n, x = x0p + L * xi, y = A * xi * xi;
+            var xi = q / n, x = x0p + L * xi, y = A * xi * xi + 0.05 * ld * Math.sin(TAU * t / Pf - 2.4 * xi) * xi * xi * xi;
             top.push([x, y + hh]); bot.push([x, y - hh]);
-            ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.16), 0, 1));
+            ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.2), 0, 1));
           }
           strip(out, top, bot, function (i, d) { return ss[i] * (0.75 + 0.25 * Math.abs(2 * d - 1)); }, -Z + 0.02, Z - 0.02, 3, 2);
           out.peak = ss[0];
           lines.forEach(function (pts, li) {
             var N = pts.length;
-            for (var k = 0; k < 4; k++) {
-              var f = ((k / 4 + li * 0.13 + t * 2.2 / N * 60) % 1), idx = f * (N - 1), i0 = Math.floor(idx), w = idx - i0, i1 = Math.min(N - 1, i0 + 1);
+            for (var k = 0; k < 3; k++) {
+              var f = ((k / 3 + li * 0.13 + t * 2.2 / N * 60) % 1), idx = f * (N - 1), i0 = Math.floor(idx), w = idx - i0, i1 = Math.min(N - 1, i0 + 1);
               var x = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * w, y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * w;
               pt(out, [x, y, -Z + 0.01], -0.036, [1, 1, 1, 1]);
             }
@@ -370,7 +377,7 @@
           out.shadow.push({ c: [0, -0.62, 0], rx: 1.7, rz: 0.62, a: 0.12 });
         },
         build: function (t, ld, out) {
-          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.9 + 0.1 * osc), dl = 0.05 + ld * (0.42 + 0.1 * osc);
+          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.8 + 0.18 * osc), dl = 0.05 + ld * (0.42 + 0.1 * osc);
           var kap = 0.02 + 0.66 * Tb * Math.min(dl, 0.6) * 0.886, top = [], bot = [];
           for (var i = 0; i <= n; i++) {
             var s = Ls * i / n, th = kap * s, cx = x0 + Math.sin(th) / kap, cy = (1 - Math.cos(th)) / kap - h / 2;
@@ -406,7 +413,7 @@
     'uniform mat4 uVP;out vec3 vN;out vec3 vW;out float vS;out vec2 vG;out vec3 vC;flat out float vF;' +
     'void main(){vN=aP;vW=aI.xyz+aP*aI.w;vS=aIS;vG=vec2(float(gl_InstanceID)*1.7,3.1);vC=vec3(-1.);vF=4.;gl_Position=uVP*vec4(vW,1.);}';
   var FS_SURF = '#version 300 es\nprecision highp float;in vec3 vN;in vec3 vW;in float vS;in vec2 vG;in vec3 vC;flat in float vF;' +
-    'uniform sampler2D uMap;uniform vec3 uEye;uniform vec3 uL;uniform float uConv;uniform float uClipX;out vec4 o;' +
+    'uniform sampler2D uMap;uniform vec3 uEye;uniform vec3 uL;uniform float uConv;uniform float uClipX;uniform float uIso;out vec4 o;' +
     'float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
     'void main(){if(abs(vW.x)>uClipX)discard;vec3 N=normalize(vN);vec3 V=normalize(uEye-vW);float ndv=dot(N,V);' +
     'bool cull=mod(vF,2.)>.5;bool deco=vF<1.5;bool sph=vF>3.5;if(cull&&ndv>0.)discard;if(ndv<0.){N=-N;ndv=-ndv;}' +
@@ -417,7 +424,7 @@
     'float lam=max(dot(N,uL),0.);vec3 c=base*(vC.r>=0.?.5+.55*lam:.76+.3*lam);' +
     'float rim=pow(1.-ndv,3.);c+=rim*(sph?.18:.14)*(1.-c);vec3 H=normalize(uL+V);c+=pow(max(dot(N,H),0.),48.)*(sph?.14:.07);' +
     'if(deco&&vC.r<0.){float lum=dot(base,vec3(.299,.587,.114));vec3 lc=lum>.68?vec3(0.):vec3(1.);' +
-    'float f=s*10.;float w=max(fwidth(f),1e-4);float d=abs(fract(f+.5)-.5);float l=1.-smoothstep(.5*w,1.5*w,d);' +
+    'float f=s*uIso;float w=max(fwidth(f),1e-4);float d=abs(fract(f+.5)-.5);float l=1.-smoothstep(.5*w,1.5*w,d);' +
     'c=mix(c,lc,l*(lum>.68?.28:.5)*smoothstep(.6,1.,k)*(1.-smoothstep(.12,.3,w)));' +
     'vec2 g=vG*res;vec2 gw=max(fwidth(g),vec2(1e-4));vec2 gd=abs(fract(g+.5)-.5);vec2 gl=1.-smoothstep(.5*gw,1.5*gw,gd);' +
     'float dense=1.-smoothstep(.16,.34,max(gw.x,gw.y));c=mix(c,vec3(0.),max(gl.x,gl.y)*mix(.4,.07,k)*dense);}' +
@@ -575,7 +582,7 @@
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     [this.pS, this.pB].forEach(function (p) {
       gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uVP, false, M); gl.uniform3fv(p.u.uEye, C); gl.uniform3fv(p.u.uL, L);
-      gl.uniform1f(p.u.uConv, conv); gl.uniform1f(p.u.uClipX, p === this.pB ? clip : 99); gl.uniform1i(p.u.uMap, 0);
+      gl.uniform1f(p.u.uConv, conv); gl.uniform1f(p.u.uClipX, p === this.pB ? clip : 99); gl.uniform1i(p.u.uMap, 0); gl.uniform1f(p.u.uIso, d.iso || 10);
     }, this);
     gl.useProgram(this.pS.p);
     gl.bindVertexArray(this.tS.vao); gl.drawArrays(gl.TRIANGLES, 0, this.tS.n);
