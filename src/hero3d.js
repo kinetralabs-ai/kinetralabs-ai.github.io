@@ -197,7 +197,8 @@ function init() {
     // fit the cloth (about 4.6 wide, 3.4 tall once it hangs) at any aspect
     const t = Math.tan((camera.fov * Math.PI / 180) / 2);
     // narrow, tall boxes (side by side on unfolded foldables) get tighter side margins
-    const zH = 2.05 / t, zW = (camera.aspect < 0.8 ? 2.45 : 2.75) / (t * camera.aspect);
+    const zH = (small && camera.aspect > 1.2 ? 1.82 : 2.05) / t, // phones: the cloth fills more of its short, wide box
+       zW = (camera.aspect < 0.8 ? 2.45 : 2.75) / (t * camera.aspect);
     const dist = Math.max(zH, zW);
     // a slight three-quarter view so the folds read in depth
     camera.position.set(dist * 0.28, dist * 0.12 - 0.2, dist * 0.96);

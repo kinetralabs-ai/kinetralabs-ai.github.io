@@ -119,9 +119,11 @@
   // 3D scene: floor + box, rotating, perspective projection
   var tmp3 = [0, 0, 0];
   function scenePoint(i) {
+    // the scene mixes deformable and particle objects: a cloth draped over a crate,
+    // a soft sponge on the table, a small pile of beads, and the table itself
     var c = i % COLS, r = (i / COLS) | 0;
-    var u = c / (COLS - 1), v;
-    if (r < 5) { // box walls: perimeter param
+    var u = c / (COLS - 1), v, k;
+    if (r < 5) { // cloth draped over the crate: sides with a wavy, flared hem
       v = r / 4;
       var per = u * 4, side = Math.min(3, per | 0), f = per - side, s = 0.45;
       var x, z;
@@ -129,19 +131,28 @@
       else if (side === 1) { x = s; z = -s + 2 * s * f; }
       else if (side === 2) { x = s - 2 * s * f; z = s; }
       else { x = -s; z = s - 2 * s * f; }
-      tmp3[0] = x + 0.35; tmp3[1] = v * 0.8; tmp3[2] = z;
-    } else if (r < 7) { // box lid
+      var hem = 0.24 + 0.07 * Math.sin(u * 28);
+      var fl = 1 + (1 - v) * (0.1 + 0.06 * Math.sin(u * 37));
+      tmp3[0] = x * fl + 0.35; tmp3[1] = hem + (0.86 - hem) * v; tmp3[2] = z * fl;
+    } else if (r < 7) { // cloth over the top, sagging a little
       v = (r - 5) / 1;
-      tmp3[0] = 0.35 - 0.45 + 0.9 * u; tmp3[1] = 0.8; tmp3[2] = -0.45 + 0.9 * v;
-    } else { // floor
-      v = (r - 7) / (ROWS - 8);
+      tmp3[0] = 0.35 - 0.45 + 0.9 * u; tmp3[1] = 0.86 - 0.025 * Math.sin(u * 3.14) * Math.sin(v * 3.14 + 0.6); tmp3[2] = -0.45 + 0.9 * v;
+    } else if (r < 9) { // sponge: top face, slightly squashed in the middle
+      k = (r - 7) * 2 + (c >= 11 ? 1 : 0);
+      var q = (c % 11) / 10;
+      tmp3[0] = -1.15 + 0.6 * q; tmp3[1] = 0.22 - 0.025 * Math.sin(q * 3.14); tmp3[2] = -0.15 + 0.5 * k / 3;
+    } else if (r < 10) { // beads: a small pile in front
+      var rad = 0.055 * Math.sqrt(c), an = c * 2.4;
+      tmp3[0] = 0.0 + rad * Math.cos(an) * 1.5; tmp3[1] = 0.03 + (c < 6 ? 0.05 : 0) + (c < 2 ? 0.04 : 0); tmp3[2] = 0.8 + rad * Math.sin(an);
+    } else { // table
+      v = (r - 10) / (ROWS - 11);
       tmp3[0] = -1.7 + 3.4 * u; tmp3[1] = 0; tmp3[2] = -1.3 + 2.6 * v;
     }
     // jitter like real SLAM noise (deterministic)
     var j = Math.sin(i * 12.9898) * 43758.5453; j = j - Math.floor(j);
     var j2 = Math.sin(i * 78.233) * 12543.31; j2 = j2 - Math.floor(j2);
-    tmp3[1] += (j - 0.5) * 0.03;
-    if (r >= 7) { tmp3[0] += (j2 - 0.5) * 0.14; tmp3[2] += (j - 0.5) * 0.14; }
+    tmp3[1] += (j - 0.5) * (r >= 7 && r < 10 ? 0.01 : 0.03);
+    if (r >= 10) { tmp3[0] += (j2 - 0.5) * 0.14; tmp3[2] += (j - 0.5) * 0.14; }
     return tmp3;
   }
   function project(x, y, z, rot, out) {
@@ -296,17 +307,30 @@
     else drawRollout(a);
   }
 
+  var BEADS = [[0.40, 0.70], [0.425, 0.705], [0.412, 0.684], [0.45, 0.715], [0.62, 0.745], [0.655, 0.725], [0.30, 0.78], [0.47, 0.765], [0.56, 0.80]];
   function imgVal(u, v) {
-    // a synthetic video still: wall, table top with grain, a lit box with a shadow, a shaded ball
+    // a synthetic video still: wall, table top with grain, a cloth draped over a crate,
+    // a soft sponge and a few loose beads
     var val = 0.22 + 0.12 * (1 - v);                                  // wall, lit from the top
     if (v > 0.6) val = 0.42 + 0.06 * Math.sin(u * 40 + v * 6) - (v - 0.6) * 0.35; // table
     if (v > 0.6 && v < 0.63) val = 0.75;                              // table edge highlight
-    if (u > 0.5 && u < 0.84 && v > 0.62 && v < 0.7 && u - 0.5 > (v - 0.62) * 1.5) val *= 0.45; // box shadow
-    if (u > 0.5 && u < 0.76 && v > 0.3 && v < 0.64) val = u < 0.53 ? 0.55 : 0.85 - (v - 0.3) * 0.5; // box: side + front
-    if (u > 0.5 && u < 0.76 && v > 0.26 && v <= 0.3) val = 0.95;      // box top
-    var dx = (u - 0.27) * 1.5, dy = v - 0.52, r2 = dx * dx + dy * dy;
-    if (r2 < 0.0085) val = 0.95 - Math.sqrt(r2) * 4 + (dx < 0 && dy < 0 ? 0.1 : -0.15); // ball
-    if (v > 0.6 && v < 0.64 && Math.abs(dx) < 0.12) val *= 0.5;        // ball contact shadow
+    if (u > 0.5 && u < 0.84 && v > 0.62 && v < 0.7 && u - 0.5 > (v - 0.62) * 1.5) val *= 0.45; // crate shadow
+    var hem = 0.5 + 0.035 * Math.sin(u * 70);
+    if (u > 0.5 && u < 0.76 && v > 0.3 && v < 0.64) {
+      if (v < hem) val = u < 0.53 ? 0.55 : 0.86 - (v - 0.3) * 0.45 + 0.1 * Math.sin(u * 55); // cloth: folds catch the light
+      else val = u < 0.53 ? 0.2 : 0.32;                               // crate below the hem
+    }
+    if (u > 0.49 && u < 0.77 && v > 0.25 && v <= 0.3) val = 0.95;      // cloth over the top
+    if (u > 0.17 && u < 0.37 && v > 0.5 && v < 0.61) {               // sponge, with pores
+      val = v < 0.525 ? 0.9 : 0.74 - (v - 0.525) * 1.6;
+      var h = Math.sin(Math.floor(u * 90) * 12.9898 + Math.floor(v * 90) * 78.233) * 43758.5453;
+      if (h - Math.floor(h) > 0.78) val *= 0.5;
+    }
+    if (v > 0.61 && v < 0.635 && u > 0.17 && u < 0.39) val *= 0.5;    // sponge contact shadow
+    for (var bi = 0; bi < BEADS.length; bi++) {                       // beads
+      var bx = (u - BEADS[bi][0]) * 1.5, by = v - BEADS[bi][1], d2 = bx * bx + by * by;
+      if (d2 < 0.00022) val = 0.95 - Math.sqrt(d2) * 20;
+    }
     return Math.max(0, Math.min(1, val));
   }
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -370,18 +394,18 @@
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, -12); ctx.lineTo(22, 12); ctx.closePath(); ctx.stroke();
     ctx.restore();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 6.283); ctx.fill();
-    // reconstructed box edges
-    var bx = [[-0.1, 0, -0.45], [0.8, 0, -0.45], [0.8, 0, 0.45], [-0.1, 0, 0.45]];
+    // reconstructed sponge outline (a soft body: its top bows in under load)
+    var bx = [[-1.15, 0, -0.15], [-0.55, 0, -0.15], [-0.55, 0, 0.35], [-1.15, 0, 0.35]], H = 0.22;
     ctx.strokeStyle = white(0.55 * a); ctx.lineWidth = 1.2;
     ctx.beginPath();
     for (var e = 0; e < 4; e++) {
       var p0 = bx[e], p1 = bx[(e + 1) % 4];
       project(p0[0], 0, p0[2], rot, out); var ax = out[0], ay = out[1];
       project(p1[0], 0, p1[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
-      project(p0[0], 0.8, p0[2], rot, out); ax = out[0]; ay = out[1];
-      project(p1[0], 0.8, p1[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
+      project(p0[0], H, p0[2], rot, out); ctx.moveTo(out[0], out[1]);
+      for (var q = 1; q <= 8; q++) { var m = q / 8; project(p0[0] + (p1[0] - p0[0]) * m, H - (p0[0] !== p1[0] ? 0.025 * Math.sin(m * 3.14) : 0), p0[2] + (p1[2] - p0[2]) * m, rot, out); ctx.lineTo(out[0], out[1]); }
       project(p0[0], 0, p0[2], rot, out); ax = out[0]; ay = out[1];
-      project(p0[0], 0.8, p0[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
+      project(p0[0], H, p0[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
     }
     ctx.stroke();
     // points with depth shading
@@ -392,6 +416,23 @@
       var s = 2.6 - depth * 1.2;
       ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
     }
+    // the draped cloth as a mesh (deformable), the beads as rings (particles)
+    ctx.strokeStyle = white(0.38 * a); ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (i = 0; i < 7 * COLS; i++) {
+      var cc = i % COLS, rr = (i / COLS) | 0;
+      if (rr < 5) {
+        var nx = cc === COLS - 1 ? i - cc : i + 1;
+        ctx.moveTo(px[i], py[i]); ctx.lineTo(px[nx], py[nx]);
+        if (rr < 4) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + COLS], py[i + COLS]); }
+      } else {
+        if (cc < COLS - 1) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); }
+        if (rr === 5) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + COLS], py[i + COLS]); }
+      }
+    }
+    ctx.stroke();
+    ctx.strokeStyle = white(0.8 * a); ctx.lineWidth = 1.1;
+    for (i = 9 * COLS; i < 10 * COLS; i++) { ctx.beginPath(); ctx.arc(px[i], py[i], 4, 0, 6.283); ctx.stroke(); }
     // input frame inset (the video frame this scene came from)
     var iw = Math.min(W * 0.36, 230), ih = iw / 1.5, ix = W - iw - 18, iy = hudAbove() ? 14 : 44;
     ctx.fillStyle = '#0b0b0b'; ctx.fillRect(ix - 6, iy - 6, iw + 12, ih + 32); // drawn over the points, on its own plate

@@ -212,7 +212,7 @@ section[id] { scroll-margin-top: 60px; }
 .layer-robots { border-top: 1px solid var(--black); border-bottom: 1px solid var(--black); }
 .layer-link { margin: 0; display: flex; justify-content: center; position: relative; height: 44px; align-items: center; }
 .layer-link::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px solid var(--black); }
-.layer-link span { position: relative; background: var(--white); padding: 0 10px; font-size: .82rem; font-weight: 600; color: var(--grey); letter-spacing: .02em; }
+.layer-link span { position: relative; background: var(--white); padding: 0 10px; font-size: .86rem; font-weight: 600; color: var(--graphite); }
 
 .barriers { margin-top: clamp(72px, 9vw, 112px); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px 64px; align-items: start; }
 .barriers-head p { color: var(--graphite); max-width: 44ch; }
@@ -510,6 +510,12 @@ section[id] { scroll-margin-top: 60px; }
   .band-head > .ex-label + h2 + .lead { grid-row: 2; }
   .band-head h2 { margin-bottom: 0; }
   .gap-head, .barriers-head { position: sticky; top: 96px; }
+  .band-head > .ex-label { justify-self: start; }
+  /* one shared right column (the lead's): Problem's body, the name block, the contact action */
+  #problem .problem-body, #problem .why-now { margin-left: calc((100% - 64px) * 6 / 11 + 64px); max-width: 46ch; }
+  .meaning-band .meaning { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 64px; }
+  .contact { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: start; }
+  .contact-act { padding-top: .9rem; }
 }
 
 /* APPLICATIONS: one small drawing per card, same line system as the worked example */
