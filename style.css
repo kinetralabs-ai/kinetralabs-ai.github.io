@@ -656,7 +656,7 @@ section[id] { scroll-margin-top: 60px; }
 .chart-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
 .chart-split > .chart-k, .chart-split > h3 { grid-column: 1 / -1; }
 .chart-split > .chart-svg { grid-column: 1; grid-row: 3 / span 2; }
-.chart-split > figcaption { grid-column: 2; }
+.chart-split > figcaption { grid-column: 2; grid-row: 3 / span 2; align-self: center; }
 @media (max-width: 860px) { .chart-split { display: block; } }
 @media (max-width: 640px) {
   .chart-svg .t-s, .chart-svg .t-in { font-size: 12.5px; }

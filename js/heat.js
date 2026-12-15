@@ -23,7 +23,7 @@
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   function norm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
   var TAU = Math.PI * 2;
-  var SUPP = [0.5, 0.5, 0.49], INK = [0.11, 0.11, 0.11], STEEL = [0.30, 0.30, 0.30], PALE = [0.90, 0.90, 0.88], SIDE = [0.80, 0.80, 0.78];
+  var SUPP = [0.5, 0.5, 0.49], INK = [0.11, 0.11, 0.11], STEEL = [0.30, 0.30, 0.30], PALE = [0.90, 0.90, 0.88], SIDE = [0.62, 0.62, 0.6];
 
   /* ---------- geometry builders: tri data = pos3 nrm3 s g2 col3 flag (13 floats) ---------- */
   function Out() { return { tri: [], sph: [], pts: [], lin: [], shadow: [], peak: 0 }; }
@@ -121,7 +121,7 @@
         return clamp(0.1 + 0.72 * Math.exp(-dt * dt / 0.28) + 0.35 * depth, 0, 1);
       }
       return {
-        cam: { t: [0, -0.05, 0], d: 4.2, pitch: 0.12, yaw: 0.2 }, still: 3,
+        cam: { t: [0, -0.05, 0], d: 4.2, pitch: 0.12, yaw: 0.2 }, still: 3, mirror: 1,
         stat: function (out) {
           grid(out, 72, 4, function (u, v) { var th = -Math.PI + TAU * u; return [R * Math.cos(th), R * Math.sin(th), Z0 + (Z1 - Z0) * v]; },
             function (u) { return wear(-Math.PI + TAU * u); }, { cull: 1, gs: [36, 4] });
@@ -184,7 +184,7 @@
       }
       var P = 9;
       return {
-        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.24, yaw: 0.26, zoom: 1.2 }, still: 4.5,
+        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.24, yaw: 0.26, zoom: 1.2 }, still: 4.5, mirror: 1,
         stat: function (out) { out.shadow.push({ c: [0, 0, 0], rx: 1.95, rz: 0.78, a: 0.12 }); },
         build: function (t, ld, out) {
           var p = 0.5 - 0.5 * Math.cos(TAU * t / P), dx = -0.13 * p, dy = -0.05 * Math.sin(Math.PI * p), ph = -0.28 * sstep(0.3, 1, p);
@@ -251,10 +251,10 @@
             var y = defl(x), A = [x, y - 0.005, W], Bp = [x - 0.11, -0.25, W], Cp = [x + 0.11, -0.25, W];
             var A2 = [x, y - 0.005, -W], B2 = [x - 0.11, -0.25, -W], C2 = [x + 0.11, -0.25, -W];
             if (x > 0) { // roller
-              var rr = 0.1, cy0 = y - 0.005 - rr;
+              var rr = 0.065, cy0 = y - 0.005 - rr;
               grid(out, 20, 1, function (u, v) { var th = TAU * u; return [x + rr * Math.cos(th), cy0 + rr * Math.sin(th), W - 2 * W * v]; }, null, { col: SUPP });
               [W, -W].forEach(function (zc) { grid(out, 20, 1, function (u, v) { var th = TAU * u; return [x + rr * v * Math.cos(th), cy0 + rr * v * Math.sin(th), zc]; }, null, { col: SUPP }); });
-              box(out, x - 0.16, x + 0.16, cy0 - rr - 0.04, cy0 - rr, -W, W, SUPP);
+              box(out, x - 0.11, x + 0.11, cy0 - rr - 0.035, cy0 - rr, -W, W, SUPP);
               return;
             }
             quad(out, A, A, Cp, Bp, SUPP); quad(out, A2, A2, B2, C2, SUPP);
@@ -283,7 +283,7 @@
       for (j = 1; j < 8; j++) for (i = 0; i < 4; i++) tr.push([H * j / 8, -0.3 + i * 0.2 + (j % 2) * 0.1, (j * 0.37 + i * 0.29) % 1]);
       var Lx = 2 * X + 0.5;
       return {
-        cam: { t: [0, 0.42, 0], d: 4.3, pitch: 0.28, yaw: 0.42, zoom: 1.28 }, still: 5, clipX: X, iso: 6,
+        cam: { t: [0, 0.42, 0], d: 4.3, pitch: 0.26, yaw: 0.3, zoom: 1.28 }, still: 5, clipX: X, iso: 6,
         stat: function (out) {
           grid(out, 1, 1, function (a, b) { return [-X + 2 * X * a, 0, -Z + 2 * Z * b]; }, null, { col: PALE });
           polyline(out, [[-X, H, Z], [X, H, Z]], [0, 0, 0, 0.3]);
@@ -297,7 +297,9 @@
           grains.forEach(function (g) {
             var vg = (0.05 + 0.2 * g[3]) * ld, x = -X - 0.25 + ((g[1] * Lx + vg * t) % Lx);
             var hop = g[3] > 0.55 ? 0.07 * g[3] * Math.pow(Math.max(0, Math.sin(TAU * (t * 0.25 + g[4]))), 2) : 0;
-            sph(out, [x, g[0] + hop, g[2]], g[0], clamp(g[3] * (0.85 + 0.15 * ld) * G / 0.94 + hop * 1.2, 0, 1));
+            var ends = sstep(X + 0.02, X - 0.3, Math.abs(x));
+            if (ends > 0.02) out.shadow.push({ c: [x, 0.003, g[2]], rx: g[0] * 1.5 * ends, rz: g[0] * 1.2 * ends, a: 0.28 * ends });
+            sph(out, [x, g[0] * ends + hop, g[2]], g[0] * ends, clamp(g[3] * (0.85 + 0.15 * ld) * G / 0.94 + hop * 1.2, 0, 1));
           });
           tr.forEach(function (q) {
             var s = u(q[0]), x = -X - 0.2 + ((q[2] * Lx + t * 0.28 * (0.2 + s)) % Lx);
@@ -340,7 +342,7 @@
       });
       var L = 1.0, x0p = xc + a - 0.01, hh = 0.025;
       return {
-        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.16, yaw: 0.24, zoom: 1.3 }, still: 0.65, clipX: X, iso: 6,
+        cam: { t: [0, 0, 0], d: 4.0, pitch: 0.14, yaw: 0.15, zoom: 1.3 }, still: 0.65, clipX: X, iso: 4,
         stat: function (out) {
           var nc = 32;
           grid(out, nc, 1, function (u, v) { var th = TAU * u; return [xc + a * Math.cos(th), a * Math.sin(th), Z - 2 * Z * v]; }, null, { col: [0.42, 0.42, 0.41] });
@@ -366,7 +368,8 @@
             for (var k = 0; k < 3; k++) {
               var f = ((k / 3 + li * 0.13 + t * 2.2 / N * 60) % 1), idx = f * (N - 1), i0 = Math.floor(idx), w = idx - i0, i1 = Math.min(N - 1, i0 + 1);
               var x = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * w, y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * w;
-              pt(out, [x, y, -Z + 0.01], -0.036, [1, 1, 1, 1]);
+              pt(out, [x, y, -Z + 0.01], -0.03, [1, 1, 1, 1]);
+              for (var tr = 1; tr < 4; tr++) { var j2 = Math.max(0, i0 - tr * 5); pt(out, [pts[j2][0], pts[j2][1], -Z + 0.01], 0.022 - tr * 0.004, [1, 1, 1, 0.6 - tr * 0.13]); }
             }
           });
         }
@@ -381,8 +384,7 @@
         cam: { t: [0, 0.05, 0], d: 4.2, pitch: 0.14, yaw: 0.55, zoom: 1.28 }, still: 2.5,
         stat: function (out) {
           box(out, -1.55, x0, -0.45, 0.55, -W - 0.06, W + 0.06, [0.24, 0.24, 0.24]);
-          grid(out, 24, 2, function (u, v) { return [x0 + 0.15 + 2.4 * u, -0.74, -W + 2 * W * v]; }, function () { return 0.84; }, { deco: 0 }); // the heater plate below (hot)
-          box(out, x0 + 0.15, x0 + 2.55, -0.8, -0.745, -W, W, [0.3, 0.3, 0.3]);
+          box(out, x0 + 0.15, x0 + 2.55, -0.8, -0.74, -W, W, [0.3, 0.3, 0.3]); // the heater plate below
           out.shadow.push({ c: [0, -0.62, 0], rx: 1.7, rz: 0.62, a: 0.12 });
         },
         build: function (t, ld, out) {
@@ -398,16 +400,14 @@
             return clamp(0.04 + 0.94 * Tb * along * Math.exp(-(d / dl) * (d / dl)), 0, 1);
           }, -W, W, 6, 8);
           out.peak = 0.04 + 0.94 * Tb;
-          var hc = cmap(0.9);
-          for (var w = 0; w < 7; w++) {
-            var hx = x0 + 0.3 + w * 0.36;
-            for (var kk = 0; kk < 2; kk++) {
-              var ph = (t * 0.22 + w * 0.37 + kk / 2) % 1;
-              for (var j = 0; j < 6; j++) {
-                var yy = -0.7 + (ph * 0.34) + j * 0.022, xx = hx + 0.035 * Math.sin(yy * 22 + w * 1.7);
-                pt(out, [xx, yy, (kk - 0.5) * 0.3], 0.016, [hc[0], hc[1], hc[2], 0.75 * Math.sin(Math.PI * ph) * (1 - j / 7) * ld]);
-              }
+          var hc = cmap(0.72);
+          for (var w = 0; w < 6; w++) { // heat rising from the plate: evenly spaced wavy strokes
+            var hx = x0 + 0.45 + w * 0.4, wave = [];
+            for (var j = 0; j <= 16; j++) {
+              var yy = -0.72 + j * 0.022;
+              wave.push([hx + 0.03 * Math.sin(yy * 26 - t * 2.4 + w), yy, W * 0.6]);
             }
+            polyline(out, wave, [hc[0], hc[1], hc[2], 0.75 * ld]);
           }
         }
       };
@@ -469,9 +469,30 @@
   }
   var ICO = icosphere(2);
 
+  function mirrorX(o) {
+    var i;
+    for (i = 0; i < o.tri.length; i += 13) { o.tri[i] = -o.tri[i]; o.tri[i + 3] = -o.tri[i + 3]; }
+    for (i = 0; i < o.sph.length; i += 5) o.sph[i] = -o.sph[i];
+    for (i = 0; i < o.pts.length; i += 8) o.pts[i] = -o.pts[i];
+    for (i = 0; i < o.lin.length; i += 9) o.lin[i] = -o.lin[i];
+    o.shadow.forEach(function (sd) { sd.c = [-sd.c[0], sd.c[1], sd.c[2]]; });
+  }
+  function shadowQuads(list) {
+    var sd = [];
+    list.forEach(function (s) {
+      var c = s.c, P = function (u, v) { return [c[0] + u * s.rx, c[1], c[2] + v * s.rz, 0, 0, 0, s.a, u, v]; };
+      [P(-1, -1), P(1, -1), P(1, 1), P(-1, -1), P(1, 1), P(-1, 1)].forEach(function (q) { sd.push.apply(sd, q); });
+    });
+    return sd;
+  }
   function Scene(cv) {
     var name = cv.getAttribute('data-heat');
     this.cv = cv; this.def = SCENES[name](); this.name = name;
+    if (this.def.mirror) { // mirrored left-right, to read the same way as the 2D drawing
+      var b0 = this.def.build, s0 = this.def.stat;
+      this.def.build = function (t, ld, out, eye) { b0(t, ld, out, eye && [-eye[0], eye[1], eye[2]]); mirrorX(out); };
+      this.def.stat = function (out) { s0(out); mirrorX(out); };
+    }
     var gl = this.gl = cv.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
     this.pS = prog(gl, VS_SURF, FS_SURF); this.pB = prog(gl, VS_SPH, FS_SURF); this.pF = prog(gl, VS_FLAT, FS_FLAT); this.pP = prog(gl, VS_PT, FS_PT);
     var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -488,7 +509,7 @@
       [[0, 3, 0], [1, 4, 3], [2, 2, 7]].forEach(function (a) { gl.enableVertexAttribArray(a[0]); gl.vertexAttribPointer(a[0], a[1], gl.FLOAT, false, 36, a[2] * 4); });
       return { vao: vao, buf: buf, n: 0 };
     }
-    this.tS = triVAO(); this.tD = triVAO(); this.fS = flatVAO(); this.fD = flatVAO(); this.sh = flatVAO();
+    this.tS = triVAO(); this.tD = triVAO(); this.fS = flatVAO(); this.fD = flatVAO(); this.sh = flatVAO(); this.shD = flatVAO();
     // spheres
     var vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     var vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, ICO.v, gl.STATIC_DRAW);
@@ -576,7 +597,7 @@
       M[c * 4 + r] = s;
     }
     var out = Out(); d.build(t, ld, out, C); this.peak = out.peak;
-    this.upTri(this.tD, out.tri); this.upFlat(this.fD, out.lin);
+    this.upTri(this.tD, out.tri); this.upFlat(this.fD, out.lin); this.upFlat(this.shD, shadowQuads(out.shadow));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sp.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out.sph), gl.DYNAMIC_DRAW); this.sp.n = out.sph.length / 5;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.pt.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out.pts), gl.DYNAMIC_DRAW); this.pt.n = out.pts.length / 8;
 
@@ -587,6 +608,7 @@
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
     gl.useProgram(this.pF.p); gl.uniformMatrix4fv(this.pF.u.uVP, false, M); gl.uniform1f(this.pF.u.uBlob, 1);
     gl.bindVertexArray(this.sh.vao); gl.drawArrays(gl.TRIANGLES, 0, this.sh.n);
+    if (this.shD.n) { gl.bindVertexArray(this.shD.vao); gl.drawArrays(gl.TRIANGLES, 0, this.shD.n); }
     // opaque
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
     [this.pS, this.pB].forEach(function (p) {
