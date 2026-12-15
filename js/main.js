@@ -338,7 +338,7 @@
     return { asp: asp, top: top, tableY: tableY, x0: x0, x1: x0 + 0.2, cl: x0 - 0.02, sp: 0.24 / (TC - 1) };
   }
   function envReset(e, k, asp) {
-    e.ep++; e.held = false; e.judged = false;
+    e.ep++; e.held = false; e.judged = false; e.res = ''; // the result belongs to the episode that produced it
     var r1 = hash1(k * 31 + e.ep * 7), r2 = hash1(k * 17 + e.ep * 3 + 5), r3 = hash1(k * 11 + e.ep * 13 + 9);
     e.cx = (r1 - 0.5) * 0.06; e.lift = 0.1 + 0.08 * r2;
     var spread = Math.max(0.05, 0.26 / (1 + e.ep * 0.35));
@@ -387,7 +387,7 @@
         if (e.x[i] < 0.01) e.x[i] = 0.01; else if (e.x[i] > 0.99) e.x[i] = 0.99;
       }
     }
-    if (s > 0.9 && !e.judged) {
+    if (s > 0.8 && !e.judged) { // judged once the cloth is down, so the result shows while the arms go home
       var minX = 9; for (i = 0; i < TN; i++) if (e.x[i] < minX) minX = e.x[i];
       e.res = minX >= Lo.x1 ? 'placed' : 'missed'; e.judged = true;
     }
@@ -805,7 +805,7 @@
         ctx.lineTo(X(e.x[j + TC + 1]), Y(e.y[j + TC + 1])); ctx.lineTo(X(e.x[j + TC]), Y(e.y[j + TC])); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
       // the cloth's first and last rows as light lines, so a cloth lying flat on the table (zero-height cells) still shows
-      ctx.strokeStyle = white(0.78 * a); ctx.lineWidth = 1.5; ctx.beginPath();
+      ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 2; ctx.beginPath();
       [0, TN - TC].forEach(function (r0) { ctx.moveTo(X(e.x[r0]), Y(e.y[r0])); for (var c2 = 1; c2 < TC; c2++) ctx.lineTo(X(e.x[r0 + c2]), Y(e.y[r0 + c2])); });
       ctx.stroke();
       // a two-arm robot standing behind the table: torso, shoulders, two arms
