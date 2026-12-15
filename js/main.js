@@ -122,10 +122,10 @@
   var NB = BEADS.length;
   var GRAV = 5.5, ITER = 2, HSTEP = 1 / 120;                        // two substeps of 1/120 s per frame
   // the robot: a two-arm humanoid on a base that drives along the back of the table; shoulders relative to the base
-  var BZ = 0.92, SHY = 0.58, SHO = 0.16, ARM = 0.5, BASE0 = -0.55;
+  var BZ = 0.92, SHY = 0.58, SHO = 0.16, ARM = 0.5, BASE0 = -0.45, BASE1 = 0.45, BASEP = -1.3;
   function shoulder(w, side) { return [w.base + side * SHO, SHY, BZ]; }
-  var HOMEA = [BASE0 - 0.3, 0.33, 0.5], HOMEB = [BASE0 + 0.3, 0.33, 0.5];
-  var HRA = [-0.3, 0.33, 0.5], HRB = [0.3, 0.33, 0.5];             // the same two resting poses relative to the robot, for when it has stepped to another place
+  var HOMEA = [BASE0 - 0.28, 0.16, 0.7], HOMEB = [BASE0 + 0.28, 0.16, 0.7];
+  var HRA = [-0.28, 0.16, 0.7], HRB = [0.28, 0.16, 0.7];             // the same two resting poses relative to the robot, for when it has stepped to another place
   var PLX = -1.35;                                                  // where the cloth's left edge is laid, clear of the crate
   var CMAX = 0.3, SMAXS = 0.3;                                     // tops of the two colour scales (cloth, sponge)
   // sponge rest shape, springs and triangles (shared by every copy)
@@ -325,7 +325,7 @@
     o[0] = ax + (bxx - ax) * e; o[1] = a[2] + (b[2] - a[2]) * e; o[2] = a[3] + (b[3] - a[3]) * e;
   }
   var CORA = 10 * COLS, CORB = (ROWS - 1) * COLS + 4; // where the hands take the cloth: the left hand's side of the back-left corner region, side by side (a hand cannot reach across its own body), both within reach
-  function tw(t) { return t <= 2.4 ? t : t <= 4.6 ? 2.4 + (t - 2.4) * 2 : t <= 6.6 ? t + 2.2 : t + 3.2; } // the carry (cloth off the crate) runs at half speed so the cloth can follow; the robot gets a second more to step to the sponge
+  function tw(t) { return t <= 2.4 ? t : t <= 4.6 ? 2.4 + (t - 2.4) * 2 : t <= 6.6 ? t + 2.2 : t + 4.4; } // the carry (cloth off the crate) runs at half speed so the cloth can follow; the robot gets a second more to step to the sponge
   var SIMLEN = tw(15), SIMK = null;
   function simKeys() {
     if (SIMK) return SIMK;
@@ -334,7 +334,7 @@
     function K(tt, p, rel) { return [tw(tt), p[0], p[1], p[2], rel ? 1 : 0]; }
     
     SIMK = {
-      base: [[0, BASE0, 0, 0], [tw(2.4), BASE0, 0, 0], [tw(4.6), -1.2, 0, 0], [tw(5.8) + 0.1, -1.2, 0, 0], [tw(7.6) - 0.5, 0.2, 0, 0], [tw(9.4) - 0.2, 0.2, 0, 0], [tw(12.2) - 1.4, 0.5, 0, 0], [SIMLEN, 0.5, 0, 0]],
+      base: [[0, BASE0, 0, 0], [tw(2.0), BASE0, 0, 0], [tw(3.8), BASEP, 0, 0], [tw(6.0), BASEP, 0, 0], [tw(6.0) + 3.4, BASE1, 0, 0], [SIMLEN, BASE1, 0, 0]], // side-steps with the cloth to where it is laid, then across to the sponge and the beads
       A: [K(0, HRA, 1), K(1, HRA, 1), K(2.2, ga), K(2.4, ga), K(3.5, [-0.8, 0.5, ga[2]]), K(4.6, [PLX, 0.5, ga[2]]), K(5.6, [PLX, 0.03, ga[2]]), K(5.8, [PLX, 0.03, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
       B: [K(0, HRB, 1), K(1, HRB, 1), K(2.2, gb), K(2.4, gb), K(3.5, [-0.8 + dB, 0.5, gb[2]]), K(4.6, [PLX + dB, 0.5, gb[2]]), K(5.6, [PLX + dB, 0.03, gb[2]]), K(5.8, [PLX + dB, 0.03, gb[2]]), K(6.6, HRB, 1),
         K(7.6, [spx, 0.3, spz]), K(8.0, [spx, SPH, spz]), K(8.4, [spx, SPH, spz]), K(8.9, [spx, SPH + 0.09, spz]), K(9.4, [spx + 0.05, press, spz]),
@@ -346,7 +346,7 @@
   function simPhase(tt) { return tt < 1 ? -1 : tt < tw(6.6) ? 0 : tt < tw(9.4) ? 1 : tt < tw(12.6) ? 2 : 3; }
   function scriptSim(w) {
     var K = simKeys(), tt = w.t;
-    track(K.base, tt, w.bt); w.base = w.bt[0]; track(K.A, tt, w.gA, w.base); track(K.B, tt, w.gB, w.base);
+    track(K.base, tt, w.bt); w.base = w.bt[0]; var bx = window.KLG1 ? KLG1.px('sim', w.base) : w.base; track(K.A, tt, w.gA, bx); track(K.B, tt, w.gB, bx); // resting hands stay with where the robot actually is
     var cl = tt >= tw(2.3) && tt < tw(5.7);
     w.held[0] = cl ? CORA : -1; w.held[1] = cl ? CORB : -1;
     var sp = tt >= tw(8.1) && tt < tw(12.4);
@@ -395,7 +395,7 @@
     }
     var held = s >= 0.19 && s < 0.79;
     w.held[0] = held ? CORA : -1; w.held[1] = held ? CORB : -1; w.closedA = w.closedB = held;
-    w.base = Math.max(-1.32, Math.min(BASE0, (w.gA[0] + w.gB[0]) / 2)); // the robot steps to stay behind its hands
+    w.base = Math.max(BASEP, Math.min(BASE0, (w.gA[0] + w.gB[0]) / 2)); // the robot steps to stay behind its hands
   }
   function lerpP(a, b, e, o) { o[0] = a[0] + (b[0] - a[0]) * e; o[1] = a[1] + (b[1] - a[1]) * e; o[2] = a[2] + (b[2] - a[2]) * e; }
   function envStep(w, k) {
@@ -452,17 +452,22 @@
     P(v, x0, y0, z0); var a = PXv, b = PYv; P(v, x1, y1, z1); var c = PXv, d = PYv; P(v, x2, y2, z2); var e = PXv, f = PYv; P(v, x3, y3, z3);
     return [a, b, c, d, e, f, PXv, PYv];
   }
-  function drawTable(v, mode, a) {
-    var real = mode === 'real', R = sceneRect();
-    // floor and the table: top, front edge, right end, two front legs
+  function drawFloor(v, mode, a) { // behind the robot, so the model is composited over it
+    var real = mode === 'real';
     P(v, 0, -FL, 1.6); var fy = PYv;
     ctx.fillStyle = real ? grey(0.07) : white(0.035 * a); ctx.fillRect(0, fy, W, H - fy);
     ctx.strokeStyle = white((real ? 0.15 : 0.25) * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(W, fy); ctx.stroke();
+  }
+  function drawTable(v, mode, a, floorDone) {
+    var real = mode === 'real', R = sceneRect();
+    // floor and the table: top, front edge, right end, two front legs (opaque, so the robot behind it is hidden)
+    if (!floorDone) drawFloor(v, mode, a);
+    var tq = Math.round(11 + 15 * a), topFill = 'rgb(' + tq + ',' + tq + ',' + tq + ')';
     var lw = 0.035;
     [[TL + 0.05, 0.04], [TE - 0.05, 0.04], [TE - 0.05, TD - 0.06]].forEach(function (L) {
       quad(pq(v, L[0] - lw / 2, -TT, L[1], L[0] + lw / 2, -TT, L[1], L[0] + lw / 2, -FL, L[1], L[0] - lw / 2, -FL, L[1]), real ? grey(0.2) : '#0b0b0b', white(0.45 * a), 1);
     });
-    quad(pq(v, TL, 0, 0, TE, 0, 0, TE, 0, TD, TL, 0, TD), real ? grey(0.38) : white(0.06 * a), white((real ? 0.2 : 0.5) * a), 1.2);
+    quad(pq(v, TL, 0, 0, TE, 0, 0, TE, 0, TD, TL, 0, TD), real ? grey(0.38) : topFill, white((real ? 0.2 : 0.5) * a), 1.2);
     quad(pq(v, TL, 0, 0, TE, 0, 0, TE, -TT, 0, TL, -TT, 0), real ? grey(0.22) : '#151515', white((real ? 0.15 : 0.45) * a), 1);
     quad(pq(v, TE, 0, 0, TE, 0, TD, TE, -TT, TD, TE, -TT, 0), real ? grey(0.16) : '#121212', white((real ? 0.15 : 0.45) * a), 1);
     if (real) { // wood grain along the top
@@ -789,13 +794,16 @@
   /* --- Simulate --- */
   var simW = makeWorld(), simStat = { c: 0, s: 0, cm: 0, sm: 0, off: 0, tt: 1 };
   var PHASES = ['lift the cloth off the crate', 'pick up the sponge', 'wipe the beads off the table'];
+  var simPrevT = 0;
   function drawSim(a) {
     var v = fitView(sceneRect()), w = simW;
     a *= Math.min(1, w.t / 0.35, Math.max(0, SIMLEN - w.t) / 0.35);
+    var rs = w.t < simPrevT; simPrevT = w.t; // the run restarted since the last frame: the robot starts again from its start pose
     var g1 = window.KLG1 && KLG1.ensure(), fb = !g1 && !(window.KLG1 && !KLG1.failed()); // fb: no model (no WebGL2 or the files failed): the line-drawn robot
-    if (g1) { KLG1.pose([{ key: 'sim', walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closed: w.closedA || w.closedB, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
+    drawFloor(v, 'sim', a);
+    if (g1) { KLG1.pose([{ key: 'sim', reset: rs, walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closed: w.closedA || w.closedB, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
     else if (fb) drawRobotBody(v, a, w.base);
-    drawTable(v, 'sim', a);
+    drawTable(v, 'sim', a, true);
     drawWorld(w, v, 'sim', a);
     var spread = w.spHeld ? SPW / 2 * w.sq + 0.006 : 0;
     if (g1) KLG1.draw(ctx, W, H, dpr, 'front');
@@ -853,7 +861,7 @@
     var c = k % P2.cols, r = (k / P2.cols) | 0;
     return { x: P2.pad + c * (P2.pw + P2.pad), y: P2.top + r * (P2.ph + P2.pad), w: P2.pw, h: P2.ph };
   }
-  var VBT = { x0: -1.56, x1: 0.1, y0: -0.16, y1: 1.12 };
+  var VBT = { x0: -1.56, x1: 0.3, y0: -0.16, y1: 1.12 };
   function drawTrain(a) {
     var P2 = panelLayout(), k, save = { x0: VB.x0, x1: VB.x1, y0: VB.y0, y1: VB.y1 };
     VB.x0 = VBT.x0; VB.x1 = VBT.x1; VB.y0 = VBT.y0; VB.y1 = VBT.y1;
@@ -864,13 +872,14 @@
       vs.push(fitView({ x: L0.x + 2, y: L0.y + top0, w: L0.w - 4, h: L0.h - top0 - 2 }));
       rb.push({ key: 'env' + k, walk: true, iters: 3, bx: e0.base, bz: BZ, floor: -FL, A: e0.gA, B: e0.gB, closed: e0.closedA || e0.closedB, v: vs[k], clip: { x: L0.x, y: L0.y + top0 - 2, w: L0.w, h: L0.h - top0 + 2 }, alpha: a, lod: true });
     }
+    for (k = 0; k < NENV; k++) { var Lf = panelRect(k, P2); ctx.save(); ctx.beginPath(); ctx.rect(Lf.x, Lf.y, Lf.w, Lf.h); ctx.clip(); drawFloor(vs[k], 'train', a); ctx.restore(); }
     if (g1) { KLG1.pose(rb); KLG1.draw(ctx, W, H, dpr, 'back'); }
     for (k = 0; k < NENV; k++) {
       var L = panelRect(k, P2), e = envs[k], fs = L.w < 170 ? 10.5 : 12, top = fs + 12, v = vs[k];
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1; ctx.strokeRect(L.x, L.y, L.w, L.h);
       ctx.save(); ctx.beginPath(); ctx.rect(L.x, L.y, L.w, L.h); ctx.clip();
       if (fb) drawRobotBody(v, a, e.base);
-      drawTable(v, 'train', a);
+      drawTable(v, 'train', a, true);
       // place zone: the free table beside the crate
       ctx.setLineDash([3, 4]); ctx.strokeStyle = white(0.35 * a); ctx.lineWidth = 1; ctx.beginPath();
       P(v, TL + 0.04, 0, 0.02); ctx.moveTo(PXv, PYv); P(v, CX0 - 0.03, 0, 0.02); ctx.lineTo(PXv, PYv); ctx.stroke(); ctx.setLineDash([]);
