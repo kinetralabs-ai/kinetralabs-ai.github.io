@@ -335,6 +335,7 @@
                   <li><strong>Accurate</strong> because physical knowledge is broken down into finer-grained equations.</li>
                   <li><strong>Fast</strong> because surrogate models and solvers are quantized and optimized.</li>
                   <li><strong>Many at once</strong>: lots of simulations run side by side.</li>
+                  <li><strong>Uncertainty included</strong>: every run also reports where its result is less certain.</li>
                 </ul>
               </div>
             </li>
@@ -346,6 +347,46 @@
               </div>
             </li>
           </ol>
+        </div>
+
+        <!-- UNCERTAINTY: computed alongside every simulation -->
+        <div class="unc" aria-labelledby="unc-title">
+          <figure class="unc-fig" aria-labelledby="unc-cap">
+            <svg class="unc-svg" viewBox="0 0 480 300" role="img" aria-labelledby="unc-cap">
+              <defs>
+                <pattern id="unc-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="1.1" stroke-opacity=".55"/></pattern>
+                <linearGradient id="unc-key" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/></linearGradient>
+              </defs>
+              <line class="unc-ground" x1="20" y1="262" x2="460" y2="262"/>
+              <path class="unc-body" d="M206 262 V150 Q206 132 222 126 V98 H258 V126 Q274 132 274 150 V262 Z"/>
+              <!-- local uncertainty: a thin band everywhere, wider where the result is less certain -->
+              <path class="unc-band" d="M30 258 C 100 258, 150 252, 186 176 C 196 140, 206 98, 240 96 C 274 98, 284 140, 294 176 C 330 252, 380 258, 450 258"/>
+              <ellipse class="unc-zone" cx="190" cy="168" rx="22" ry="30" transform="rotate(20 190 168)"/>
+              <ellipse class="unc-zone" cx="291" cy="170" rx="18" ry="26" transform="rotate(-20 291 170)"/>
+              <ellipse class="unc-zone" cx="128" cy="254" rx="30" ry="11"/>
+              <ellipse class="unc-zone" cx="240" cy="96" rx="20" ry="8"/>
+              <path class="unc-cloth" d="M30 258 C 100 258, 150 252, 186 176 C 196 140, 206 98, 240 96 C 274 98, 284 140, 294 176 C 330 252, 380 258, 450 258"/>
+              <line class="unc-lead" x1="170" y1="148" x2="118" y2="86"/>
+              <text class="unc-t" x="40" y="58">Less certain here:</text>
+              <text class="unc-t" x="40" y="77">folds and contact</text>
+              <line class="unc-lead" x1="372" y1="246" x2="404" y2="198"/>
+              <text class="unc-t" x="462" y="188" text-anchor="end">Simulated result</text>
+              <rect x="300" y="28" width="96" height="8" fill="url(#unc-key)"/>
+              <text class="unc-t" x="300" y="22">Local uncertainty</text>
+              <text class="unc-t dim" x="300" y="52">low</text>
+              <text class="unc-t dim" x="396" y="52" text-anchor="end">high</text>
+            </svg>
+            <figcaption id="unc-cap" class="sr-only">A cloth draped over a bottle. A thin band follows the whole cloth; it widens into hatched regions at the folds, where the cloth touches the floor and at the bottle top, marking where the simulated result is less certain.</figcaption>
+          </figure>
+          <div class="unc-copy">
+            <p class="unc-k">With every simulation</p>
+            <h3 id="unc-title">Each run also says where it is unsure.</h3>
+            <p>Alongside the result, every simulation computes a local uncertainty: not one score for the whole run, but an estimate for each part of the scene.</p>
+            <ul class="ticks">
+              <li><strong>For accuracy</strong>: the regions that are less certain are refined first, so effort goes where the result needs it.</li>
+              <li><strong>For learning</strong>: training sees how much to trust each part of each rollout, and which situations need more data.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </section>

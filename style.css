@@ -664,3 +664,27 @@ section[id] { scroll-margin-top: 60px; }
   .chart-svg .t-m { font-size: 14px; }
   .numbers-band .wrap { padding: 0 16px; }
 }
+
+/* platform: local uncertainty computed with every simulation */
+.unc { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 64px; align-items: center; margin-top: clamp(64px, 8vw, 104px); padding-top: clamp(48px, 6vw, 72px); border-top: 1px solid var(--rule-inv); }
+.unc-fig { margin: 0; border: 1px solid var(--rule-inv); background: #0b0b0b; padding: 20px; }
+.unc-svg { display: block; width: 100%; height: auto; font-family: var(--font); }
+.unc-svg .unc-ground { stroke: rgba(255,255,255,.35); stroke-width: 1; }
+.unc-svg .unc-body { fill: none; stroke: rgba(255,255,255,.4); stroke-width: 1; }
+.unc-svg .unc-band { fill: none; stroke: rgba(255,255,255,.14); stroke-width: 12; stroke-linecap: round; }
+.unc-svg .unc-zone { fill: url(#unc-hatch); stroke: rgba(255,255,255,.7); stroke-width: 1; stroke-dasharray: 3 3; }
+.unc-svg .unc-cloth { fill: none; stroke: var(--white); stroke-width: 2.2; stroke-linecap: round; }
+.unc-svg .unc-lead { stroke: rgba(255,255,255,.6); stroke-width: 1; }
+.unc-svg .unc-t { font-size: 12px; fill: #d0d0d0; }
+.unc-svg .unc-t.dim { font-size: 10.5px; fill: #9a9a9a; }
+.unc-k { margin: 0 0 8px; font-size: .84rem; font-weight: 600; color: #9a9a9a; letter-spacing: .02em; text-transform: uppercase; }
+.unc-copy h3 { font-size: clamp(1.4rem, 2.2vw, 1.8rem); }
+.unc-copy > p { color: #d0d0d0; }
+@media (max-width: 860px) {
+  .unc { grid-template-columns: 1fr; gap: 28px; }
+}
+@media (max-width: 640px) {
+  .unc-fig { padding: 12px; }
+  .unc-svg .unc-t { font-size: 17px; }
+  .unc-svg .unc-t.dim { font-size: 14px; }
+}
