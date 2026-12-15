@@ -107,7 +107,7 @@
 
   /* --- stage target layouts --- */
   function frameRect() {
-    var fw = Math.min(W * 0.78, H * 0.78 * 1.5);
+    var fw = Math.min(W * 0.86, H * 0.8 * 1.5);
     var fh = fw / 1.5;
     return { x: (W - fw) / 2, y: (H - fh) / 2 + H * 0.03, w: fw, h: fh };
   }
@@ -347,16 +347,27 @@
   function drawReal(a) {
     var f = frameRect(), i;
     var scan = (t * 0.35) % 1;
-    ditherFrame(f.x, f.y, f.w, f.h, Math.max(3.2, f.w / 120), 0.55);
-    var cell = Math.min(f.w / COLS, f.h / ROWS) * 0.72;
+    ditherFrame(f.x, f.y, f.w, f.h, Math.max(3.2, f.w / 120), 0.42);
+    // the objects in thin outline over the dithered still, so the scene reads: table edge, cloth over a crate,
+    // sponge, beads
+    var X = function (u) { return f.x + u * f.w; }, Y = function (v) { return f.y + v * f.h; };
+    ctx.strokeStyle = white(0.8 * a); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(X(0), Y(0.6)); ctx.lineTo(X(1), Y(0.6)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(0.49), Y(0.25)); ctx.lineTo(X(0.77), Y(0.25)); ctx.lineTo(X(0.77), Y(0.5));
+    for (var k = 0; k <= 40; k++) { var uu = 0.77 - k / 40 * 0.27; ctx.lineTo(X(uu), Y(0.5 + 0.035 * Math.sin(uu * 70))); }
+    ctx.lineTo(X(0.49), Y(0.25)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(0.53), Y(0.5)); ctx.lineTo(X(0.53), Y(0.64)); ctx.lineTo(X(0.76), Y(0.64)); ctx.lineTo(X(0.76), Y(0.5)); ctx.stroke();
+    ctx.strokeRect(X(0.17), Y(0.5), X(0.37) - X(0.17), Y(0.61) - Y(0.5));
+    for (i = 0; i < BEADS.length; i++) { ctx.beginPath(); ctx.arc(X(BEADS[i][0]), Y(BEADS[i][1]), Math.max(2, f.w * 0.008), 0, 6.283); ctx.stroke(); }
     for (i = 0; i < N; i++) {
       var c = i % COLS, r = (i / COLS) | 0;
       var u = (c + 0.5) / COLS, v = (r + 0.5) / ROWS;
       var b = imgVal(u, v);
       var near = Math.max(0, 1 - Math.abs(v - scan) * 8);
-      // sampled feature points over the frame
-      ctx.fillStyle = white(Math.min(1, 0.25 + b * 0.5 + near * 0.4));
-      ctx.beginPath(); ctx.arc(px[i], py[i], 1.6 + near * 1.6, 0, 6.283); ctx.fill();
+      // sampled feature points: only where the still is bright, and brighter as the scan line passes
+      if (b < 0.6 && near < 0.2) continue;
+      ctx.fillStyle = white(Math.min(1, 0.2 + b * 0.4 + near * 0.4));
+      ctx.beginPath(); ctx.arc(px[i], py[i], 1.2 + near * 1.4, 0, 6.283); ctx.fill();
     }
     // frame + corner brackets
     ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1.5;
