@@ -905,7 +905,7 @@ td, th { text-wrap: pretty; }
 .speed h4 { margin: 0; font-size: 1.02rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.28; text-wrap: balance; }
 .speed .sp { --u: calc(100% - 26px); font-size: .86rem; font-variant-numeric: tabular-nums; }
 .sp p { margin: 0; }
-.sp-l { font-weight: 600; color: var(--black); margin-top: 10px !important; }
+.sp-l { font-weight: 500; color: var(--graphite); margin-top: 10px !important; }
 .sp-l:first-child { margin-top: 0 !important; }
 .sp-row { display: flex; align-items: center; gap: 0; margin-top: 5px !important; height: 14px; }
 .sp-row i { display: block; height: 14px; flex: none; }
