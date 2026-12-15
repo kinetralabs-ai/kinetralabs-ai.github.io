@@ -124,9 +124,15 @@
     G.leg = { left: mkChain('pelvis', 'left_ankle_roll_link'), right: mkChain('pelvis', 'right_ankle_roll_link') };
   }
   // working ranges that keep the arms human: elbow 0 is a right angle, 1.55 straight, upper arms away from the torso, little shoulder twist
-  var LIM = { left_wrist_pitch_joint: [-1.5, 1.5], right_wrist_pitch_joint: [-1.5, 1.5], left_elbow_joint: [-1.0, 1.55], right_elbow_joint: [-1.0, 1.55], left_shoulder_roll_joint: [-0.25, 1.6], right_shoulder_roll_joint: [-1.6, 0.25],
-    left_shoulder_yaw_joint: [-0.9, 0.9], right_shoulder_yaw_joint: [-0.9, 0.9],
-    left_shoulder_pitch_joint: [-1.65, 0.9], right_shoulder_pitch_joint: [-1.65, 0.9] }; // pitch: the elbow stays about level with the shoulder at most
+  // the G1's own joint ranges (URDF) with a margin, narrowed where a person's arm would not go: the elbow never past straight
+  // (1.57 is straight, 0 a right angle), little shoulder twist, the upper arm out from the body at most ~70 degrees, no wrist flips
+  var LIM = { left_shoulder_pitch_joint: [-2.9, 0.9], right_shoulder_pitch_joint: [-2.9, 0.9],
+    left_shoulder_roll_joint: [-0.2, 1.2], right_shoulder_roll_joint: [-1.2, 0.2],
+    left_shoulder_yaw_joint: [-1.2, 1.2], right_shoulder_yaw_joint: [-1.2, 1.2],
+    left_elbow_joint: [-0.95, 1.5], right_elbow_joint: [-0.95, 1.5],
+    left_wrist_roll_joint: [-1.0, 1.0], right_wrist_roll_joint: [-1.0, 1.0],
+    left_wrist_pitch_joint: [-1.0, 1.0], right_wrist_pitch_joint: [-1.0, 1.0],
+    left_wrist_yaw_joint: [-0.5, 0.5], right_wrist_yaw_joint: [-0.5, 0.5] }; // pitch: the elbow stays about level with the shoulder at most
   var TIP = [0.07, 0, 0], SOLE = [0, 0, -0.035];
   function pt(M, p) { return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]]; }
   // cyclic coordinate descent over the first n joints of a chain, the point `off` of the last link going to `target` (root frame)
@@ -150,6 +156,47 @@
     if (Math.hypot(u[0], u[1], u[2]) < 1e-5 || Math.hypot(v[0], v[1], v[2]) < 1e-5) return;
     var ang = Math.atan2(dot(ax, cross(u, v)), dot(u, v)), lm = LIM[j.name] || [j.lo, j.hi];
     q[j.name] = Math.max(lm[0], Math.min(lm[1], (q[j.name] || 0) + ang)); frames(ch, q, k);
+  }
+  // like ccd, but the moving point is read back by getP after every joint change
+  function reachP(ch, q, idx, getP, target) {
+    for (var m = idx.length - 1; m >= 0; m--) {
+      var k = idx[m], j = ch.joints[k], A = ch.A[k], p = [A[12], A[13], A[14]];
+      var ax = norm([A[0] * j.axis[0] + A[4] * j.axis[1] + A[8] * j.axis[2], A[1] * j.axis[0] + A[5] * j.axis[1] + A[9] * j.axis[2], A[2] * j.axis[0] + A[6] * j.axis[1] + A[10] * j.axis[2]]);
+      var u = sub(getP(), p), v = sub(target, p); u = sub(u, mul(ax, dot(u, ax))); v = sub(v, mul(ax, dot(v, ax)));
+      if (Math.hypot(u[0], u[1], u[2]) < 1e-6 || Math.hypot(v[0], v[1], v[2]) < 1e-6) continue;
+      var lm = LIM[j.name] || [j.lo, j.hi]; q[j.name] = Math.max(lm[0], Math.min(lm[1], (q[j.name] || 0) + Math.atan2(dot(ax, cross(u, v)), dot(u, v))));
+      frames(ch, q, k);
+    }
+  }
+  function org(M) { return [M[12], M[13], M[14]]; }
+  function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+  // the arm as a person holds it at a table: two-bone IK with the elbow put on its swivel circle as near as it can be to a point
+  // below, a little outside and a little behind the shoulder (so the elbow hangs down and slightly out, the upper arm near the
+  // body); shoulder pitch and roll aim the upper arm at that elbow, shoulder yaw and the elbow bend put the wrist on its mark,
+  // and the wrist lines the gripper up with the forearm, or with the cloth while grasping (dw)
+  function armIK(ch, q, sd, sg, tg, dw) {
+    if (ch.wp === undefined) ch.joints.forEach(function (jj, ii) { if (/wrist_pitch/.test(jj.name)) ch.wp = ii; if (/wrist_roll/.test(jj.name)) ch.wr = ii; if (/wrist_yaw/.test(jj.name)) ch.wy = ii; });
+    var J = ch.joints.length, wq = ['_wrist_roll_joint', '_wrist_pitch_joint', '_wrist_yaw_joint'], k;
+    for (k = 0; k < 3; k++) q[sd + wq[k]] = (q[sd + wq[k]] || 0) * (dw > 0 && k === 1 ? 1 : 0.85); // wrist back toward straight unless it is lining up a grasp
+    q[sd + '_shoulder_yaw_joint'] = (q[sd + '_shoulder_yaw_joint'] || 0) * 0.8; // comfort: twist eased back toward neutral every frame, so the solve starts untwisted
+    frames(ch, q, 0);
+    var elb = function () { return org(ch.A[3]); }, wri = function () { return org(ch.A[ch.wp]); }, tip = function () { return pt(ch.F[J], TIP); };
+    var Sh = org(ch.A[0]), pole = norm([-0.35, 0.4 * sg, -1]);
+    function twoBone(endP, T, iters) { // elbow on the swivel circle nearest the pole, then the end point onto T
+      var L1 = dist(Sh, elb()), L2 = dist(elb(), endP()), u = sub(T, Sh), d = Math.hypot(u[0], u[1], u[2]) || 1e-6, un = mul(u, 1 / d);
+      d = Math.max(Math.abs(L1 - L2) + 1e-3, Math.min(L1 + L2 - 1e-3, d));
+      var a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), rr = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+      var pp = sub(pole, mul(un, dot(pole, un))); pp = Math.hypot(pp[0], pp[1], pp[2]) > 1e-6 ? norm(pp) : [0, 0, -1];
+      var E = add(add(Sh, mul(un, a)), mul(pp, rr));
+      for (var it = 0; it < iters; it++) { reachP(ch, q, [0, 1], elb, E); reachP(ch, q, [2, 3], endP, T); }
+    }
+    if (!(dw > 0)) frames(ch, q, 4);
+    twoBone(tip, tg, 6); // the hand in line with the forearm: elbow to finger tip is one bone
+    if (dw > 0) { // lining up a grasp: the gripper tilted from the forearm line toward forward-and-down, the wrist placed behind the tip along it
+      var LT = dist(wri(), tip()), sd0 = norm(sub(tip(), elb())), gd = norm(add(mul(sd0, 1 - dw), mul(norm([1, 0, -0.5]), dw)));
+      twoBone(wri, sub(tg, mul(gd, LT)), 6); aim(ch, q, ch.wp, gd); // pitch only: no wrist roll, the gripper stays square to the forearm
+    }
+    if (dw > 0) twoBone(tip, tg, 4); // the tip back on its mark with the wrist as set
   }
   function fk(q) { // all links, for drawing
     var L = {}, st = [['pelvis', m4()]];
@@ -211,29 +258,11 @@
         q.waist_pitch_joint = st.lean; q.waist_roll_joint = r.walk ? -(st.sh || 0) * 0.9 : 0; ident(G.waist.F[0]); frames(G.waist, q, 0);
         var TM = G.waist.F[G.waist.joints.length], err = 0;
         [['left', r.B, r.restB], ['right', r.A, r.restA]].forEach(function (sa) {
-          var ch = G.arm[sa[0]], tg = toRoot(R, sa[1]), rw = sa[2] || 0, sd = sa[0], sg = sd === 'left' ? 1 : -1; q[sd + '_shoulder_yaw_joint'] *= 0.97;
-          if (rw > 0) { // a resting hand: pulled toward an elbow-down pose first, so the solver keeps the upper arm hanging by the body
-            var kr = 0.25 * rw, RST = { shoulder_pitch_joint: -0.3, shoulder_roll_joint: 0.12 * sg, shoulder_yaw_joint: 0, elbow_joint: 0.45 };
-            for (var jn in RST) q[sd + '_' + jn] = (q[sd + '_' + jn] || 0) + (RST[jn] - (q[sd + '_' + jn] || 0)) * kr;
-          }
-          if (rw < 1) { // a working arm is drawn gently toward a neutral elbow-down posture, so the solver cannot settle into a twisted fold
-            var kn = 0.06 * (1 - rw), NEU = { shoulder_pitch_joint: -0.4, shoulder_roll_joint: 0.15 * sg, shoulder_yaw_joint: 0, elbow_joint: 0.9 };
-            for (var jm in NEU) q[sd + '_' + jm] = (q[sd + '_' + jm] || 0) + (NEU[jm] - (q[sd + '_' + jm] || 0)) * kn;
-          }
-          ch.F[0].set(TM); frames(ch, q, 0);
-          ccd(ch, q, [0, 1, 2, 3], TIP, tg, r.iters || 6);
-          var dw = sd === 'left' ? r.downB : r.downA;
-          if (dw > 0) { // grasping: the gripper turned to point down at the cloth, then the hand put back on its target
-            if (ch.wp === undefined) ch.joints.forEach(function (jj, ii) { if (/wrist_pitch/.test(jj.name)) ch.wp = ii; if (/wrist_roll/.test(jj.name)) ch.wr = ii; });
-            var Fl = ch.F[ch.joints.length], cur = norm([Fl[0], Fl[1], Fl[2]]), dn = norm(add(mul(cur, 1 - dw), mul(norm([1, 0, -0.5]), dw)));
-            for (var it = 0; it < 3; it++) { // the hand base put above the target along that direction (so the forearm comes in from above), then the gripper turned down
-              ccd(ch, q, [0, 1, 2, 3], [0, 0, 0], sub(tg, mul(dn, TIP[0])), 3); aim(ch, q, ch.wp, dn); aim(ch, q, ch.wr, dn);
-            }
-            ccd(ch, q, [0, 1, 2, 3], TIP, tg, 2);
-          } else { q[sd + '_wrist_pitch_joint'] = (q[sd + '_wrist_pitch_joint'] || 0) * 0.9; q[sd + '_wrist_roll_joint'] = (q[sd + '_wrist_roll_joint'] || 0) * 0.9; frames(ch, q, 4); }
-          var tp = pt(ch.F[ch.joints.length], TIP), ee = Math.hypot(tp[0] - tg[0], tp[1] - tg[1], tp[2] - tg[2]) * S; err = Math.max(err, ee * (1 - rw)); // a resting hand never makes the robot bend
+          var ch = G.arm[sa[0]], tg = toRoot(R, sa[1]), rw = sa[2] || 0, sd = sa[0], sg = sd === 'left' ? 1 : -1, dw = (sd === 'left' ? r.downB : r.downA) || 0;
+          ch.F[0].set(TM); armIK(ch, q, sd, sg, tg, dw);
+          var tp = pt(ch.F[ch.joints.length], TIP), ee = Math.hypot(tp[0] - tg[0], tp[1] - tg[1], tp[2] - tg[2]) * S; err = Math.max(err, ee * (1 - rw)); (st.eraw || (st.eraw = {}))[sd] = ee; // a resting hand never makes the robot bend
         });
-        st.lean = Math.max(0, Math.min(0.14, st.lean + (err > 0.06 ? 0.01 : err < 0.03 ? -0.02 : 0))); // a small bend only when a working hand truly cannot reach; upright otherwise
+        st.lean = Math.max(0, Math.min(0.14, st.lean + (err > 0.045 ? 0.012 : err < 0.025 ? -0.02 : 0))); // a small bend only when a working hand truly cannot reach; upright otherwise
         if (r.walk) ['left', 'right'].forEach(function (sd) {
           var ch = G.leg[sd], lift = st.sw && st.sw.f === sd ? STEP_LIFT * Math.sin(Math.PI * Math.min(1, st.sw.s)) : 0;
           var a = st.a0[sd], tg = [a[0], (st.fx[sd] - st.px) / S, a[2] + lift / S];
@@ -246,7 +275,10 @@
       var gl_ = r.closedB || (r.restB || 0) > 0.5 ? 0.004 : 0.02, gr_ = r.closedA || (r.restA || 0) > 0.5 ? 0.004 : 0.02;
       q.left_dex1_finger_joint_1 = q.left_dex1_finger_joint_2 = gl_; q.right_dex1_finger_joint_1 = q.right_dex1_finger_joint_2 = gr_;
       var qs = st.qs || (st.qs = Object.assign({}, q)), KS = st.warm2 ? 0.4 : 1; st.warm2 = true; // what is drawn follows the solved pose through a low-pass, so nothing snaps
-      for (var qn in q) qs[qn] = qs[qn] === undefined || /hip|knee|ankle/.test(qn) ? q[qn] : qs[qn] + (q[qn] - qs[qn]) * KS; // legs unfiltered: a planted foot stays put under the moving pelvis
+      for (var qn in q) {
+        if (qs[qn] === undefined || /hip|knee|ankle/.test(qn) || KS === 1) { qs[qn] = q[qn]; continue; } // legs unfiltered: a planted foot stays put under the moving pelvis
+        var dq = (q[qn] - qs[qn]) * KS; if (/shoulder|elbow|wrist/.test(qn)) dq = Math.max(-0.05, Math.min(0.05, dq)); qs[qn] += dq; // arm joints eased and held to 3 rad/s, so the arm never pops between solutions
+      }
       var L = fk(qs), parts = [];
       var W_ = function (n, p) { return xf(R, xf(L[n], p)); };
       st.tipA = W_('right_dex1_base_link', TIP); st.tipB = W_('left_dex1_base_link', TIP); // where the finger tips really are (the held cloth corner follows these)
@@ -287,8 +319,8 @@
   }
   function probe() { // world positions (canvas units) of a few links per robot, for checking poses
     return list.map(function (e) { var o = { key: e.r.key, err: e.err, A: e.r.A, B: e.r.B, closed: e.r.closed };
-      e.parts.forEach(function (p) { if (/^(head_link|torso_link|pelvis|left_dex1_base_link|right_dex1_base_link|left_ankle_roll_link|right_ankle_roll_link|left_elbow_link|right_elbow_link|left_wrist_yaw_link|right_wrist_yaw_link)$/.test(p.n)) o[p.n] = [p.M[12], p.M[13], p.M[14]]; });
-      var st = state[e.r.key]; if (st) { o.lean = st.lean; o.sw = st.sw ? st.sw.f : null; o.q = st.qs; } return o; });
+      e.parts.forEach(function (p) { if (/^(head_link|torso_link|pelvis|left_dex1_base_link|right_dex1_base_link|left_ankle_roll_link|right_ankle_roll_link|left_elbow_link|right_elbow_link|left_wrist_yaw_link|right_wrist_yaw_link|left_shoulder_roll_link|right_shoulder_roll_link)$/.test(p.n)) o[p.n] = [p.M[12], p.M[13], p.M[14]]; });
+      var st = state[e.r.key]; if (st) { o.lean = st.lean; o.eraw = st.eraw; o.sw = st.sw ? st.sw.f : null; o.q = st.qs; } return o; });
   }
   function contact(k) { var st = state[k]; return st && st.tipA ? { A: st.tipA, B: st.tipB, caps: st.caps } : null; }
   window.KLG1 = { contact: contact, probe: probe, px: function (k, d) { return state[k] ? state[k].px : d; }, failed: function () { return failed; }, onReady: function (f) { waiting.push(f); }, ensure: ensure, pose: pose, draw: draw, state: state, errors: function () { return list.map(function (e) { return e.err; }); }, S: S };
