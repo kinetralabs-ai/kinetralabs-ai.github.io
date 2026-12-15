@@ -763,12 +763,19 @@
       es.forEach(function (e) {
         var sc = scenes.filter(function (s) { return s.cv === e.target; })[0];
         if (!sc || sc.lost) return;
-        if (e.isIntersecting && e.intersectionRatio >= 0.3) visible.add(sc);
-        else if (!e.isIntersecting) visible.delete(sc);
+        if (e.isIntersecting) visible.add(sc); else visible.delete(sc);
       });
       if (visible.size && !raf) raf = requestAnimationFrame(loop);
-    }, { threshold: [0, 0.3, 0.6] });
+    }, { threshold: [0], rootMargin: '0px 0px 40% 0px' }); // start converging a little before a card scrolls in, so it is coloured when it arrives
     scenes.forEach(function (s) { io.observe(s.cv); });
+    // phones: the cards sit in a swipe row, so the hidden ones count as converged once the row is in view (they are not drawn until swiped in)
+    var rowEl = document.querySelector('.solvers');
+    if (rowEl) new IntersectionObserver(function (es, o) {
+      if (!es.some(function (e) { return e.isIntersecting; })) return;
+      var n0 = performance.now();
+      scenes.forEach(function (s) { if (s.revealAt < 0 && rowEl.contains(s.cv)) s.revealAt = n0; });
+      o.disconnect();
+    }, { threshold: [0], rootMargin: '0px 0px 40% 0px' }).observe(rowEl);
   }
   var rt = 0;
   window.addEventListener('resize', function () {
