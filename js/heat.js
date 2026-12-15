@@ -359,10 +359,10 @@
         return [ux, uy];
       }
       function spd(x, y, t) {
-        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 3.2, dx = x - xc; // free stream midway between two contour levels
+        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 4, dx = x - xc; // free stream low on the scale (a quarter), so the wake cells carry the colour
         if (dx > a) { // the alternating vortex street: broad cells of fast and slow flow either side of the wake
-          var env = sstep(0, 0.9, dx - a) * Math.exp(-(dx - a) * 0.3), ph = 4.2 * dx - TAU * t / Pf;
-          s += 0.34 * env * (Math.exp(-(y - 0.17) * (y - 0.17) / 0.03) * Math.sin(ph) - Math.exp(-(y + 0.17) * (y + 0.17) / 0.03) * Math.sin(ph + Math.PI * 0.5));
+          var env = sstep(0, 0.9, dx - a) * Math.exp(-(dx - a) * 0.22), ph = 4.2 * dx - TAU * t / Pf;
+          s += 0.5 * env * (Math.exp(-(y - 0.18) * (y - 0.18) / 0.042) * Math.sin(ph) - Math.exp(-(y + 0.18) * (y + 0.18) / 0.042) * Math.sin(ph + Math.PI * 0.5));
         }
         return clamp(s, 0, 1);
       }
@@ -390,7 +390,8 @@
           out.shadow.push({ c: [0, -0.86, 0], rx: 1.8, rz: 0.6, a: 0.06 });
         },
         build: function (t, ld, out) {
-          grid(out, 96, 44, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { return spd(-X + 2 * X * u, -Y + 2 * Y * v, t); }, { gs: [44, 22] });
+          var fmax = 0;
+          grid(out, 96, 44, function (u, v) { return [-X + 2 * X * u, -Y + 2 * Y * v, -Z]; }, function (u, v) { var f = spd(-X + 2 * X * u, -Y + 2 * Y * v, t); if (f > fmax) fmax = f; return f; }, { gs: [44, 22] });
           var A = 0.2 * ld * Math.sin(TAU * t / Pf), top = [], bot = [], ss = [], n = 18;
           for (var q = 0; q <= n; q++) {
             var xi = q / n, x = x0p + L * xi, y = A * xi * xi + 0.05 * ld * Math.sin(TAU * t / Pf - 2.4 * xi) * xi * xi * xi;
@@ -399,7 +400,7 @@
           }
           strip(out, top, bot, function (i) { return ss[i]; }, -Z + 0.02, -Z + D - 0.02, 3, 2); // stress varies along the plate only
           var zf = -Z + D - 0.017; polyline(out, top.map(function (q) { return [q[0], q[1], zf]; }).concat(bot.slice().reverse().map(function (q) { return [q[0], q[1], zf]; }), [[top[0][0], top[0][1], zf]]), [0, 0, 0, 0.55]); // plate outline
-          out.peak = ss[0];
+          out.peak = Math.max(ss[0], fmax); // the marker follows the hottest value on the card, field or plate
           lines.forEach(function (pts, li) {
             var N = pts.length;
             for (var k = 0; k < 3; k++) {
