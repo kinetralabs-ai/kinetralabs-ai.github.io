@@ -11,16 +11,8 @@
   if (!probe) return;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---------- plasma colormap (matplotlib), 9 stops, 256-entry table ---------- */
-  var STOPS = ['0d0887', '4c02a1', '7e03a8', 'a92395', 'cc4778', 'e56b5d', 'f89540', 'fdc527', 'f0f921'].map(function (h) {
-    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-  });
-  var LUT = [];
-  for (var i = 0; i < 256; i++) {
-    var t = i / 255 * 8, k = Math.min(7, Math.floor(t)), f = t - k, a = STOPS[k], b = STOPS[k + 1];
-    LUT.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
-  }
-  function plasma(s) { return LUT[Math.max(0, Math.min(255, Math.round(s * 255)))]; }
+  /* the site's shared heat scale (js/plasma.js) */
+  function plasma(s) { return window.KLHeat ? window.KLHeat.rgb(s) : [128, 128, 128]; }
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
 
   /* ---------- tiny vector helpers ---------- */

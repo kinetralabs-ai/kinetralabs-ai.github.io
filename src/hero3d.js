@@ -96,7 +96,8 @@ function init() {
   const nodeStrain = new Float32Array(N), nodeCount = new Float32Array(N);
   for (const s of STRUCT) { nodeCount[S[s * 3]]++; nodeCount[S[s * 3 + 1]]++; }
   const SMAX = 0.06; // top of the colour scale (6 % strain); same scale as the legend in index.html
-  const HEAT = [[43, 58, 143], [47, 143, 196], [95, 192, 160], [232, 197, 71], [214, 69, 47]].map((c) => c.map((v) => Math.pow(v / 255, 2.2)));
+  // the site's shared heat scale (js/plasma.js, loaded before this module), in linear colour for three.js
+  const HEAT = (window.KLHeat ? window.KLHeat.stops : [[128, 128, 128], [128, 128, 128]]).map((c) => c.map((v) => Math.pow(v / 255, 2.2)));
   let strainMax = 0;
   let released = false, time = 0, relAt = 0;
   function hold() { pos.set(flat); prev.set(flat); released = false; }

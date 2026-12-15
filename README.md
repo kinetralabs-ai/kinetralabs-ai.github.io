@@ -11,6 +11,7 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 | `index.html` | All page content |
 | `style.css` | All styling (monochrome palette and type are CSS variables at the top) |
 | `js/main.js` | Name toggles and the scroll-driven real2sim pipeline canvas (plain JS) |
+| `js/plasma.js` | The shared heat colour scale (plasma) for every heatmap |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
 | `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a cloth and a bottle as you scroll, then the cloth drops under live physics (mass-spring, Verlet). No pointer interaction |
 | `fonts/` | Instrument Sans (SIL OFL, license included) |
@@ -23,7 +24,7 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 - Monochrome only: paper `#eeeeec`, white, black, greys. No gradients, glow, logo symbols, orbit or infinity shapes.
 - Wordmark: the official vector from the brand identity work (`kinetralabs-wordmark-small-currentcolor.svg`), inlined once as `<symbol id="kl-wordmark">` in `index.html` and reused in the header and footer with `<use>`. It draws in `currentColor`; "labs" is the same colour at 56% opacity. To update it, replace the paths inside that symbol. No font is used for the wordmark.
 - Copy rule: nothing about customers, results, funding, partners, founders or numbers until it is real.
-- Colour exception: heatmaps (strain/stress/flow fields) and their colour scales may use the blue-to-red scale defined in `js/main.js` (`HEAT`), `src/hero3d.js` and the `#numbers` charts. Everything else stays monochrome.
+- Colour exception: heatmaps (strain/stress/flow/uncertainty fields) and their colour scales use one scale, matplotlib *plasma*: `js/plasma.js` (`KLHeat`, used by `js/main.js`, `js/scenes3d.js`, `js/heat.js` and `src/hero3d.js`), the CSS variable `--heat` and the SVG gradients in `index.html`. Change them together. Everything else stays monochrome.
 - `#numbers` charts: chart A carries a literature-based *theoretical estimate* (labelled, with citation). Charts B and C are schematic with no values until the team publishes measured figures.
 
 ## Rebuild the 3D hero

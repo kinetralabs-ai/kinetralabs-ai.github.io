@@ -468,12 +468,10 @@
   /* FEM-style strain field: each cloth cell is filled by the mean stretch of its four springs, read on the colour
      scale drawn at the right. Every number shown is computed live from this browser simulation; nothing is a
      benchmark. The heatmap is the only place colour is used on the canvas. */
-  var HEAT = [[43, 58, 143], [47, 143, 196], [95, 192, 160], [232, 197, 71], [214, 69, 47]];
   var SMAX = 0.06; // top of the colour scale: 6 % engineering strain
-  function heat(v, al) {
-    v = Math.max(0, Math.min(1, v)) * (HEAT.length - 1);
-    var i = Math.min(HEAT.length - 2, v | 0), f = v - i, A = HEAT[i], B = HEAT[i + 1];
-    return 'rgba(' + Math.round(A[0] + (B[0] - A[0]) * f) + ',' + Math.round(A[1] + (B[1] - A[1]) * f) + ',' + Math.round(A[2] + (B[2] - A[2]) * f) + ',' + al + ')';
+  function heat(v, al) { // the site's shared heat scale (js/plasma.js)
+    var c = window.KLHeat ? window.KLHeat.rgb(v) : [128, 128, 128];
+    return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al + ')';
   }
   function edgeStrain(i, j) {
     var dx = px[j] - px[i], dy = py[j] - py[i];

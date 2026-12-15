@@ -21,6 +21,8 @@
   --rule: rgba(0, 0, 0, .16);
   --rule-inv: rgba(255, 255, 255, .2);
   --max: 1200px;
+  /* the site's one heat colour scale (matplotlib plasma); same stops as js/plasma.js and the SVG gradients */
+  --heat: linear-gradient(90deg, #0d0887 0%, #4c02a1 12.5%, #7e03a8 25%, #a92395 37.5%, #cc4778 50%, #e56b5d 62.5%, #f89540 75%, #fdc527 87.5%, #f0f921 100%);
   --font: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
 }
 
@@ -641,7 +643,7 @@ section[id] { scroll-margin-top: 60px; }
 .sim-heat { display: inline-grid; grid-template-columns: auto 120px auto; grid-template-rows: auto auto; align-items: center; gap: 0 8px; margin: 8px auto 0; font-size: .78rem; color: var(--grey); opacity: 0; transition: opacity .6s; font-variant-numeric: tabular-nums; }
 .sim-heat.on { opacity: 1; }
 .sim-heat .heat-name { grid-row: 1 / 3; font-weight: 600; color: var(--black); }
-.sim-heat .heat-bar i { display: block; height: 7px; background: linear-gradient(90deg, #2b3a8f, #2f8fc4, #5fc0a0, #e8c547, #d6452f); }
+.sim-heat .heat-bar i { display: block; height: 7px; background: var(--heat); }
 .sim-heat .heat-ticks { grid-column: 2; grid-row: 2; display: flex; justify-content: space-between; font-size: .7rem; line-height: 1.4; }
 .sim-heat .heat-live { grid-row: 1 / 3; grid-column: 3; color: var(--black); }
 .solvers { grid-template-columns: repeat(2, 1fr); }
