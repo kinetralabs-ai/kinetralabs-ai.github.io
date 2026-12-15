@@ -74,6 +74,7 @@
   var hintEl = document.getElementById('pipe-hint');
   var railEls = document.querySelectorAll('.pipe-rail li');
   var steps = document.querySelectorAll('.step');
+  var idxEls = document.querySelectorAll('.pipe-index button');
   var LABELS = ['Real', 'Reconstruct', 'Simulate', 'Train, validate, predict'];
   var HINTS = [
     'Video frames are the input',
@@ -346,7 +347,7 @@
   function drawReal(a) {
     var f = frameRect(), i;
     var scan = (t * 0.35) % 1;
-    ditherFrame(f.x, f.y, f.w, f.h, Math.max(2.5, f.w / 150), 0.55);
+    ditherFrame(f.x, f.y, f.w, f.h, Math.max(3.2, f.w / 120), 0.55);
     var cell = Math.min(f.w / COLS, f.h / ROWS) * 0.72;
     for (i = 0; i < N; i++) {
       var c = i % COLS, r = (i / COLS) | 0;
@@ -505,7 +506,7 @@
       ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
       ctx.strokeStyle = white(0.25 * a);
       ctx.beginPath(); ctx.moveTo(L.x + 8, L.y + L.h * 0.85); ctx.lineTo(L.x + L.w - 8, L.y + L.h * 0.85); ctx.stroke();
-      ctx.fillStyle = white((hit ? 1 : 0.6) * a);
+      ctx.fillStyle = white((hit ? 1 : 0.72) * a);
       ctx.font = (hit ? '700' : '500') + ' 12px "Instrument Sans", system-ui, sans-serif';
       var tag = 'env ' + (k + 1) + (hit ? '  unsafe: hits the wall' : '  ok: misses the wall');
       if (ctx.measureText(tag).width > L.w - 20) tag = 'env ' + (k + 1) + (hit ? '  unsafe' : '  ok'); // narrow panels: short label, no overflow
@@ -564,6 +565,7 @@
     hintEl.textContent = HINTS[s];
     railEls.forEach(function (el, i) { el.classList.toggle('on', i === s); });
     steps.forEach(function (el) { el.classList.toggle('active', +el.getAttribute('data-stage') === s); });
+    idxEls.forEach(function (el) { var on = +el.getAttribute('data-go') === s; el.classList.toggle('on', on); el.setAttribute('aria-current', on ? 'step' : 'false'); });
     if (s === 2) initCloth(prev === 2);
     if (reduce || !running) drawStatic();
   }
@@ -595,6 +597,9 @@
   canvas.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') pointer.active = false; });
 
   /* --- stage selection by scroll / click --- */
+  idxEls.forEach(function (b) {
+    b.addEventListener('click', function () { steps[+b.getAttribute('data-go')].querySelector('.step-head').click(); });
+  });
   steps.forEach(function (el) {
     el.querySelector('.step-head').addEventListener('click', function () {
       setStage(+el.getAttribute('data-stage'));
