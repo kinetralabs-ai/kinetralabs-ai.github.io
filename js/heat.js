@@ -359,14 +359,14 @@
         return [ux, uy];
       }
       function spd(x, y, t) {
-        var v = vel(x, y), s = Math.hypot(v[0], v[1]) / 4, dx = x - xc; // free stream low on the scale (a quarter), so the wake cells carry the colour
+        var v = vel(x, y), s = 0.25 * Math.pow(Math.hypot(v[0], v[1]), 1.6), dx = x - xc; // free stream low on the scale (a quarter) so the wake cells carry the colour; the 2U shoulders beside the body reach the warm end
         if (dx > a) { // the alternating vortex street: broad cells of fast and slow flow either side of the wake
           var env = sstep(0, 0.9, dx - a) * Math.exp(-(dx - a) * 0.22), ph = 4.2 * dx - TAU * t / Pf;
           s += 0.5 * env * (Math.exp(-(y - 0.18) * (y - 0.18) / 0.042) * Math.sin(ph) - Math.exp(-(y + 0.18) * (y + 0.18) / 0.042) * Math.sin(ph + Math.PI * 0.5));
         }
         return clamp(s, 0, 1);
       }
-      var lines = [-0.68, -0.5, -0.33, -0.17, 0.17, 0.33, 0.5, 0.68].map(function (y0) {
+      var lines = [-0.68, -0.5, -0.33, 0.33, 0.5, 0.68].map(function (y0) {
         var p = [-X - 0.1, y0], pts = [];
         for (var k = 0; k < 2000 && p[0] < X + 0.1; k++) {
           pts.push([p[0], p[1]]);
@@ -399,7 +399,7 @@
             ss.push(clamp(Math.pow(1 - xi, 1.6) * (0.5 + 0.5 * Math.abs(A) / 0.2), 0, 1));
           }
           strip(out, top, bot, function (i) { return ss[i]; }, -Z + 0.02, -Z + D - 0.02, 3, 2); // stress varies along the plate only
-          var zf = -Z + D - 0.017; polyline(out, top.map(function (q) { return [q[0], q[1], zf]; }).concat(bot.slice().reverse().map(function (q) { return [q[0], q[1], zf]; }), [[top[0][0], top[0][1], zf]]), [0, 0, 0, 0.55]); // plate outline
+          var zf = -Z + D - 0.017; polyline(out, top.map(function (q) { return [q[0], q[1], zf]; }).concat(bot.slice().reverse().map(function (q) { return [q[0], q[1], zf]; }), [[top[0][0], top[0][1], zf]]), [1, 1, 1, 0.85]); // plate outline, light so the plate stays separate from the dark wake
           out.peak = Math.max(ss[0], fmax); // the marker follows the hottest value on the card, field or plate
           lines.forEach(function (pts, li) {
             var N = pts.length;
