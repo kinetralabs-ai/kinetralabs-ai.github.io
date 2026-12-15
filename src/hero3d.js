@@ -1,62 +1,85 @@
-/* Kinetra Labs hero: a live cloth simulation in three.js. Source file.
+/* Kinetra Labs hero: a point cloud settles into a twin of a cloth and a bottle, then the cloth drops. Source file.
    The site loads the bundled build at js/hero.js (see README "Rebuild the 3D hero").
 
-   What runs here is real physics, not decoration:
-   - mass-spring cloth (structural, shear and bend springs), Verlet integration, fixed substeps
-   - gravity and a light, slowly varying air load
-   - the pointer drives a sphere collider into the cloth (drag on touch)
-   - a tap applies an impulse to nearby nodes
-   - scrolling moves the pins together, so the cloth gathers and folds
-   prefers-reduced-motion: the cloth settles once and one still frame is drawn.
+   - Scrolling drives the first part: grey points (a rough scan) condense onto the surfaces of a cloth and a bottle,
+     and the solid twin fades in. The hero and the strip under it stay pinned for a short run of scroll meanwhile.
+   - Then the cloth is released and falls onto the bottle under real cloth physics: mass-spring (structural, shear,
+     bend), Verlet integration at 120 Hz, 8 constraint passes, collision with the bottle and the floor.
+   - The points ride on the live cloth (barycentric samples of its triangles), so they fall with it.
+   - No pointer interaction. Phones get fewer nodes and points.
+   prefers-reduced-motion: no pinned run; the settled twin is drawn once as a still.
    No WebGL: the static SVG drawing in the page stays.
 */
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Mesh,
-  MeshStandardMaterial, LineSegments, LineBasicMaterial, DirectionalLight, HemisphereLight,
-  DoubleSide, Vector2, Vector3, Raycaster, Plane, SphereGeometry, SRGBColorSpace
+  WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Float32BufferAttribute, Mesh, Points,
+  PointsMaterial, MeshStandardMaterial, LineSegments, LineBasicMaterial, DirectionalLight, HemisphereLight,
+  DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace
 } from 'three';
 
 const canvas = document.getElementById('hero-canvas');
 const host = canvas && canvas.parentElement;
-const hero = document.querySelector('.hero');
+const track = document.querySelector('.hero-track');
+const pin = document.querySelector('.hero-pin');
+const runway = document.querySelector('.hero-runway');
 const readout = document.getElementById('sim-readout');
-const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
-let reduce = reduceMQ.matches;
-const small = window.matchMedia('(max-width: 800px), (pointer: coarse)').matches;
+const meter = [...document.querySelectorAll('#sim-meter li')];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small = matchMedia('(max-width: 800px), (pointer: coarse)').matches;
 
 let renderer = null;
-try {
-  renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-} catch (e) { renderer = null; }
-if (renderer && host && hero) init();
+try { renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { renderer = null; }
+function rand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function init() {
   document.documentElement.classList.add('webgl');
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = SRGBColorSpace;
-
   const scene = new Scene();
-  const camera = new PerspectiveCamera(34, 1, 0.1, 50);
-  const look = new Vector3(0, -0.35, 0);
-
+  const camera = new PerspectiveCamera(32, 1, 0.1, 60);
+  const look = new Vector3(0.05, 0.55, 0);
   scene.add(new HemisphereLight(0xffffff, 0x6f6f6f, 1.25));
-  const sun = new DirectionalLight(0xffffff, 2.1);
-  sun.position.set(-4, 2.5, 2.5);
-  scene.add(sun);
+  const sun = new DirectionalLight(0xffffff, 2.1); sun.position.set(-4, 5, 3); scene.add(sun);
+  const R = rand(7);
 
-  /* ---------- cloth model ---------- */
-  const CX = small ? 34 : 48, CY = small ? 23 : 32, N = CX * CY;
-  const WID = 4.2, TOP = 1.45;
+  /* ---------- bottle: a lathe profile used for drawing, sampling and collision ---------- */
+  const BX = -0.32, BZ = 0.05, BH = 1.16;
+  const prof = (y) => {
+    if (y < 0.06) return 0.27 + y * 0.5;
+    if (y < 0.70) return 0.30;
+    if (y < 0.95) { const t = (y - 0.70) / 0.25; return 0.30 - 0.19 * (0.5 - 0.5 * Math.cos(Math.PI * t)); }
+    return 0.11;
+  };
+  const lathePts = [];
+  for (let i = 0; i <= 40; i++) { const y = (i / 40) * BH; lathePts.push(new Vector2(prof(y), y)); }
+  lathePts.unshift(new Vector2(0, 0)); lathePts.push(new Vector2(0, BH));
+  const bottleGeo = new LatheGeometry(lathePts, 48);
+  const bottleMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.15, transparent: true, opacity: 0, depthWrite: false });
+  const bottle = new Mesh(bottleGeo, bottleMat); bottle.position.set(BX, 0, BZ); scene.add(bottle);
+  // grid lines on the bottle: rings and meridians, the same drawing language as the cloth grid
+  const bl = [];
+  for (const y of [0.02, 0.24, 0.47, 0.70, 0.84, 0.95, 1.05, BH]) {
+    const r = prof(Math.min(y, BH - 0.001));
+    for (let a = 0; a < 48; a++) { const t0 = a / 48 * Math.PI * 2, t1 = (a + 1) / 48 * Math.PI * 2; bl.push(Math.cos(t0) * r, y, Math.sin(t0) * r, Math.cos(t1) * r, y, Math.sin(t1) * r); }
+  }
+  for (let m = 0; m < 12; m++) {
+    const t = m / 12 * Math.PI * 2;
+    for (let i = 0; i < 40; i++) { const y0 = i / 40 * BH, y1 = (i + 1) / 40 * BH; bl.push(Math.cos(t) * prof(y0), y0, Math.sin(t) * prof(y0), Math.cos(t) * prof(y1), y1, Math.sin(t) * prof(y1)); }
+  }
+  const bgeo = new BufferGeometry(); bgeo.setAttribute('position', new Float32BufferAttribute(bl, 3));
+  const bottleLines = new LineSegments(bgeo, new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 }));
+  bottleLines.position.copy(bottle.position); scene.add(bottleLines);
+
+  /* ---------- cloth (the site's model, square and held flat above the bottle) ---------- */
+  const CX = small ? 28 : 40, CY = CX, N = CX * CY;
+  const WID = 2.7, HOLD = 1.78, CZ0 = 0.1;
   const rest = WID / (CX - 1);
-  const pos = new Float32Array(N * 3), prev = new Float32Array(N * 3);
+  const pos = new Float32Array(N * 3), prev = new Float32Array(N * 3), flat = new Float32Array(N * 3);
   const idx = (i, j) => j * CX + i;
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
     const k = idx(i, j) * 3;
-    // starts lying flat and falls from its pins, so the first thing you see is it dropping into folds
-    pos[k] = -WID / 2 + i * rest; pos[k + 1] = TOP + Math.sin(i * 0.9) * 0.01; pos[k + 2] = -j * rest * 0.98;
-    prev[k] = pos[k]; prev[k + 1] = pos[k + 1]; prev[k + 2] = pos[k + 2];
+    flat[k] = BX + 0.18 - WID / 2 + i * rest; flat[k + 1] = HOLD; flat[k + 2] = CZ0 - WID / 2 + j * rest;
   }
-  // springs: [a, b, restLength]
   const springs = [];
   const add = (a, b, L) => springs.push(a, b, L);
   for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
@@ -67,215 +90,240 @@ function init() {
     if (i < CX - 2) add(a, idx(i + 2, j), rest * 2);
     if (j < CY - 2) add(a, idx(i, j + 2), rest * 2);
   }
-  const S = new Float32Array(springs);
-  const SPRINGS = S.length / 3;
-  const pins = [0, (CX - 1) >> 1, CX - 1];
-  const pinBase = pins.map((i) => -WID / 2 + i * rest);
-  const pinned = new Uint8Array(N); pins.forEach((i) => { pinned[idx(i, 0)] = 1; });
+  const S = new Float32Array(springs), SPRINGS = S.length / 3;
+  let released = false, time = 0;
+  function hold() { pos.set(flat); prev.set(flat); released = false; }
+  hold();
 
-  const sphere = { c: new Vector3(0, -0.2, -3), goal: new Vector3(0, -0.2, -3), r: 0.5, on: false };
-  let fold = 0, time = 0;
-
-  function step(dt) {
-    time += dt;
-    const g = -9.8 * dt * dt, damp = 0.992;
-    const air = 0.35 * dt * dt;
+  // Collision by projection. During the constraint passes only positions move; at the end of the step the
+  // normal part of each contact's velocity is removed and the tangential part is damped (friction).
+  function project(n, nx, ny, nz, px, py, pz, fric, fix) {
+    const k = n * 3;
+    if (fix) {
+      const vx = pos[k] - prev[k], vy = pos[k + 1] - prev[k + 1], vz = pos[k + 2] - prev[k + 2];
+      const vn = vx * nx + vy * ny + vz * nz;
+      const tx = (vx - vn * nx) * fric, ty = (vy - vn * ny) * fric, tz = (vz - vn * nz) * fric;
+      prev[k] = px - tx; prev[k + 1] = py - ty; prev[k + 2] = pz - tz;
+    }
+    pos[k] = px; pos[k + 1] = py; pos[k + 2] = pz;
+  }
+  function collide(fix) {
+    const eps = 0.018, be = 0.04;
     for (let n = 0; n < N; n++) {
-      if (pinned[n]) continue;
       const k = n * 3;
-      const x = pos[k], y = pos[k + 1], z = pos[k + 2];
-      const vx = (x - prev[k]) * damp, vy = (y - prev[k + 1]) * damp, vz = (z - prev[k + 2]) * damp;
-      prev[k] = x; prev[k + 1] = y; prev[k + 2] = z;
-      // slowly varying air load, stronger lower down where the cloth is free
-      const wind = Math.sin(time * 0.9 + x * 1.3) * Math.cos(time * 0.37 + y * 0.8) * air * (TOP - y);
-      pos[k] = x + vx; pos[k + 1] = y + vy + g; pos[k + 2] = z + vz + wind;
-    }
-    // pins: gathered towards the centre as the page scrolls (fold), corners come forward
-    for (let p = 0; p < pins.length; p++) {
-      const k = idx(pins[p], 0) * 3;
-      const tx = pinBase[p] * (0.74 - 0.46 * fold), tz = (p === 1 ? -0.25 : 0.5) * fold;
-      pos[k] += (tx - pos[k]) * 0.2; pos[k + 1] += (TOP - pos[k + 1]) * 0.2; pos[k + 2] += (tz - pos[k + 2]) * 0.2;
-      prev[k] = pos[k]; prev[k + 1] = pos[k + 1]; prev[k + 2] = pos[k + 2];
-    }
-    sphere.c.lerp(sphere.goal, 0.25);
-    for (let it = 0; it < 4; it++) {
-      for (let s = 0; s < SPRINGS; s++) {
-        const ia = S[s * 3], ib = S[s * 3 + 1], L = S[s * 3 + 2];
-        const wa = pinned[ia] ? 0 : 1, wb = pinned[ib] ? 0 : 1;
-        if (!wa && !wb) continue;
-        const a = ia * 3, b = ib * 3;
-        const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2];
-        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
-        const f = (d - L) / d;
-        const ka = wa / (wa + wb) * f, kb = wb / (wa + wb) * f;
-        pos[a] += dx * ka; pos[a + 1] += dy * ka; pos[a + 2] += dz * ka;
-        pos[b] -= dx * kb; pos[b + 1] -= dy * kb; pos[b + 2] -= dz * kb;
-      }
-      if (sphere.c.z > -2) {
-        const R = sphere.r + 0.03, cx = sphere.c.x, cy = sphere.c.y, cz = sphere.c.z;
-        for (let n = 0; n < N; n++) {
-          if (pinned[n]) continue;
-          const k = n * 3, dx = pos[k] - cx, dy = pos[k + 1] - cy, dz = pos[k + 2] - cz;
-          const d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 < R * R) { const d = Math.sqrt(d2) || 1e-6; pos[k] = cx + dx / d * R; pos[k + 1] = cy + dy / d * R; pos[k + 2] = cz + dz / d * R; }
+      if (pos[k + 1] < eps) project(n, 0, 1, 0, pos[k], eps, pos[k + 2], 0.55, fix);
+      const y = pos[k + 1];
+      if (y < BH + be) {
+        const dx = pos[k] - BX, dz = pos[k + 2] - BZ, d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+        const r = prof(Math.max(0, y)) + be;
+        if (d < r) {
+          const up = BH + be - y, out = r - d;
+          if (up < out) project(n, 0, 1, 0, pos[k], BH + be, pos[k + 2], 0, fix);
+          else project(n, dx / d, 0, dz / d, BX + dx / d * r, y, BZ + dz / d * r, 0.45, fix);
         }
       }
     }
   }
-
-  /* ---------- rendering ---------- */
-  const posAttr = new BufferAttribute(pos, 3);
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', posAttr);
-  const tri = [];
-  for (let j = 0; j < CY - 1; j++) for (let i = 0; i < CX - 1; i++) {
-    const a = idx(i, j), b = idx(i + 1, j), c = idx(i, j + 1), d = idx(i + 1, j + 1);
-    tri.push(a, c, b, b, c, d);
-  }
-  geo.setIndex(tri);
-  geo.computeVertexNormals();
-  const cloth = new Mesh(geo, new MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.9, metalness: 0, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
-  cloth.frustumCulled = false;
-  scene.add(cloth);
-
-  const lgeo = new BufferGeometry();
-  lgeo.setAttribute('position', posAttr);
-  const lines = [];
-  const stride = 2;
-  for (let j = 0; j < CY; j++) for (let i = 0; i < CX - 1; i++) if (j % stride === 0 || j === CY - 1) lines.push(idx(i, j), idx(i + 1, j));
-  for (let i = 0; i < CX; i++) for (let j = 0; j < CY - 1; j++) if (i % stride === 0 || i === CX - 1) lines.push(idx(i, j), idx(i, j + 1));
-  lgeo.setIndex(lines);
-  const grid = new LineSegments(lgeo, new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 }));
-  grid.frustumCulled = false;
-  scene.add(grid);
-
-  const ball = new Mesh(new SphereGeometry(1, 40, 20), new MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.55 }));
-  ball.visible = false;
-  scene.add(ball);
-
-  /* ---------- input ---------- */
-  const ray = new Raycaster(), ndc = new Vector2(), plane = new Plane(new Vector3(0, 0, 1), -0.25), hit = new Vector3();
-  function toWorld(e) {
-    const r = canvas.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return false;
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    return !!ray.ray.intersectPlane(plane, hit);
-  }
-  let pointerDown = false;
-  const retract = () => { sphere.on = false; sphere.goal.z = -3; };
-  function aim(e) {
-    if (reduce) return;
-    const inside = toWorld(e);
-    const touch = e.pointerType !== 'mouse';
-    if (inside && (!touch || pointerDown)) { sphere.on = true; sphere.goal.set(hit.x, hit.y, 0.12); }
-    else retract();
-  }
-  window.addEventListener('pointermove', aim, { passive: true });
-  canvas.addEventListener('pointerdown', (e) => {
-    pointerDown = true;
-    if (reduce || !toWorld(e)) return;
-    // impulse: push nearby nodes away from the viewer, falling off with distance
+  function step(dt) {
+    time += dt;
+    if (!released) return;
+    const g = -9.8 * dt * dt, damp = 0.991;
     for (let n = 0; n < N; n++) {
-      const k = n * 3, dx = pos[k] - hit.x, dy = pos[k + 1] - hit.y, d2 = dx * dx + dy * dy;
-      if (d2 < 0.5 && !pinned[n]) prev[k + 2] += 0.07 * (1 - d2 / 0.5);
+      const k = n * 3, x = pos[k], y = pos[k + 1], z = pos[k + 2];
+      const vx = (x - prev[k]) * damp, vy = (y - prev[k + 1]) * damp, vz = (z - prev[k + 2]) * damp;
+      prev[k] = x; prev[k + 1] = y; prev[k + 2] = z;
+      pos[k] = x + vx; pos[k + 1] = y + vy + g; pos[k + 2] = z + vz;
     }
-    aim(e);
-  });
-  window.addEventListener('pointerup', (e) => { pointerDown = false; if (e.pointerType !== 'mouse') retract(); });
-  // a vertical touch drag becomes a page scroll (touch-action: pan-y); the browser then cancels the pointer
-  window.addEventListener('pointercancel', () => { pointerDown = false; retract(); });
-  canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') retract(); });
+    for (let it = 0; it < 8; it++) {
+      for (let s = 0; s < SPRINGS; s++) {
+        const a = S[s * 3] * 3, b = S[s * 3 + 1] * 3, L = S[s * 3 + 2];
+        const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, f = (d - L) / d * 0.5;
+        pos[a] += dx * f; pos[a + 1] += dy * f; pos[a + 2] += dz * f;
+        pos[b] -= dx * f; pos[b + 1] -= dy * f; pos[b + 2] -= dz * f;
+      }
+      collide(false);
+    }
+    collide(true);
+  }
+
+  const posAttr = new BufferAttribute(pos, 3);
+  const geo = new BufferGeometry(); geo.setAttribute('position', posAttr);
+  const tri = [];
+  for (let j = 0; j < CY - 1; j++) for (let i = 0; i < CX - 1; i++) { const a = idx(i, j), b = idx(i + 1, j), c = idx(i, j + 1), d = idx(i + 1, j + 1); tri.push(a, c, b, b, c, d); }
+  geo.setIndex(tri); geo.computeVertexNormals();
+  const clothMat = new MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.9, side: DoubleSide, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const cloth = new Mesh(geo, clothMat); cloth.frustumCulled = false; scene.add(cloth);
+  const lgeo = new BufferGeometry(); lgeo.setAttribute('position', posAttr);
+  const lines = [];
+  for (let j = 0; j < CY; j += 2) for (let i = 0; i < CX - 1; i++) lines.push(idx(i, j), idx(i + 1, j));
+  for (let i = 0; i < CX; i += 2) for (let j = 0; j < CY - 1; j++) lines.push(idx(i, j), idx(i, j + 1));
+  lgeo.setIndex(lines);
+  const gridMat = new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 });
+  const grid = new LineSegments(lgeo, gridMat); grid.frustumCulled = false; scene.add(grid);
+
+  /* ---------- points ---------- */
+  const NC = small ? 8000 : 25000, NB = small ? 3200 : 9500, NF = small ? 3000 : 7000;
+  // cloth samples: cell, triangle half, barycentrics
+  const cs = new Uint32Array(NC * 3), cw = new Float32Array(NC * 3);
+  for (let p = 0; p < NC; p++) {
+    const i = Math.floor(R() * (CX - 1)), j = Math.floor(R() * (CY - 1));
+    let u = R(), v = R(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    const lo = R() < 0.5;
+    const a = lo ? idx(i, j) : idx(i + 1, j + 1), b = idx(i + 1, j), c = idx(i, j + 1);
+    cs[p * 3] = a; cs[p * 3 + 1] = b; cs[p * 3 + 2] = c; cw[p * 3] = 1 - u - v; cw[p * 3 + 1] = u; cw[p * 3 + 2] = v;
+  }
+  const bt = new Float32Array(NB * 3);
+  for (let p = 0; p < NB; p++) {
+    const y = R() * BH, t = R() * Math.PI * 2, r = prof(y) + (R() - 0.5) * 0.012;
+    bt[p * 3] = BX + Math.cos(t) * r; bt[p * 3 + 1] = y; bt[p * 3 + 2] = BZ + Math.sin(t) * r;
+  }
+  const ft = new Float32Array(NF * 3);
+  for (let p = 0; p < NF; p++) {
+    const r = 2.5 * Math.sqrt(R()) * (0.5 + 0.5 * R()), t = R() * Math.PI * 2;
+    ft[p * 3] = Math.cos(t) * r; ft[p * 3 + 1] = 0; ft[p * 3 + 2] = Math.sin(t) * r * 0.9;
+  }
+  // scatter offsets and per-point delays: points start loose, like a noisy scan, and settle in waves
+  function makeCloud(n, spread) {
+    const off = new Float32Array(n * 3), delay = new Float32Array(n), col = new Float32Array(n * 3);
+    for (let p = 0; p < n; p++) {
+      const t = R() * Math.PI * 2, u = R() * 2 - 1, s = Math.sqrt(1 - u * u), m = spread * (0.25 + Math.pow(R(), 0.6));
+      off[p * 3] = Math.cos(t) * s * m; off[p * 3 + 1] = u * m * 0.8; off[p * 3 + 2] = Math.sin(t) * s * m;
+      delay[p] = R() * 0.4;
+      const g = 0.16 + R() * 0.42; col[p * 3] = g; col[p * 3 + 1] = g; col[p * 3 + 2] = g;
+    }
+    const out = new Float32Array(n * 3);
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(out, 3)); g.setAttribute('color', new BufferAttribute(col, 3));
+    const mat = new PointsMaterial({ size: small ? 1.8 : 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 1, depthWrite: false });
+    const pts = new Points(g, mat); pts.frustumCulled = false; scene.add(pts);
+    return { n, off, delay, out, g, mat };
+  }
+  const cc = makeCloud(NC, 1.1), bc = makeCloud(NB, 0.9), fc = makeCloud(NF, 0.7);
+  const TOTAL = NC + NB + NF;
+
+  function place(cloud, target, c, getTarget) {
+    const { n, off, delay, out } = cloud;
+    for (let p = 0; p < n; p++) {
+      const k = Math.min(1, Math.max(0, (c - delay[p]) / 0.6));
+      const e = Math.pow(1 - k * k * (3 - 2 * k), 1.4);
+      const q = p * 3;
+      let tx, ty, tz;
+      if (getTarget) { [tx, ty, tz] = getTarget(p); } else { tx = target[q]; ty = target[q + 1]; tz = target[q + 2]; }
+      const w = e * 0.03;
+      out[q] = tx + off[q] * e + Math.sin(time * 0.7 + p) * w;
+      out[q + 1] = ty + off[q + 1] * e + Math.cos(time * 0.5 + p * 1.3) * w;
+      out[q + 2] = tz + off[q + 2] * e;
+    }
+    cloud.g.attributes.position.needsUpdate = true;
+  }
+  const tmp = [0, 0, 0];
+  const clothTarget = (p) => {
+    const a = cs[p * 3] * 3, b = cs[p * 3 + 1] * 3, c = cs[p * 3 + 2] * 3, wa = cw[p * 3], wb = cw[p * 3 + 1], wc = cw[p * 3 + 2];
+    tmp[0] = pos[a] * wa + pos[b] * wb + pos[c] * wc;
+    tmp[1] = pos[a + 1] * wa + pos[b + 1] * wb + pos[c + 1] * wc + 0.006;
+    tmp[2] = pos[a + 2] * wa + pos[b + 2] * wb + pos[c + 2] * wc;
+    return tmp;
+  };
 
   /* ---------- layout ---------- */
   function layout() {
-    const r = host.getBoundingClientRect();
-    const w = Math.max(1, r.width), h = Math.max(1, r.height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2));
+    const r = host.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // fit the cloth (about 4.6 wide, 3.4 tall once it hangs) at any aspect
     const t = Math.tan((camera.fov * Math.PI / 180) / 2);
-    // narrow, tall boxes (side by side on unfolded foldables) get tighter side margins
-    const zH = (small && camera.aspect > 1.2 ? 1.82 : 2.05) / t, // phones: the cloth fills more of its short, wide box
-       zW = (camera.aspect < 0.8 ? 2.45 : 2.75) / (t * camera.aspect);
-    const dist = Math.max(zH, zW);
-    // a slight three-quarter view so the folds read in depth
-    camera.position.set(dist * 0.28, dist * 0.12 - 0.2, dist * 0.96);
-    camera.lookAt(look);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    if (reduce) still();
-    placeReadout(h);
-  }
-  // keep the readout caption just under the cloth instead of at the bottom of a tall box.
-  // Placed from the fully hanging cloth (not the current frame) so it never jumps or overlaps.
-  const pv = new Vector3();
-  function placeReadout(h) {
-    if (!readout || getComputedStyle(readout).display === 'none') return;
-    const hang = TOP - (CY - 1) * rest * 0.97;
-    let low = -1;
-    for (const x of [-WID * 0.4, 0, WID * 0.4]) for (const z of [-0.3, 0.6]) {
-      pv.set(x, hang, z).project(camera);
-      low = Math.max(low, (1 - pv.y) / 2);
-    }
-    const y = Math.min(h - 40, low * h + 24);
-    readout.style.top = Math.round(y) + 'px';
-    readout.style.bottom = 'auto';
+    const dist = Math.max(1.55 / t, 2.0 / (t * camera.aspect)) * (small ? 1.02 : 1.1);
+    // side by side with the text: aim a little left of the scene so it sits towards the right, clear of the headline
+    look.x = camera.aspect > 0.9 && !small ? -0.22 : 0.05;
+    camera.position.set(look.x + dist * 0.42, look.y + dist * 0.42, dist * 0.8);
+    camera.lookAt(look); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
 
-  /* ---------- loop ---------- */
-  let raf = 0, visible = true, last = performance.now(), acc = 0, frames = 0, fpsT = 0;
-  const DT = 1 / 120;
-  const info = (tail) => `Cloth: ${N.toLocaleString('en-US')} nodes, ${SPRINGS.toLocaleString('en-US')} springs, ${tail}`;
+  /* ---------- progress: the scroll run under the pinned hero ---------- */
+  let p = 0;
+  // A pin taller than the screen sticks as low as it can (its bottom edge at the bottom of the screen), but never
+  // so high that the canvas slides under the header: the canvas must stay in view while the points settle.
+  let pinTop = 0;
+  function placePin() {
+    if (!pin) return;
+    const simTop = host.getBoundingClientRect().top - pin.getBoundingClientRect().top;
+    const nav = 60;
+    pinTop = Math.round(Math.min(0, Math.max(innerHeight - pin.offsetHeight, nav - simTop)));
+    pin.style.top = pinTop + 'px';
+  }
+  function progress() {
+    if (reduce || !track || !runway) return 1;
+    const run = runway.offsetHeight;
+    if (run < 1) return 1;
+    const scrolled = -track.getBoundingClientRect().top + pinTop;
+    return Math.min(1, Math.max(0, scrolled / (run * 0.85)));
+  }
+  const fmt = (n) => n.toLocaleString('en-US');
+  let lastState = -1;
+  function setState(s) {
+    if (s === lastState) return; lastState = s;
+    meter.forEach((li, i) => li.classList.toggle('on', i === s));
+    if (readout) readout.textContent = [
+      `${fmt(TOTAL)} points, scattered the way a rough scan leaves them.`,
+      `The points settle into surfaces: a cloth of ${fmt(N)} nodes and a bottle.`,
+      `Cloth: ${fmt(N)} nodes, ${fmt(SPRINGS)} springs, Verlet integration at 120 Hz, 8 constraint passes.`
+    ][s];
+  }
+
   function draw() {
-    posAttr.needsUpdate = true;
-    geo.computeVertexNormals();
-    ball.visible = sphere.c.z > -1.5;
-    ball.position.copy(sphere.c); ball.scale.setScalar(sphere.r * 0.96);
+    const c = smooth(0, 0.62, p);
+    const mesh = smooth(0.5, 0.7, p);
+    if (!released && p >= 0.74) released = true;
+    if (released && p < 0.5 && !reduce) hold();
+    place(cc, null, c, clothTarget); place(bc, bt, c); place(fc, ft, c);
+    cc.mat.opacity = 1 - mesh * (released ? 1 : 0.7);
+    bc.mat.opacity = 1 - mesh * 0.75;
+    fc.mat.opacity = 1 - mesh * 0.45;
+    cc.mat.visible = cc.mat.opacity > 0.01;
+    clothMat.opacity = mesh; clothMat.transparent = mesh < 1; clothMat.depthWrite = mesh > 0.5;
+    gridMat.opacity = mesh * 0.42;
+    bottleMat.opacity = mesh * 0.32; bottleLines.material.opacity = mesh * 0.3;
+    cloth.visible = grid.visible = mesh > 0.001;
+    posAttr.needsUpdate = true; geo.computeVertexNormals();
+    setState(released ? 2 : mesh > 0.5 ? 1 : 0);
     renderer.render(scene, camera);
   }
+
+  let raf = 0, last = performance.now(), acc = 0, visible = true;
+  const DT = 1 / 120;
   function frame(now) {
     raf = 0;
-    if (!visible || document.hidden || reduce) return;
+    if (!visible || document.hidden) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    fold = Math.min(1, Math.max(0, window.scrollY / (hero.offsetHeight * 0.7)));
-    acc += dt;
-    let n = 0;
+    p = progress();
+    acc += dt; let n = 0;
     while (acc >= DT && n < 4) { step(DT); acc -= DT; n++; }
     if (n === 4) acc = 0;
     draw();
     raf = requestAnimationFrame(frame);
   }
-  function start() { if (!raf && !reduce && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
-  function still() {
-    for (let s = 0; s < 900; s++) step(DT);
-    draw();
-    if (readout) readout.textContent = info('settled under gravity (still frame, reduced motion)');
-  }
-
-  new IntersectionObserver((es) => { visible = es[0].isIntersecting; if (visible) start(); }).observe(host);
-  document.addEventListener('visibilitychange', start);
-  reduceMQ.addEventListener?.('change', (e) => { reduce = e.matches; if (reduce) still(); else start(); });
-  // redraw at the new size whenever the cloth's box changes: rotation, folding or unfolding, window resize
-  let lw = 0, lh = 0, pend = 0;
-  const relayout = () => {
-    pend = 0;
-    const r = host.getBoundingClientRect();
-    if (Math.round(r.width) === lw && Math.round(r.height) === lh) return;
-    lw = Math.round(r.width); lh = Math.round(r.height);
-    layout();
-    if (!reduce) draw();
-  };
+  function wake() { if (!raf && !reduce) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; if (visible) wake(); }).observe(host);
+  document.addEventListener('visibilitychange', wake);
+  // redraw at the new size whenever the canvas box or the pinned block changes
+  let pend = 0;
+  const relayout = () => { pend = 0; placePin(); layout(); draw(); };
   const queue = () => { if (!pend) pend = requestAnimationFrame(relayout); };
-  if ('ResizeObserver' in window) new ResizeObserver(queue).observe(host);
-  window.addEventListener('resize', queue);
-  window.addEventListener('orientationchange', queue);
+  if ('ResizeObserver' in window) { new ResizeObserver(queue).observe(host); if (pin) new ResizeObserver(queue).observe(pin); }
+  addEventListener('resize', queue);
+  addEventListener('orientationchange', queue);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.documentElement.classList.remove('webgl'); });
 
-  if (readout) readout.textContent = info('Verlet integration at 120 Hz');
-  // let the cloth settle before the first frame so it never appears as a flat sheet
-  for (let s = 0; s < 40; s++) step(DT);
+  placePin();
   layout();
-  if (reduce) still(); else { draw(); start(); }
+  if (reduce) {
+    // static fallback: the settled twin, drawn once
+    p = 1; released = true;
+    for (let s = 0; s < 1400; s++) step(DT);
+    draw();
+  } else { p = progress(); draw(); wake(); }
 }
+
+if (renderer && host) init();
+// without WebGL the static drawing stays and the page does not need the scroll run
+else document.documentElement.classList.add('no-webgl');

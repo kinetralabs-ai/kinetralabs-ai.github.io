@@ -570,3 +570,25 @@ section[id] { scroll-margin-top: 60px; }
 
 /* phones: the headline follows the cloth closely */
 @media (max-width: 559px) { .hero > .hero-content { padding-top: 0; } .hero-sim { margin-bottom: -8px; } }
+
+/* HERO RUN: the hero and the strip under it stay pinned for a short run of scroll while the point cloud
+   settles into the twin (js/hero.js). The run is reserved from the first paint and sits below the first
+   screen, so nothing visible moves when the script starts. No run without WebGL or with reduced motion. */
+.hero-pin { position: sticky; top: 0; z-index: 1; background: var(--paper); }
+.hero-runway { height: 0; }
+.js .hero-runway { height: 85vh; height: 85svh; }
+.no-webgl .hero-runway { height: 0; }
+#hero-canvas { touch-action: auto; cursor: default; }
+/* caption under the cloth: what the hero shows now, and the three step marks */
+.sim-cap { position: absolute; left: 0; right: 0; bottom: clamp(6px, 4%, 40px); padding: 0 16px; text-align: center; visibility: hidden; pointer-events: none; }
+.webgl .sim-cap { visibility: visible; }
+.sim-cap .sim-readout { position: static; margin: 0 0 6px; padding: 0; }
+.sim-marks { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 18px; font-size: .84rem; color: var(--grey); }
+.sim-marks ol { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; margin: 0; padding: 0; list-style: none; }
+.sim-marks li { display: flex; gap: 6px; align-items: baseline; }
+.sim-marks li::before { content: "\25CB"; font-size: .8em; }
+.sim-marks li.on { color: var(--black); font-weight: 600; }
+.sim-marks li.on::before { content: "\25CF"; }
+.sim-ill { padding: 1px 8px; border: 1px solid var(--graphite); color: var(--graphite); font-size: .78rem; font-weight: 600; line-height: 1.4; }
+@media (max-width: 559px) { .sim-marks { font-size: .76rem; gap: 2px 10px; } .sim-marks ol { gap: 2px 10px; } .sim-ill { font-size: .7rem; padding: 0 6px; } }
+@media (prefers-reduced-motion: reduce) { .js .hero-runway { height: 0; } }

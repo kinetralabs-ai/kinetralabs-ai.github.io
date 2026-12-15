@@ -12,7 +12,7 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 | `style.css` | All styling (monochrome palette and type are CSS variables at the top) |
 | `js/main.js` | Name toggles and the scroll-driven real2sim pipeline canvas (plain JS) |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
-| `src/hero3d.js` | Source of the 3D hero: live cloth simulation (mass-spring, Verlet), pointer/touch/scroll interaction |
+| `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a cloth and a bottle as you scroll, then the cloth drops under live physics (mass-spring, Verlet). No pointer interaction |
 | `fonts/` | Instrument Sans (SIL OFL, license included) |
 | `vendor/three-LICENSE.txt` | three.js MIT license (three.js is bundled into `js/hero.js`) |
 | `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`). Do not delete |
@@ -32,7 +32,7 @@ npx esbuild@0.28.2 src/hero3d.js --bundle --minify --format=esm --target=es2020 
   --alias:three=./package/build/three.module.js --legal-comments=eof --outfile=js/hero.js
 ```
 
-Behaviour: no WebGL → a static line drawing of the cloth stays. `prefers-reduced-motion` → the cloth settles once and one still frame is drawn; the pipeline shows still images per stage.
+Behaviour: the hero and the strip under it stay pinned for a short scroll run (`.hero-runway`) while the points settle. No WebGL → a static line drawing of the cloth stays and there is no run. `prefers-reduced-motion` → no run; the cloth settles over the bottle once and one still frame is drawn; the pipeline shows still images per stage.
 
 ## Preview locally
 
