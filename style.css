@@ -100,7 +100,7 @@ section[id] { scroll-margin-top: 60px; }
 .webgl .hero-hint { visibility: visible; } /* space kept from the start: no layout shift when WebGL starts */
 
 /* BANDS */
-.band { padding: clamp(72px, 9vw, 120px) 0; }
+.band { padding: clamp(72px, 9vw, 120px) 0 clamp(56px, 6.5vw, 88px); } /* less at the bottom: a section's end and the next one's start no longer add up to an empty band */
 .band.rule-top { border-top: 1px solid var(--rule); padding-top: clamp(80px, 10vw, 120px); }
 .band-head { margin-bottom: 56px; max-width: 760px; }
 
