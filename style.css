@@ -592,3 +592,82 @@ section[id] { scroll-margin-top: 60px; }
 .sim-ill { padding: 1px 8px; border: 1px solid var(--graphite); color: var(--graphite); font-size: .78rem; font-weight: 600; line-height: 1.4; }
 @media (max-width: 559px) { .sim-marks { font-size: .76rem; gap: 2px 10px; } .sim-marks ol { gap: 2px 10px; } .sim-ill { font-size: .7rem; padding: 0 6px; } }
 @media (prefers-reduced-motion: reduce) { .js .hero-runway { height: 0; } }
+
+/* NUMBERS: charts right after the hero. Colour appears only in heatmaps and their scales. */
+.numbers-band { background: var(--white); border-top: 1px solid var(--black); }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.chart { margin: 0; padding: 24px; border: 1px solid var(--rule); background: var(--paper); min-width: 0; }
+.chart-wide { grid-column: 1 / -1; }
+.chart-k { margin: 0 0 6px; font-size: .84rem; font-weight: 600; color: var(--grey); letter-spacing: .02em; text-transform: uppercase; }
+.chart h3 { font-size: 1.25rem; margin-bottom: 18px; }
+.chart figcaption { margin-top: 10px; font-size: .9rem; color: var(--graphite); max-width: 92ch; }
+.chart figcaption a { text-underline-offset: 3px; }
+.solvers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.solver { margin: 0; padding: 16px; background: var(--white); border: 1px solid var(--rule); min-width: 0; }
+.solver h4 { margin: 0 0 12px; font-size: 1.02rem; font-weight: 600; letter-spacing: -.01em; }
+.chart-svg { width: 100%; height: auto; overflow: visible; font-family: var(--font); }
+.chart-svg .t-s { font-size: 10.5px; fill: var(--grey); }
+.chart-svg .t-m { font-size: 12.5px; font-weight: 600; fill: var(--black); }
+.chart-svg .t-in { font-size: 10.5px; fill: var(--black); }
+.chart-svg .t-in.inv { fill: var(--white); }
+.chart-svg .axis { stroke: var(--black); stroke-width: 1; }
+.chart-svg .wall { fill: url(#hatch); stroke: var(--black); stroke-width: 1; }
+.chart-svg .load { stroke: var(--black); stroke-width: 1.4; }
+.chart-svg .load-h, .chart-svg .cyl { fill: var(--black); }
+.chart-svg .stream { fill: none; stroke: rgba(255,255,255,.85); stroke-width: .9; }
+.chart-svg .bar-a { fill: var(--black); }
+.chart-svg .bar-b { fill: var(--black); }
+.chart-svg .bar-r { stroke: var(--black); stroke-width: 1; }
+.chart-svg .bar-p { fill: none; stroke: var(--black); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-svg .s1 { fill: #d4d4d2; } .chart-svg .s2 { fill: #a9a9a7; } .chart-svg .s3 { fill: #555; } .chart-svg .s4 { fill: #111; }
+.chart-svg .stack-m rect, .chart-svg .key rect { stroke: var(--paper); stroke-width: 1; }
+.est-tag { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; margin: 16px 0 0; padding: 3px 10px; background: var(--black); color: var(--white); font-size: .84rem; font-weight: 600; }
+.est-tag span { font-weight: 500; opacity: .85; }
+.est-tag.sch { background: none; color: var(--black); border: 1px dashed var(--black); }
+.metric-table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.metric-table th, .metric-table td { text-align: left; vertical-align: top; padding: 12px 14px 12px 0; border-top: 1px solid var(--rule); }
+.metric-table thead th { font-size: .82rem; color: var(--grey); font-weight: 600; border-top: 0; padding-top: 0; }
+.metric-table tbody th { font-weight: 600; white-space: nowrap; }
+.pending { display: inline-block; padding: 1px 8px; border: 1px dashed var(--black); font-size: .84rem; font-weight: 600; white-space: nowrap; }
+@media (max-width: 1000px) { .solvers { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 860px) { .charts { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .solvers { grid-template-columns: 1fr; }
+  .chart { padding: 18px 14px; }
+  .solver { padding: 12px; }
+  .metric-table thead { display: none; }
+  .metric-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--rule); }
+  .metric-table th, .metric-table td { border: 0; padding: 0; }
+  .metric-table td:nth-of-type(1) { grid-column: 1 / -1; order: 3; color: var(--graphite); }
+  .metric-table td:nth-of-type(2) { grid-column: 1 / -1; order: 4; font-size: .86rem; color: var(--grey); }
+  .metric-table td:nth-of-type(2)::before { content: "Baseline: "; }
+  .metric-table td:nth-of-type(3) { display: none; }
+  .metric-table td:nth-of-type(4) { order: 2; }
+  .metric-table tbody th { order: 1; }
+}
+
+/* hero: strain colour scale, shown once the cloth drops */
+.sim-heat { display: inline-grid; grid-template-columns: auto 120px auto; grid-template-rows: auto auto; align-items: center; gap: 0 8px; margin: 8px auto 0; font-size: .78rem; color: var(--grey); opacity: 0; transition: opacity .6s; font-variant-numeric: tabular-nums; }
+.sim-heat.on { opacity: 1; }
+.sim-heat .heat-name { grid-row: 1 / 3; font-weight: 600; color: var(--black); }
+.sim-heat .heat-bar i { display: block; height: 7px; background: linear-gradient(90deg, #2b3a8f, #2f8fc4, #5fc0a0, #e8c547, #d6452f); }
+.sim-heat .heat-ticks { grid-column: 2; grid-row: 2; display: flex; justify-content: space-between; font-size: .7rem; line-height: 1.4; }
+.sim-heat .heat-live { grid-row: 1 / 3; grid-column: 3; color: var(--black); }
+.solvers { grid-template-columns: repeat(2, 1fr); }
+.chart-svg .cell { stroke: rgba(0,0,0,.25); stroke-width: .4; }
+.chart-svg .grain { stroke: rgba(0,0,0,.35); stroke-width: .5; }
+.chart-svg .support { fill: var(--black); }
+.chart-svg .arrow-w { fill: rgba(255,255,255,.85); }
+.chart-svg .heat-in { fill: none; stroke: #d6452f; stroke-width: 1.4; }
+@media (max-width: 640px) { .solvers { grid-template-columns: 1fr; } }
+.chart-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.chart-split > .chart-k, .chart-split > h3 { grid-column: 1 / -1; }
+.chart-split > .chart-svg { grid-column: 1; grid-row: 3 / span 2; }
+.chart-split > .est-tag { grid-column: 2; margin-top: 0; justify-self: start; }
+.chart-split > figcaption { grid-column: 2; }
+@media (max-width: 860px) { .chart-split { display: block; } }
+@media (max-width: 640px) {
+  .chart-svg .t-s, .chart-svg .t-in { font-size: 12.5px; }
+  .chart-svg .t-m { font-size: 14px; }
+  .numbers-band .wrap { padding: 0 16px; }
+}

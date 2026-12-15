@@ -23,6 +23,8 @@ const pin = document.querySelector('.hero-pin');
 const runway = document.querySelector('.hero-runway');
 const readout = document.getElementById('sim-readout');
 const meter = [...document.querySelectorAll('#sim-meter li')];
+const heatKey = document.getElementById('sim-heat');
+const heatMaxEl = document.getElementById('sim-heat-max');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = matchMedia('(max-width: 800px), (pointer: coarse)').matches;
 
@@ -91,6 +93,14 @@ function init() {
     if (j < CY - 2) add(a, idx(i, j + 2), rest * 2);
   }
   const S = new Float32Array(springs), SPRINGS = S.length / 3;
+  // FEM-style strain field shown on the cloth once it drops: per-node mean stretch of its structural springs
+  const STRUCT = [];
+  for (let s = 0; s < SPRINGS; s++) if (Math.abs(S[s * 3 + 2] - rest) < 1e-6) STRUCT.push(s);
+  const nodeStrain = new Float32Array(N), nodeCount = new Float32Array(N);
+  for (const s of STRUCT) { nodeCount[S[s * 3]]++; nodeCount[S[s * 3 + 1]]++; }
+  const SMAX = 0.06; // top of the colour scale (6 % strain); same scale as the legend in index.html
+  const HEAT = [[43, 58, 143], [47, 143, 196], [95, 192, 160], [232, 197, 71], [214, 69, 47]].map((c) => c.map((v) => Math.pow(v / 255, 2.2)));
+  let strainMax = 0;
   let released = false, time = 0;
   function hold() { pos.set(flat); prev.set(flat); released = false; }
   hold();
@@ -153,6 +163,28 @@ function init() {
   for (let j = 0; j < CY - 1; j++) for (let i = 0; i < CX - 1; i++) { const a = idx(i, j), b = idx(i + 1, j), c = idx(i, j + 1), d = idx(i + 1, j + 1); tri.push(a, c, b, b, c, d); }
   geo.setIndex(tri); geo.computeVertexNormals();
   const clothMat = new MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.9, side: DoubleSide, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const colors = new Float32Array(N * 3).fill(1);
+  const colAttr = new BufferAttribute(colors, 3); geo.setAttribute('color', colAttr);
+  clothMat.vertexColors = true;
+  let heatMix = 0, heatT = 0;
+  function paintStrain(mix) {
+    nodeStrain.fill(0);
+    let mx = 0;
+    for (const s of STRUCT) {
+      const a = S[s * 3], b = S[s * 3 + 1], L = S[s * 3 + 2], ka = a * 3, kb = b * 3;
+      const dx = pos[kb] - pos[ka], dy = pos[kb + 1] - pos[ka + 1], dz = pos[kb + 2] - pos[ka + 2];
+      const e = Math.abs(Math.sqrt(dx * dx + dy * dy + dz * dz) / L - 1);
+      nodeStrain[a] += e; nodeStrain[b] += e;
+    }
+    for (let n = 0; n < N; n++) {
+      const e = nodeStrain[n] / nodeCount[n]; if (e > mx) mx = e;
+      let v = Math.min(1, e / SMAX) * (HEAT.length - 1);
+      const i = Math.min(HEAT.length - 2, v | 0), f = v - i, A = HEAT[i], B = HEAT[i + 1], k = n * 3;
+      for (let c = 0; c < 3; c++) colors[k + c] = 1 + ((A[c] + (B[c] - A[c]) * f) - 1) * mix;
+    }
+    colAttr.needsUpdate = true;
+    return mx;
+  }
   const cloth = new Mesh(geo, clothMat); cloth.frustumCulled = false; scene.add(cloth);
   const lgeo = new BufferGeometry(); lgeo.setAttribute('position', posAttr);
   const lines = [];
@@ -285,6 +317,15 @@ function init() {
     bottleMat.opacity = mesh * 0.32; bottleLines.material.opacity = mesh * 0.3;
     cloth.visible = grid.visible = mesh > 0.001;
     posAttr.needsUpdate = true; geo.computeVertexNormals();
+    const want = released ? 1 : 0;
+    if (want || heatMix) {
+      heatMix = reduce ? want : heatMix + (want - heatMix) * 0.06;
+      if (Math.abs(heatMix - want) < 0.01) heatMix = want;
+      const mx = paintStrain(heatMix);
+      heatT++;
+      if (heatT % 8 === 0 || reduce) { strainMax = mx; if (heatMaxEl) heatMaxEl.textContent = (mx * 100).toFixed(1); }
+    }
+    if (heatKey) heatKey.classList.toggle('on', released);
     setState(released ? 2 : mesh > 0.5 ? 1 : 0);
     renderer.render(scene, camera);
   }

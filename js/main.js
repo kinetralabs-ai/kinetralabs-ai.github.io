@@ -79,7 +79,7 @@
   var HINTS = [
     'Video frames are the input',
     'Point cloud and camera path from SLAM',
-    'Deformable cloth. Drag across it to push the sphere',
+    'Strain field on a deformable cloth. Drag across it to push the sphere',
     'Parallel randomized rollouts'
   ];
 
@@ -454,15 +454,43 @@
     ctx.fillText(tc, ix + iw - ctx.measureText(tc).width, iy + ih + 21);
   }
 
+  /* FEM-style strain field: each cloth cell is filled by the mean stretch of its four springs, read on the colour
+     scale drawn at the right. Every number shown is computed live from this browser simulation; nothing is a
+     benchmark. The heatmap is the only place colour is used on the canvas. */
+  var HEAT = [[43, 58, 143], [47, 143, 196], [95, 192, 160], [232, 197, 71], [214, 69, 47]];
+  var SMAX = 0.06; // top of the colour scale: 6 % engineering strain
+  function heat(v, al) {
+    v = Math.max(0, Math.min(1, v)) * (HEAT.length - 1);
+    var i = Math.min(HEAT.length - 2, v | 0), f = v - i, A = HEAT[i], B = HEAT[i + 1];
+    return 'rgba(' + Math.round(A[0] + (B[0] - A[0]) * f) + ',' + Math.round(A[1] + (B[1] - A[1]) * f) + ',' + Math.round(A[2] + (B[2] - A[2]) * f) + ',' + al + ')';
+  }
+  function edgeStrain(i, j) {
+    var dx = px[j] - px[i], dy = py[j] - py[i];
+    return Math.abs(Math.sqrt(dx * dx + dy * dy) / clothSpacing - 1);
+  }
+  var strainMax = 0, strainMean = 0, statT = 0;
   function drawCloth(a) {
-    var i, c;
-    // springs coloured by strain (drawn first; the sphere sits in front)
-    ctx.lineWidth = 1.1;
+    var i, c, r, sMax = 0, sSum = 0, cells = 0;
+    // filled cells (the field), then a faint mesh on top, then the sphere in front
+    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
+      i = r * COLS + c;
+      var e = (edgeStrain(i, i + 1) + edgeStrain(i + COLS, i + COLS + 1) + edgeStrain(i, i + COLS) + edgeStrain(i + 1, i + COLS + 1)) / 4;
+      if (e > sMax) sMax = e; sSum += e; cells++;
+      ctx.fillStyle = heat(e / SMAX, 0.92 * a);
+      ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); ctx.lineTo(px[i + COLS + 1], py[i + COLS + 1]); ctx.lineTo(px[i + COLS], py[i + COLS]); ctx.closePath();
+      ctx.fill();
+    }
+    ctx.lineWidth = 0.6; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
     for (i = 0; i < N; i++) {
       c = i % COLS;
-      if (c < COLS - 1) seg(i, i + 1);
-      if (i + COLS < N) seg(i, i + COLS);
+      if (c < COLS - 1) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); }
+      if (i + COLS < N) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + COLS], py[i + COLS]); }
     }
+    ctx.stroke();
+    // readouts refresh a few times a second so they can be read
+    statT += 1 / 60;
+    if (statT > 0.25 || !strainMax) { statT = 0; strainMax = sMax; strainMean = cells ? sSum / cells : 0; }
     // ball (collider)
     var gr = ctx.createLinearGradient(ball.x - ball.r, ball.y - ball.r, ball.x + ball.r, ball.y + ball.r);
     gr.addColorStop(0, '#d6d6d6');
@@ -471,19 +499,40 @@
     // pins
     ctx.fillStyle = '#fff';
     for (i = 0; i < COLS; i++) if (isPinned(i)) { ctx.beginPath(); ctx.arc(px[i], py[i], 2.6, 0, 6.283); ctx.fill(); }
-    // equation tag
-    ctx.fillStyle = white(0.65 * a);
-    ctx.font = '500 13px "Instrument Sans", system-ui, sans-serif';
-    if (W < 520) return;
-    ctx.textAlign = 'right';
-    ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
+    drawHeatLegend(a);
+    drawClothStats(a);
+  }
+  function drawHeatLegend(a) {
+    var narrow = W < 520, bw = 10, bh = Math.min(H * 0.46, 180), bx = W - (narrow ? 34 : 54), by = (H - bh) / 2 + (narrow ? 10 : 0);
+    for (var y = 0; y < bh; y++) { ctx.fillStyle = heat(1 - y / bh, a); ctx.fillRect(bx, by + y, bw, 1.2); }
+    ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1; ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+    ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif'; ctx.fillStyle = white(0.8 * a); ctx.textAlign = 'left';
+    var ticks = [0, 0.02, 0.04, 0.06];
+    for (var k = 0; k < ticks.length; k++) {
+      var ty = by + bh - ticks[k] / SMAX * bh;
+      ctx.fillRect(bx + bw + 1, ty - 0.5, 4, 1);
+      ctx.fillText(Math.round(ticks[k] * 100) + (narrow ? '' : ' %'), bx + bw + 7, ty + 4);
+    }
+    // live maximum, marked on the scale
+    var my = by + bh - Math.min(1, strainMax / SMAX) * bh;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(bx - 2, my); ctx.lineTo(bx - 8, my - 4); ctx.lineTo(bx - 8, my + 4); ctx.closePath(); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillStyle = white(0.8 * a);
+    ctx.fillText(narrow ? 'ε %' : 'strain ε', bx + bw / 2 + (narrow ? 4 : 6), by - 10);
     ctx.textAlign = 'left';
   }
-  function seg(i, j) {
-    var dx = px[j] - px[i], dy = py[j] - py[i];
-    var strain = Math.min(1, Math.abs(Math.sqrt(dx * dx + dy * dy) / clothSpacing - 1) * 6);
-    ctx.strokeStyle = 'rgba(255,255,255,' + (0.4 + strain * 0.6) + ')'; // brighter = more stretched
-    ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[j], py[j]); ctx.stroke();
+  function drawClothStats(a) {
+    var narrow = W < 520, x = 16, y = H - (narrow ? 60 : 66), lh = narrow ? 14 : 16;
+    ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px "Instrument Sans", system-ui, sans-serif';
+    ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
+    var springs = (COLS - 1) * ROWS + COLS * (ROWS - 1);
+    ctx.fillText(N + ' nodes · ' + springs + ' springs · ' + (COLS - 1) * (ROWS - 1) + ' cells', x, y);
+    ctx.fillText('Verlet · Δt = 1/60 s · 4 constraint passes · g = 900 px/s²', x, y + lh);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('ε max ' + (strainMax * 100).toFixed(1) + ' %   ·   ε mean ' + (strainMean * 100).toFixed(2) + ' %', x, y + lh * 2);
+    if (narrow) return;
+    ctx.fillStyle = white(0.6 * a); ctx.textAlign = 'right';
+    ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
+    ctx.textAlign = 'left';
   }
 
   function drawRollout(a) {

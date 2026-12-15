@@ -23,6 +23,8 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 - Monochrome only: paper `#eeeeec`, white, black, greys. No gradients, glow, logo symbols, orbit or infinity shapes.
 - Wordmark: the official vector from the brand identity work (`kinetralabs-wordmark-small-currentcolor.svg`), inlined once as `<symbol id="kl-wordmark">` in `index.html` and reused in the header and footer with `<use>`. It draws in `currentColor`; "labs" is the same colour at 56% opacity. To update it, replace the paths inside that symbol. No font is used for the wordmark.
 - Copy rule: nothing about customers, results, funding, partners, founders or numbers until it is real.
+- Colour exception: heatmaps (strain/stress/flow fields) and their colour scales may use the blue-to-red scale defined in `js/main.js` (`HEAT`), `src/hero3d.js` and the `#numbers` charts. Everything else stays monochrome.
+- `#numbers` charts: chart A carries a literature-based *theoretical estimate* (labelled, with citation). Charts B and C are schematic with no values until the team publishes measured figures.
 
 ## Rebuild the 3D hero
 
