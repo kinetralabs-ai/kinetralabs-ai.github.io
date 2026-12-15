@@ -659,7 +659,7 @@ section[id] { scroll-margin-top: 60px; }
 @media (max-width: 640px) {
   .chart-svg .t-s, .chart-svg .t-in { font-size: 12.5px; }
   .chart-svg .t-m { font-size: 14px; }
-  .numbers-band .wrap { padding: 0 16px; }
+  .numbers-band .wrap { padding: 0 20px; }
 }
 
 /* platform: local uncertainty computed with every simulation */
@@ -745,7 +745,7 @@ section[id] { scroll-margin-top: 60px; }
    SIDE BY SIDE: src/hero3d.js fits the scene into the part of the canvas right of the text column
    (--sim-fade) and the caption is centred under the scene (--sim-safe-l). */
 @media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
-  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px)); mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px)); }
+  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 48px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 48px), transparent 100%); }
   .sim-cap { left: var(--sim-safe-l, 0px); }
 }
 @media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {

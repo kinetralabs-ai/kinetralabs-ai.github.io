@@ -320,8 +320,9 @@ function init() {
     const stacked = textR < cr.left + 8;
     let safe;
     if (stacked) {
-      const ins = Math.min(28, W * 0.05);
-      safe = { x: ins, y: H * 0.1, w: W - ins * 2, h: H * 0.8 };
+      // clear of the faded edges (style.css masks 12 % top, 16 % bottom, 8 % at the sides)
+      const ins = Math.max(16, W * 0.09);
+      safe = { x: ins, y: H * 0.1, w: W - ins * 2, h: H * 0.72 };
     } else {
       const left = Math.min(W * 0.55, Math.max(0, textR - cr.left + Math.max(32, W * 0.04)));
       let bottom = H - 8;
