@@ -153,8 +153,9 @@ section[id] { scroll-margin-top: 60px; }
 .js .step + .step { margin-top: -40vh; } /* overlap: see pickStep in main.js */
 .js .step:first-child { min-height: 116vh; }
 .js .step:last-child { min-height: 96vh; }
-.js .step-in { position: sticky; top: calc(50vh + 30px); transform: translateY(-50%); padding: 28px 0; }
-.js .step:first-child { padding-top: 180px; } /* room for the half-height lift before step 1 pins */
+.js .step-in { position: sticky; top: calc(50vh - min(38vh, 320px) + 30px + 176px); padding: 0 0 28px; } /* a fixed slot under the stage index */
+.js .step:first-child { padding-top: 176px; } /* step 1 starts below the index before it pins */
+.js .step-head { display: none; } /* the index names the stage on wide screens */
 .step-head { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--white); font-weight: 600; margin-bottom: 12px; display: inline-flex; align-items: center; gap: 12px; }
 .step-head .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--white); font-size: .85rem; }
 .step.active .step-head .num { background: var(--white); color: var(--black); }
@@ -274,8 +275,6 @@ section[id] { scroll-margin-top: 60px; }
   .for-note { grid-column: 1; }
 }
 @media (max-width: 560px) {
-  .for-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
-  .for-list li:not(:last-child)::after { content: none; }
   .for-list li { white-space: nowrap; }
 }
 @media (max-width: 380px) {
@@ -379,6 +378,7 @@ section[id] { scroll-margin-top: 60px; }
   .pipe { --frame-h: min(40vh, 66vw); }
   .js .step, .js .step:first-child, .js .step:last-child { min-height: 90vh; padding: 0; }
   .js .step-in { top: calc(60px + 12px + var(--frame-h) + 32px); transform: none; padding: 0 0 24px; }
+  .js .step-head { display: inline-flex; }
 }
 @media (max-width: 359px) {
   .nav .brand .wordmark { height: 16px; }
@@ -529,7 +529,7 @@ section[id] { scroll-margin-top: 60px; }
 .pipe-index-wrap { grid-column: 2; grid-row: 1; align-self: stretch; pointer-events: none; display: none; }
 .js .pipe-index-wrap { display: block; }
 .pipe-index { position: sticky; top: calc(50vh - min(38vh, 320px) + 30px); z-index: 2; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; pointer-events: auto; }
-.pipe-index button { font: inherit; font-size: .92rem; font-weight: 500; color: #8f8f8f; background: none; border: 0; padding: 4px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; text-align: left; transition: color .3s; }
+.pipe-index button { font: inherit; font-size: .95rem; font-weight: 500; color: #a3a3a3; background: none; border: 0; padding: 4px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; text-align: left; transition: color .3s; }
 .pipe-index button:hover { color: var(--white); }
 .pipe-index button.on { color: var(--white); }
 .pipe-index .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid currentColor; font-size: .72rem; }
@@ -538,14 +538,19 @@ section[id] { scroll-margin-top: 60px; }
   .js .pipe-index-wrap { display: none; }
   .pipe-steps, .pipe-stage { grid-column: auto; grid-row: auto; }
 }
-@media (max-height: 520px) and (min-width: 560px) and (orientation: landscape) { .pipe-steps { grid-column: 2; grid-row: 1; } .pipe-stage { grid-column: 1; grid-row: 1; } }
+@media (max-height: 520px) and (min-width: 560px) and (orientation: landscape) {
+  .pipe-steps { grid-column: 2; grid-row: 1; } .pipe-stage { grid-column: 1; grid-row: 1; }
+  .js .step-head { display: inline-flex; }
+  .js .step-in { top: 84px; } .js .step:first-child { padding-top: 0; }
+}
 
 /* PROBLEM on wide screens: "Why now" becomes the left column's pull-out, the body sits under the lead */
 @media (min-width: 1101px) {
   #problem > .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 64px; }
   #problem .band-head, #problem .gap { grid-column: 1 / -1; }
   #problem .problem-body { grid-column: 2; grid-row: 2; margin-left: 0; }
-  #problem .why-now { grid-column: 1; grid-row: 2; margin: 0; max-width: 30ch; padding-top: 16px; border-top: 1px solid var(--black); font-size: 1.3rem; line-height: 1.45; color: var(--black); }
+  #problem .why-now { grid-column: 1; grid-row: 2; margin: 0; max-width: 30ch; padding-top: 16px; border-top: 1px solid var(--black); font-size: 1.125rem; line-height: 1.55; color: var(--graphite); }
+  #problem .why-now strong { color: var(--black); }
 }
 
 /* MENU panel: full-strength links and the email action at the bottom */
@@ -559,3 +564,6 @@ section[id] { scroll-margin-top: 60px; }
 /* single-column hero 600-719: a little air between the header and the cloth */
 @media (min-width: 600px) and (max-width: 719px) and (max-aspect-ratio: 4/5) { .hero-sim { margin-top: 28px; } }
 #applications { padding-bottom: clamp(64px, 7vw, 96px); }
+
+/* hero readout: centred under the cloth it describes */
+.sim-readout { left: 0; right: 0; max-width: none; text-align: center; padding: 0 16px; }
