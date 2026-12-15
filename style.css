@@ -748,7 +748,7 @@ section[id] { scroll-margin-top: 60px; }
    (--sim-fade) and the caption is centred under the scene (--sim-safe-l). */
 @media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
   #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); mask-composite: intersect; }
-  .sim-cap { left: var(--sim-safe-l, 0px); }
+  .sim-cap { left: var(--sim-safe-l, 0px); right: max(28px, calc((100vw - var(--max)) / 2 + 28px)); padding-right: 0; }
 }
 @media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
   .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; min-height: 0; }
@@ -870,7 +870,7 @@ td, th { text-wrap: pretty; }
 @media (min-width: 761px) { .team-lead .team-photo { position: sticky; top: 88px; } }
 /* phones: the six solver cards as a swipeable row (one card and the edge of the next), not 3.5 screens of stack */
 @media (max-width: 640px) {
-  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 84%; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 0 20px 12px; scroll-padding: 0 20px; scrollbar-width: thin; }
+  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 86%; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 14px 12px; scroll-padding: 0 14px; scrollbar-width: thin; }
   .solver { scroll-snap-align: start; align-self: start; }
 }
 /* side by side: step marks and the strain scale share one row under the scene */
@@ -910,7 +910,7 @@ td, th { text-wrap: pretty; }
   .solvers { padding-bottom: 4px; scrollbar-width: none; }
   .solvers::-webkit-scrollbar { display: none; }
   .solver { align-self: stretch; }
-  .solver.gl-on .heat-cv { aspect-ratio: 5 / 4; }
+  .solver.gl-on .heat-cv { aspect-ratio: 3 / 2; }
   .pager { display: flex; gap: 6px; justify-content: center; margin: 10px 0 0; }
   .pager i { display: block; width: 14px; height: 2px; background: var(--rule); }
   .pager i.on { background: var(--black); }

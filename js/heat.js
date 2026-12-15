@@ -100,7 +100,7 @@
       for (k = 0; k <= nA; k++) { var th = toe + (sh - toe) * k / nA; poly.push([Rc * Math.cos(th), Rc * Math.sin(th), 1]); }
       for (k = 1; k < 12; k++) poly.push([S[0] + (T[0] - S[0]) * k / 12, S[1] + (T[1] - S[1]) * k / 12, 2]);
       var G = [0, 0]; poly.forEach(function (p) { G[0] += p[0] / poly.length; G[1] += p[1] / poly.length; });
-      var loops = [1, 0.73, 0.46, 0.2].map(function (q) {
+      var loops = [1, 0.8, 0.6, 0.4, 0.2].map(function (q) {
         var P = poly.map(function (p) { return [G[0] + (p[0] - G[0]) * q, G[1] + (p[1] - G[1]) * q, p[2]]; });
         var tau = [0], tot = 0;
         for (var i = 0; i < P.length; i++) {
@@ -121,11 +121,13 @@
         return clamp(0.1 + 0.72 * Math.exp(-dt * dt / 0.28) + 0.35 * depth, 0, 1);
       }
       return {
-        cam: { t: [0, -0.05, 0], d: 4.2, pitch: 0.18, yaw: 0.5 }, still: 3,
+        cam: { t: [0, -0.05, 0], d: 4.2, pitch: 0.12, yaw: 0.2 }, still: 3,
         stat: function (out) {
           grid(out, 72, 4, function (u, v) { var th = -Math.PI + TAU * u; return [R * Math.cos(th), R * Math.sin(th), Z0 + (Z1 - Z0) * v]; },
             function (u) { return wear(-Math.PI + TAU * u); }, { cull: 1, gs: [36, 4] });
-          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: PALE, flip: 1 });
+          grid(out, 72, 1, function (u, v) { var th = -Math.PI + TAU * u, r = R * v; return [r * Math.cos(th), r * Math.sin(th), Z0]; }, null, { col: [1.18, 1.18, 1.16], flip: 1 });
+          var rim = []; for (var k = 0; k <= 96; k++) rim.push([R * Math.cos(TAU * k / 96), R * Math.sin(TAU * k / 96), Z1]);
+          polyline(out, rim, [0, 0, 0, 0.6]);
           out.shadow.push({ c: [0, -1.07, 0], rx: 1.05, rz: 0.85, a: 0.2 });
         },
         build: function (t, ld, out, eye) {
@@ -139,7 +141,7 @@
             quad(out, p(r1, w, Z1), p(r0, w, Z1), p(r0, w, Z0), p(r1, w, Z0), INK);
             quad(out, p(r0, -w, Z1), p(r0, w, Z1), p(r1, w, Z1), p(r1, -w, Z1), STEEL);
           }
-          var zs = [-0.45, -0.15, 0.15, 0.45];
+          var zs = [-0.5, -0.25, 0, 0.25, 0.5];
           for (q = 0; q < loops.length; q++) {
             L = loops[q];
             for (var zl = 0; zl < zs.length; zl++) for (var b = 0; b < L.n; b++) {
@@ -147,10 +149,10 @@
               sph(out, [xy[0], xy[1], zs[zl]], rb, force(xy[0], xy[1]));
             }
           }
-          for (b = 0; b < 6; b++) { // cascade from the shoulder onto the toe
-            var u = (t * 0.3 + b / 6) % 1, x0 = S[0] - 0.1, y0 = S[1] + 0.02, x1 = T[0] + 0.2, y1 = T[1] + 0.22;
+          for (b = 0; b < 10; b++) { // cascade from the shoulder onto the toe
+            var u = (t * 0.3 + b / 10) % 1, x0 = S[0] - 0.1, y0 = S[1] + 0.02, x1 = T[0] + 0.2, y1 = T[1] + 0.22;
             var x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u + 0.42 * Math.sin(Math.PI * u) * (1 - u * 0.5);
-            sph(out, [x, y, (b % 3 - 1) * 0.3], rb, 0.1 + 0.6 * u * u);
+            sph(out, [x, y, ((b * 7) % 5 - 2) * 0.22], rb, 0.1 + 0.6 * u * u);
           }
         }
       };
@@ -159,24 +161,24 @@
     /* Excavator bucket: a slow cut and curl into the soil and back. Grains by contact force
        (highest at the cutting edge), shell by stress (towards the tooth), grains pushed aside. */
     bucket: function () {
-      var r = 0.085, sp = 0.17, Zh = 0.42, C = [0.2, 0.62], RB = 0.56, a0 = -2.36, a1 = 0.1, n = 20;
+      var r = 0.064, sp = 0.128, Zh = 0.42, C = [0.2, 0.62], RB = 0.56, a0 = -2.36, a1 = 0.1, n = 20;
       var tip0 = [C[0] + RB * Math.cos(a0), C[1] + RB * Math.sin(a0)], bed = [], heap = [], layer, x, z;
-      for (layer = 0; layer < 3; layer++) {
+      for (layer = 0; layer < 4; layer++) {
         var y = r + layer * sp * 0.82;
         for (x = -1.7 + (layer % 2) * sp / 2; x < 1.7; x += sp) for (z = -0.5 + (layer % 2) * sp / 2; z <= 0.5; z += sp) {
-          if (layer === 2 && x > tip0[0] - 0.05) continue;
+          if (layer >= 2 && x > tip0[0] - 0.05) continue;
           if (Math.hypot(x - C[0], y - C[1]) < RB + r && x > tip0[0] - 0.05) continue;
-          bed.push([x, y, z]);
+          if (z <= 0.03) bed.push([x, y, z]); // section view: the near half of the bed is cut away
         }
       }
       for (var hx = tip0[0] + 0.12; hx < C[0] + 0.45; hx += sp) for (var hy = C[1] - RB + r + 0.02; hy < C[1] - 0.02; hy += sp * 0.85) {
         if (Math.hypot(hx - C[0], hy - C[1]) > RB - r - 0.01) continue;
         if (hy > tip0[1] + 0.32 + (hx - tip0[0]) * 0.1) continue;
-        for (var hz = -0.34; hz <= 0.35; hz += sp) heap.push([hx, hy, hz, Math.hypot(hx - tip0[0], hy - tip0[1])]);
+        for (var hz = -0.34; hz <= 0.35; hz += sp) if (hz <= 0.03) heap.push([hx, hy, hz, Math.hypot(hx - tip0[0], hy - tip0[1])]);
       }
       var P = 9;
       return {
-        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.42, yaw: 0.5, zoom: 1.2 }, still: 4.5,
+        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.3, yaw: 0.34, zoom: 1.2 }, still: 4.5,
         stat: function (out) { out.shadow.push({ c: [0, 0, 0], rx: 1.95, rz: 0.78, a: 0.12 }); },
         build: function (t, ld, out) {
           var p = 0.5 - 0.5 * Math.cos(TAU * t / P), dx = -0.13 * p, dy = -0.05 * Math.sin(Math.PI * p), ph = -0.28 * sstep(0.3, 1, p);
@@ -198,16 +200,23 @@
             top.push(pt1); bot.push(pt2);
             ss.push(clamp(0.1 + 0.9 * Math.pow(1 - i / n, 1.8) * (0.45 + 0.55 * pen), 0, 1));
           }
-          strip(out, top, bot, function (i, d) { return ss[i] * (0.9 + 0.1 * d); }, -Zh, Zh, 4, 2);
+          strip(out, top, bot, function (i, d) { return ss[i] * (0.9 + 0.1 * d); }, -Zh, 0.06, 4, 2);
           out.peak = Math.max(out.peak, ss[0]);
+          var tg = [Math.sin(a0), -Math.cos(a0)], nm = [Math.cos(a0), Math.sin(a0)];
+          [-0.32, -0.11].forEach(function (zt) { // teeth along the cutting edge
+            box(out, -0.02, 0.15, 0, 0.045, zt - 0.04, zt + 0.04, INK, function (q) {
+              var w = 1 - 0.55 * clamp(q[0] / 0.15, 0, 1), y = q[1] * w;
+              return xf([tip0[0] + q[0] * tg[0] + y * nm[0], tip0[1] + q[0] * tg[1] + y * nm[1], zt + (q[2] - zt) * w]);
+            });
+          });
           var e = [C[0] + RB * Math.cos(a1), C[1] + RB * Math.sin(a1)];
-          box(out, e[0], e[0] + 0.05, e[1], e[1] + 0.42, -Zh, Zh, INK, xf);
+          box(out, e[0], e[0] + 0.05, e[1], e[1] + 0.42, -Zh, 0.06, INK, xf);
           box(out, e[0] - 0.05, e[0] + 0.65, e[1] + 0.36, e[1] + 0.48, -0.09, 0.09, STEEL, xf);
           var side = [tip0]; for (i = 0; i <= n; i++) { var aa = a0 + (a1 - a0) * i / n; side.push([C[0] + RB * Math.cos(aa), C[1] + RB * Math.sin(aa)]); }
           side.push([e[0], e[1] + 0.42]);
           var cx = 0, cy = 0; side.forEach(function (q) { cx += q[0] / side.length; cy += q[1] / side.length; });
           grid(out, side.length - 1, 1, function (u, v) { var q = side[Math.round(u * (side.length - 1))]; return xf([cx + (q[0] - cx) * v, cy + (q[1] - cy) * v, -Zh]); }, null, { col: SIDE });
-          polyline(out, side.concat([tip0]).map(function (q) { return xf([q[0], q[1], Zh]); }), [0, 0, 0, 0.5]);
+          polyline(out, side.concat([tip0]).map(function (q) { return xf([q[0], q[1], 0.061]); }), [0, 0, 0, 0.7]);
         }
       };
     },
@@ -254,7 +263,7 @@
       var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
       var grains = [];
       for (i = 0; i < 26; i++) {
-        var r = 0.05 + rnd() * 0.07, gx = rnd(), gz = -Z + 0.1 + rnd() * (2 * Z - 0.2), dr = clamp(u(2 * r) / u(0.24) * 0.95, 0.05, 1);
+        var r = 0.05 + rnd() * 0.07, gx = rnd(), gz = -Z + 0.1 + rnd() * (2 * Z - 0.2), dr = clamp(u(r) / 0.5, 0.05, 1);
         grains.push([r, gx, gz, dr, rnd()]);
       }
       var tr = [];
@@ -401,9 +410,10 @@
     'float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
     'void main(){if(abs(vW.x)>uClipX)discard;vec3 N=normalize(vN);vec3 V=normalize(uEye-vW);float ndv=dot(N,V);' +
     'bool cull=mod(vF,2.)>.5;bool deco=vF<1.5;bool sph=vF>3.5;if(cull&&ndv>0.)discard;if(ndv<0.){N=-N;ndv=-ndv;}' +
-    'float k=uConv;float s=vS;float res=mix(.25,1.,k*k);' +
-    'if(k<1.&&vC.r<0.){vec2 cell=sph?vG:floor(vG*res);float nz=hs(cell)-.5;float lev=mix(3.,40.,k*k);s=mix(.18,s,smoothstep(0.,.85,k))+nz*.55*(1.-k);s=floor(clamp(s,0.,1.)*lev+.5)/lev;}' +
-    'vec3 base=vC.r>=0.?vC:texture(uMap,vec2(clamp(s,0.,1.)*.996+.002,.5)).rgb;' +
+    'float k=uConv;float s=vS;float res=1.;' +
+    'if(k<1.&&vC.r<0.){vec2 cell=sph?vG:floor(vG);float nz=hs(cell)-.5;float r=1.-k;s=mix(.1,s,smoothstep(.08,.92,k))+nz*.34*r*r;}' +
+    'vec3 hc=texture(uMap,vec2(clamp(s,0.,1.)*.996+.002,.5)).rgb;' +
+    'vec3 base=vC.r>=0.?vC:mix(vec3(.86,.86,.84),hc,smoothstep(.02,.38,k));' +
     'float lam=max(dot(N,uL),0.);vec3 c=base*(vC.r>=0.?.5+.55*lam:.76+.3*lam);' +
     'float rim=pow(1.-ndv,3.);c+=rim*(sph?.18:.14)*(1.-c);vec3 H=normalize(uL+V);c+=pow(max(dot(N,H),0.),48.)*(sph?.14:.07);' +
     'if(deco&&vC.r<0.){float lum=dot(base,vec3(.299,.587,.114));vec3 lc=lum>.68?vec3(0.):vec3(1.);' +
