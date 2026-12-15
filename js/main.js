@@ -331,7 +331,7 @@
      up clear of the crate is read from the simulated cloth, not scripted. */
   var TC = 8, TR = 6, TN = TC * TR, EP = 6.5, NENV = 6;
   var envs = [];
-  for (var ek = 0; ek < NENV; ek++) envs.push({ x: new Float32Array(TN), y: new Float32Array(TN), ox: new Float32Array(TN), oy: new Float32Array(TN), t: -ek * 0.8, ep: 0, held: false, res: '', judged: false, cx: 0, lift: 0.15, dx: 0.28, gl: [0, 0], gr: [0, 0] });
+  for (var ek = 0; ek < NENV; ek++) envs.push({ x: new Float32Array(TN), y: new Float32Array(TN), ox: new Float32Array(TN), oy: new Float32Array(TN), t: 0, ep: 0, held: false, res: '', judged: false, cx: 0, lift: 0.15, dx: 0.28, gl: [0, 0], gr: [0, 0] });
   function hash1(n) { var h = Math.sin(n * 127.1 + 311.7) * 43758.5453; return h - Math.floor(h); }
   function envLayout(e, asp) {
     var top = asp * 0.4, tableY = asp * 0.8, x0 = 0.34 + e.cx; // asp is TASP
@@ -779,7 +779,8 @@
     var P = panelLayout(), k, i;
     for (k = 0; k < NENV; k++) {
       var L = panelRect(k, P), e = envs[k], asp = TASP, B = sceneBox(L);
-      if (!e.ep) envReset(e, k, asp);
+      // first draw: each copy is run ahead to its own point in the episode, so the six differ from the start
+      if (!e.ep) { envReset(e, k, asp); for (var q = 0, n = Math.round(k / NENV * EP * 60); q < n; q++) envStep(e, k, 1 / 60, asp); }
       var Lo = envLayout(e, asp), U = B.U;
       var X = function (x) { return B.x + x * U; }, Y = function (y) { return B.y + y * U; };
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
@@ -812,7 +813,7 @@
       drawArm(X(SHL), Y(SHY), X(e.gl[0]), Y(e.gl[1]), U * 0.6, -1, closed, a, U);
       drawArm(X(SHR), Y(SHY), X(e.gr[0]), Y(e.gr[1]), U * 0.6, 1, closed, a, U);
       ctx.restore();
-      ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
+      ctx.fillStyle = white(0.85); ctx.textAlign = 'left'; // labels at full strength from the first frame (AA on the dark panel)
       var fs = L.w < 170 ? 10.5 : 12;
       ctx.font = '500 ' + fs + 'px "Instrument Sans", system-ui, sans-serif';
       var tag = 'env ' + (k + 1) + ' · episode ' + e.ep;
@@ -821,7 +822,7 @@
       if (e.res) {
         var w0 = ctx.measureText(tag).width;
         ctx.font = (e.res === 'placed' ? '500 ' : '700 ') + fs + 'px "Instrument Sans", system-ui, sans-serif';
-        ctx.fillStyle = white((e.res === 'placed' ? 0.6 : 1) * a);
+        ctx.fillStyle = white(e.res === 'placed' ? 0.7 : 1);
         ctx.fillText(' · ' + e.res, L.x + 8 + w0, L.y + fs + 5);
       }
     }
