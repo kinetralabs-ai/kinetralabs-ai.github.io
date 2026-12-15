@@ -230,14 +230,15 @@
             var a = a0 + (a1 - a0) * i / n;
             var pt1 = xf([C[0] + RB * Math.cos(a), C[1] + RB * Math.sin(a), 0]), pt2 = xf([C[0] + (RB + 0.045) * Math.cos(a), C[1] + (RB + 0.045) * Math.sin(a), 0]);
             top.push(pt1); bot.push(pt2);
-            ss.push(clamp(0.12 + 0.82 * Math.pow(1 - i / n, 1.1) * (0.35 + 0.65 * pen * pen), 0, 1)); // highest at the lip, falling off along the shell bottom toward the back wall
+            ss.push(clamp(0.12 + 0.82 * Math.pow(1 - i / n, 0.8) * (0.35 + 0.65 * pen * pen), 0, 1)); // highest at the lip, falling off along the shell bottom toward the back wall
           }
           strip(out, top, bot, function (i, d) { return ss[i] * (0.9 + 0.1 * d); }, -Zh, 0.06, 4, 2);
           [0.062, -Zh - 0.002].forEach(function (zo) { polyline(out, bot.map(function (q) { return [q[0], q[1], zo]; }), [0, 0, 0, 0.7]); }); // outer edge of the shell, so it reads apart from the grains
-          out.peak = Math.max(out.peak, ss[0]);
+          out.peak = Math.max(out.peak, Math.min(1, ss[0] + 0.04)); // the teeth (below) are the hottest point
           var tg = [Math.sin(a0), -Math.cos(a0)], nm = [Math.cos(a0), Math.sin(a0)];
+          var toothC = cmap(Math.min(1, ss[0] + 0.04)); // the teeth carry the cutting load: the hottest point of the card
           [-0.32, -0.11].forEach(function (zt) { // teeth along the cutting edge
-            box(out, -0.02, 0.15, 0, 0.045, zt - 0.04, zt + 0.04, INK, function (q) {
+            box(out, -0.02, 0.15, 0, 0.045, zt - 0.04, zt + 0.04, toothC, function (q) {
               var w = 1 - 0.55 * clamp(q[0] / 0.15, 0, 1), y = q[1] * w;
               return xf([tip0[0] + q[0] * tg[0] + y * nm[0], tip0[1] + q[0] * tg[1] + y * nm[1], zt + (q[2] - zt) * w]);
             });
