@@ -66,7 +66,13 @@
     }
   }
 
-  /* ---------- Pipeline canvas ---------- */
+  /* ---------- Pipeline canvas ----------
+     One tabletop, kept the same through all four stages: a cloth draped over a crate, a soft sponge and a few loose
+     beads on a table, seen by one camera with one framing. Real draws it as a greyscale video frame, Reconstruct as
+     the camera path and a point cloud that fills in, Simulate runs it as physics (a two-arm robot lifts the cloth off
+     the crate, then picks up the sponge and wipes the beads off the table), Train runs six copies of it.
+     World units: y up, the table top at y = 0, z going into the scene; drawn in an oblique view (depth goes up and
+     to the right). Every number drawn is computed live from this browser simulation; nothing is a benchmark. */
   var canvas = document.getElementById('pipe-canvas');
   if (!canvas) return;
   var ctx = canvas.getContext('2d');
@@ -78,25 +84,21 @@
   var LABELS = ['Real', 'Reconstruct', 'Simulate', 'Train'];
   var HINTS = [
     'Handheld video of one tabletop: a cloth over a crate, a sponge, loose beads',
-    'SLAM camera path, then Gaussian splats of the same tabletop',
-    'The same objects, now physical. Drag to lift the cloth, press the sponge, scatter the beads',
+    'Camera path from the video, then a point cloud of the same tabletop that fills in, each object separated',
+    'The same tabletop, simulated: the robot lifts the cloth off the crate, then picks up the sponge and wipes the beads off',
     'A two-arm robot learns to move the cloth, in parallel copies of the same scene'
   ];
-
-  var COLS = 22, ROWS = 14, N = COLS * ROWS;
-  var px = new Float32Array(N), py = new Float32Array(N);
-  var ox = new Float32Array(N), oy = new Float32Array(N); // previous (Verlet)
   var W = 0, H = 0, dpr = 1;
-  var stage = -1, stageT = 0; // time since stage change
-  var t = 0;
+  var stage = -1, stageT = 0, t = 0;
   var running = false, visible = false;
-  var pointer = { x: -1e4, y: -1e4, px: -1e4, py: -1e4, active: false };
-  var ball = { x: 0, y: 0, r: 0 };
-
+  var FONT = '"Instrument Sans", system-ui, sans-serif';
+  function white(a) { return 'rgba(255,255,255,' + a + ')'; } // monochrome: white on black canvases
+  function grey(v) { var q = Math.round(11 + 244 * Math.max(0, Math.min(1, v))); return 'rgb(' + q + ',' + q + ',' + q + ')'; } // opaque
   function hudBottom() { // lowest edge of the caption when it is drawn over the canvas (it can wrap to two lines)
     return hintEl.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top;
   }
   function hudAbove() { return canvas.offsetTop > 10; } // phones: the caption strip sits above the canvas
+  function railedNow() { return matchMedia('(max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1)').matches; }
   function resize() {
     var r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -104,795 +106,838 @@
     W = r.width; H = r.height;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (stage === 2) initCloth(true);
     if (reduce || !running) drawStatic();
   }
 
-  /* --- stage target layouts --- */
-  function frameRect() {
-    var fw = Math.min(W * 0.86, H * 0.8 * 1.5);
-    var fh = fw / 1.5;
-    return { x: (W - fw) / 2, y: (H - fh) / 2 + H * 0.03, w: fw, h: fh };
-  }
-  function targetReal(i, out) {
-    var f = frameRect();
-    var c = i % COLS, r = (i / COLS) | 0;
-    out[0] = f.x + (c + 0.5) * f.w / COLS;
-    out[1] = f.y + (r + 0.5) * f.h / ROWS;
-  }
-  // 3D scene: floor + box, rotating, perspective projection
-  var tmp3 = [0, 0, 0];
-  function scenePoint(i) {
-    // the scene mixes deformable and particle objects: a cloth draped over a crate,
-    // a soft sponge on the table, a small pile of beads, and the table itself
-    var c = i % COLS, r = (i / COLS) | 0;
-    var u = c / (COLS - 1), v, k;
-    if (r < 5) { // cloth draped over the crate: sides with a wavy, flared hem
-      v = r / 4;
-      var per = u * 4, side = Math.min(3, per | 0), f = per - side, s = 0.45;
-      var x, z;
-      if (side === 0) { x = -s + 2 * s * f; z = -s; }
-      else if (side === 1) { x = s; z = -s + 2 * s * f; }
-      else if (side === 2) { x = s - 2 * s * f; z = s; }
-      else { x = -s; z = s - 2 * s * f; }
-      var hem = 0.24 + 0.07 * Math.sin(u * 28);
-      var fl = 1 + (1 - v) * (0.1 + 0.06 * Math.sin(u * 37));
-      tmp3[0] = x * fl + 0.35; tmp3[1] = hem + (0.86 - hem) * v; tmp3[2] = z * fl;
-    } else if (r < 7) { // cloth over the top, sagging a little
-      v = (r - 5) / 1;
-      tmp3[0] = 0.35 - 0.45 + 0.9 * u; tmp3[1] = 0.86 - 0.025 * Math.sin(u * 3.14) * Math.sin(v * 3.14 + 0.6); tmp3[2] = -0.45 + 0.9 * v;
-    } else if (r < 9) { // sponge: top face, slightly squashed in the middle
-      k = (r - 7) * 2 + (c >= 11 ? 1 : 0);
-      var q = (c % 11) / 10;
-      tmp3[0] = -1.15 + 0.6 * q; tmp3[1] = 0.22 - 0.025 * Math.sin(q * 3.14); tmp3[2] = -0.15 + 0.5 * k / 3;
-    } else if (r < 10) { // beads: a small pile in front
-      var rad = 0.055 * Math.sqrt(c), an = c * 2.4;
-      tmp3[0] = 0.0 + rad * Math.cos(an) * 1.5; tmp3[1] = 0.03 + (c < 6 ? 0.05 : 0) + (c < 2 ? 0.04 : 0); tmp3[2] = 0.8 + rad * Math.sin(an);
-    } else { // table
-      v = (r - 10) / (ROWS - 11);
-      tmp3[0] = -1.7 + 3.4 * u; tmp3[1] = 0; tmp3[2] = -1.3 + 2.6 * v;
-    }
-    // jitter like real SLAM noise (deterministic)
-    var j = Math.sin(i * 12.9898) * 43758.5453; j = j - Math.floor(j);
-    var j2 = Math.sin(i * 78.233) * 12543.31; j2 = j2 - Math.floor(j2);
-    tmp3[1] += (j - 0.5) * (r >= 7 && r < 10 ? 0.01 : 0.03);
-    if (r >= 10) { tmp3[0] += (j2 - 0.5) * 0.14; tmp3[2] += (j - 0.5) * 0.14; }
-    return tmp3;
-  }
-  function project(x, y, z, rot, out) {
-    var cs = Math.cos(rot), sn = Math.sin(rot);
-    var X = x * cs - z * sn, Z = x * sn + z * cs;
-    var pitch = 0.5, cp = Math.cos(pitch), sp = Math.sin(pitch);
-    var Y = y - 0.3;
-    var Y2 = Y * cp - Z * sp, Z2 = Y * sp + Z * cp;
-    var d = 4.2, s = Math.min(W, H * 1.4) * 0.62;
-    var k = s / (d + Z2);
-    out[0] = W / 2 + X * k * 1.6;
-    out[1] = H * 0.56 - Y2 * k * 1.6;
-    out[2] = Z2;
-  }
-  function targetScene(i, out) {
-    var p = scenePoint(i);
-    project(p[0], p[1], p[2], t * 0.25 + 0.6, out);
-  }
-  function panelLayout() {
-    var cols = W > 520 ? 3 : 2, rows = cols === 3 ? 2 : 3;
-    var pad = 18, top = Math.max(hudAbove() ? 16 : 52, hudBottom() + 10), bot = 44;
-    var pw = (W - pad * (cols + 1)) / cols, ph = (H - top - bot - pad * (rows - 1)) / rows;
-    return { cols: cols, rows: rows, pad: pad, top: top, pw: pw, ph: ph };
-  }
-  function panelRect(k, P) {
-    var c = k % P.cols, r = (k / P.cols) | 0;
-    return { x: P.pad + c * (P.pw + P.pad), y: P.top + r * (P.ph + P.pad), w: P.pw, h: P.ph };
-  }
-  /* --- simulate: the same tabletop as a physical scene (cloth, sponge, beads) --- */
-  // SIM maps the u,v coordinates of the video still to pixels, zoomed to the part of the frame with the objects
-  var SIM = { x: 0, y: 0, w: 1 };
-  function SX(u) { return SIM.x + u * SIM.w; }
-  function SY(v) { return SIM.y + v * SIM.w / 1.5; }
-  function railedNow() { return matchMedia('(max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1)').matches; }
-  function simGeom() {
-    var top = Math.max(hudAbove() ? 10 : 50, hudBottom() + 8), bot = (railedNow() ? 30 : 0) + (W < 520 ? 62 : 72);
-    var avail = Math.max(60, H - top - bot);
-    SIM.w = Math.min(W * 1.2, avail / 0.4267); // v 0.2 .. 0.84 of the still
-    var used = 0.4267 * SIM.w;
-    SIM.x = W / 2 - 0.5 * SIM.w;
-    SIM.y = top + (avail - used) / 2 - 0.2 * SIM.w / 1.5;
-  }
-  var clothSpacing = 0, pinX = new Float32Array(COLS), pinY = 0;
-  // sponge: a soft block of nodes and springs; its bottom row rests on the table
-  var SC = 8, SR = 4, SN = SC * SR;
-  var sx = new Float32Array(SN), sy = new Float32Array(SN), sox = new Float32Array(SN), soy = new Float32Array(SN);
-  var srx = new Float32Array(SN), sry = new Float32Array(SN), sSpr = [];
-  // beads: loose particles on the table
-  var NB = 9, bpx = new Float32Array(NB), bpy = new Float32Array(NB), bpox = new Float32Array(NB), bpoy = new Float32Array(NB), bfl = new Float32Array(NB), brad = 3;
-  function clothGeom() {
-    simGeom();
-    pinY = SY(0.25);
-    clothSpacing = (SX(0.77) - SX(0.49)) / (COLS - 1);
-    for (var c = 0; c < COLS; c++) pinX[c] = SX(0.49) + c * clothSpacing;
-    ball.r = Math.max(9, SIM.w * 0.034);
-    brad = Math.max(2.6, SIM.w * 0.0085);
-    for (var r = 0; r < SR; r++) for (c = 0; c < SC; c++) {
-      var k = r * SC + c;
-      srx[k] = SX(0.17 + 0.2 * c / (SC - 1)); sry[k] = SY(0.5 + 0.11 * r / (SR - 1));
-    }
-    sSpr = [];
+  /* --- the scene --- */
+  var KX = 0.42, KY = 0.3;                                          // oblique view: screen offset per unit of depth
+  var SCN = window.KLTable.scaled(1.4);                             // the shared tabletop (js/tabletop.js, metres) in this canvas's units
+  var TL = SCN.TL, TE = SCN.TE, TD = SCN.TD, TT = SCN.TT, FL = SCN.TH; // table: left end, right edge, depth, top thickness; floor (the table is 0.75 m high)
+  var CX0 = SCN.CX0, CX1 = SCN.CX1, CH = SCN.CH, CZ0 = SCN.CZ0, CZ1 = SCN.CZ1;  // crate (rigid)
+  var COLS = 22, ROWS = 14, N = COLS * ROWS, CLX = SCN.CLX, CLZ = SCN.CLZ; // cloth
+  var CDX = CLX / (COLS - 1), CDZ = CLZ / (ROWS - 1), CDG = Math.sqrt(CDX * CDX + CDZ * CDZ), TH = 0.008;
+  var SC = 9, SR = 4, SN = SC * SR, TOP = (SR - 1) * SC;            // sponge: a soft block, its front face simulated
+  var SPW = SCN.SPW, SPH = SCN.SPH, SX0 = SCN.SX0, SZ0 = SCN.SZ0, SZD = SCN.SZD;     // and extruded into the depth
+  var BR = SCN.BR, BEADS = SCN.BEADS;
+  var NB = BEADS.length;
+  var GRAV = 5.5, ITER = 2, HSTEP = 1 / 120;                        // two substeps of 1/120 s per frame
+  // the robot: a two-arm humanoid on a base that drives along the back of the table; shoulders relative to the base
+  var BZ = 0.92, SHY = 0.58, SHO = 0.16, ARM = 0.5, BASE0 = -0.55;
+  function shoulder(w, side) { return [w.base + side * SHO, SHY, BZ]; }
+  var HOMEA = [BASE0 - 0.3, 0.33, 0.5], HOMEB = [BASE0 + 0.3, 0.33, 0.5];
+  var HRA = [-0.3, 0.33, 0.5], HRB = [0.3, 0.33, 0.5];             // the same two resting poses relative to the robot, for when it has stepped to another place
+  var PLX = -1.35;                                                  // where the cloth's left edge is laid, clear of the crate
+  var CMAX = 0.3, SMAXS = 0.3;                                     // tops of the two colour scales (cloth, sponge)
+  // sponge rest shape, springs and triangles (shared by every copy)
+  var srx = new Float32Array(SN), sry = new Float32Array(SN), sSpr = [], sRest = [], sTri = [], sTriA = [], OL = [];
+  (function () {
+    var r, c, k;
+    for (r = 0; r < SR; r++) for (c = 0; c < SC; c++) { k = r * SC + c; srx[k] = SX0 + SPW * c / (SC - 1); sry[k] = SPH * r / (SR - 1); }
+    function spr(a, b) { sSpr.push(a, b); sRest.push(Math.hypot(srx[b] - srx[a], sry[b] - sry[a])); }
     for (r = 0; r < SR; r++) for (c = 0; c < SC; c++) {
       k = r * SC + c;
-      if (c < SC - 1) sSpr.push(k, k + 1);
-      if (r < SR - 1) { sSpr.push(k, k + SC); if (c < SC - 1) { sSpr.push(k, k + SC + 1); sSpr.push(k + 1, k + SC); } }
+      if (c < SC - 1) spr(k, k + 1);
+      if (r < SR - 1) spr(k, k + SC);
+      if (c < SC - 1 && r < SR - 1) { spr(k, k + SC + 1); spr(k + 1, k + SC); sTri.push(k, k + 1, k + SC + 1, k, k + SC + 1, k + SC); sTriA.push(triA(srx, sry, k, k + 1, k + SC + 1), triA(srx, sry, k, k + SC + 1, k + SC)); }
     }
+    for (r = 0; r < SR; r++) OL.push(r * SC);                // the outline: up the left side, along the top, down the right
+    for (c = 1; c < SC; c++) OL.push(TOP + c);
+    for (r = SR - 2; r >= 0; r--) OL.push(r * SC + SC - 1);
+  })();
+  function triA(X, Y, a, b, d) { return 0.5 * ((X[b] - X[a]) * (Y[d] - Y[a]) - (X[d] - X[a]) * (Y[b] - Y[a])); }
+  var CRX = [CX0, CX0, CX1, CX1], CRY = [0, CH, CH, 0], CRI = [0, 1, 2, 3];
+
+  function makeWorld() {
+    var F = function (n) { return new Float32Array(n); };
+    return { cx: F(N), cy: F(N), cz: F(N), cox: F(N), coy: F(N), coz: F(N), sx: F(SN), sy: F(SN), sox: F(SN), soy: F(SN),
+      bx: F(NB), by: F(NB), bz: F(NB), box: F(NB), boy: F(NB), boz: F(NB), held: [-1, -1],
+      gA: [0, 0, 0], gB: [0, 0, 0], closedA: false, closedB: false, spHeld: false, sq: 1, t: 0,
+      cMax: 0, sMax: 0, off: 0, ep: 0, base: BASE0, bt: [0, 0, 0], res: '', judged: false, placeX: PLX, lift: 0.55, props: true };
   }
-  function resetProps() {
-    for (var k = 0; k < SN; k++) { sx[k] = sox[k] = srx[k]; sy[k] = soy[k] = sry[k]; }
-    for (k = 0; k < NB; k++) {
-      bpx[k] = bpox[k] = SX(BEADS[k][0]); bfl[k] = SY(BEADS[k][1]); bpy[k] = bpoy[k] = bfl[k];
-    }
-  }
-  function initCloth(hard) {
-    clothGeom();
-    for (var i = 0; i < N; i++) {
-      if (hard) { var c = i % COLS, r = (i / COLS) | 0; px[i] = pinX[c]; py[i] = pinY + r * clothSpacing; }
-      ox[i] = px[i]; oy[i] = py[i];
-    }
-    resetProps();
-    if (!pointer.active) { idlePos(t, out); ball.x = out[0]; ball.y = out[1]; }
-  }
-  function isPinned(i) { return i < COLS; } // the top edge lies on the crate
-  // when nobody is touching, the probe goes round the scene: presses the sponge, lifts the cloth, sweeps the beads
-  var IDLE = [[0.27, 0.40], [0.27, 0.515], [0.27, 0.40], [0.43, 0.40], [0.43, 0.625], [0.63, 0.625], [0.63, 0.43], [0.63, 0.625], [0.86, 0.625], [0.86, 0.75], [0.12, 0.75], [0.12, 0.40]];
-  var idleLen = [], idleTot = 0;
-  (function () { for (var q = 0; q < IDLE.length; q++) { var a1 = IDLE[q], b1 = IDLE[(q + 1) % IDLE.length]; var d = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]); idleLen.push(d); idleTot += d; } })();
-  function idlePos(tt, o) {
-    var dist = tt * 0.16, cyc = Math.floor(dist / idleTot), s = dist - cyc * idleTot, q = 0;
-    if (cyc % 2) s = idleTot - s; // every other round runs backwards, so the beads are swept back again
-    while (q < idleLen.length - 1 && s > idleLen[q]) { s -= idleLen[q]; q++; }
-    var e = s / idleLen[q]; e = e * e * (3 - 2 * e);
-    var a1 = IDLE[q], b1 = IDLE[(q + 1) % IDLE.length];
-    var u = a1[0] + (b1[0] - a1[0]) * e, v = a1[1] + (b1[1] - a1[1]) * e;
-    o[0] = SX(u); o[1] = SY(v);
-  }
-  function pushOut(xa, ya, i, R) {
-    var dx = xa[i] - ball.x, dy = ya[i] - ball.y, d2 = dx * dx + dy * dy;
-    if (d2 < R * R && d2 > 1e-6) { var d = Math.sqrt(d2); xa[i] = ball.x + dx / d * R; ya[i] = ball.y + dy / d * R; }
-  }
-  function stepCloth(dt) {
-    var g = clothSpacing * 45, gb = SIM.w * 1.3, damp = 0.985, i, k; // cloth gravity per spacing, as before
+  // the cloth as it lies draped over the crate: settled once, then copied into every world
+  var CL0 = null;
+  function settledCloth() {
+    if (CL0) return CL0;
+    var w = makeWorld(), i, c, r;
+    w.props = false;
     for (i = 0; i < N; i++) {
-      if (isPinned(i)) continue;
-      var vx = (px[i] - ox[i]) * damp, vy = (py[i] - oy[i]) * damp;
-      ox[i] = px[i]; oy[i] = py[i];
-      px[i] += vx; py[i] += vy + g * dt * dt;
+      c = i % COLS; r = (i / COLS) | 0;
+      w.cx[i] = w.cox[i] = (CX0 + CX1) / 2 - CLX / 2 + c * CDX;
+      w.cz[i] = w.coz[i] = CZ0 + 0.015 + r * CDZ;
+      w.cy[i] = w.coy[i] = CH + 0.03;
     }
-    for (k = 0; k < SN; k++) {
-      if (k >= SN - SC) continue;
-      var svx = (sx[k] - sox[k]) * 0.9, svy = (sy[k] - soy[k]) * 0.9;
-      sox[k] = sx[k]; soy[k] = sy[k]; sx[k] += svx; sy[k] += svy;
+    for (i = 0; i < 900; i++) physics(w, HSTEP, 0.93);
+    CL0 = { x: w.cx.slice(), y: w.cy.slice(), z: w.cz.slice() };
+    return CL0;
+  }
+  function resetWorld(w) {
+    var L = settledCloth(), i, k;
+    w.cx.set(L.x); w.cox.set(L.x); w.cy.set(L.y); w.coy.set(L.y); w.cz.set(L.z); w.coz.set(L.z);
+    w.sx.set(srx); w.sox.set(srx); w.sy.set(sry); w.soy.set(sry);
+    for (k = 0; k < NB; k++) { w.bx[k] = w.box[k] = BEADS[k][0]; w.by[k] = w.boy[k] = BR; w.bz[k] = w.boz[k] = BEADS[k][1]; }
+    w.held[0] = w.held[1] = -1; w.spHeld = false; w.sq = 1; w.t = 0; w.closedA = w.closedB = false; w.base = BASE0;
+  }
+
+  /* --- physics: Verlet with position constraints --- */
+  var OPx = 0, OPy = 0;
+  // push a point (radius R) out of a closed outline; the outline is X/Y at the indices in idx, closed along the bottom
+  function outlinePush(x, y, R, X, Y, idx) {
+    var best = 1e9, inside = false, qx0 = 0, qy0 = 0, bj = 0, j, n = idx.length;
+    for (j = 0; j < n; j++) {
+      var a = idx[j], b = idx[(j + 1) % n], ax = X[a], ay = Y[a], ex = X[b] - ax, ey = Y[b] - ay;
+      if ((ay > y) !== (Y[b] > y) && x < ax + (y - ay) / (Y[b] - ay) * ex) inside = !inside;
+      if (j === n - 1) break; // the closing edge lies on the table: not a surface to be pushed out through
+      var l2 = ex * ex + ey * ey || 1e-12, f = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
+      var qx = ax + ex * f, qy = ay + ey * f, d2 = (x - qx) * (x - qx) + (y - qy) * (y - qy);
+      if (d2 < best) { best = d2; qx0 = qx; qy0 = qy; bj = j; }
     }
-    for (k = 0; k < NB; k++) {
-      var bvx = (bpx[k] - bpox[k]) * 0.995, bvy = (bpy[k] - bpoy[k]) * 0.995;
-      if (bpy[k] >= bfl[k] - 0.5) bvx *= 0.97; // rolling friction on the table
-      bpox[k] = bpx[k]; bpoy[k] = bpy[k]; bpx[k] += bvx; bpy[k] += bvy + gb * dt * dt;
+    var d = Math.sqrt(best);
+    if (!inside && d >= R) return false;
+    var dx, dy;
+    if (d > 1e-9) { dx = (x - qx0) / d; dy = (y - qy0) / d; if (inside) { dx = -dx; dy = -dy; } }
+    else { var sa = idx[bj], sb = idx[bj + 1]; dx = Y[sb] - Y[sa]; dy = X[sa] - X[sb]; var dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl; }
+    var pen = inside ? d + R : R - d;
+    OPx = dx * pen; OPy = dy * pen;
+    return true;
+  }
+  function link(w, a, b, L) {
+    var dx = w.cx[b] - w.cx[a], dy = w.cy[b] - w.cy[a], dz = w.cz[b] - w.cz[a], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+    var f = (d - L) / d * 0.5;
+    w.cx[a] += dx * f; w.cy[a] += dy * f; w.cz[a] += dz * f; w.cx[b] -= dx * f; w.cy[b] -= dy * f; w.cz[b] -= dz * f;
+  }
+  var LIMIT_PASSES = 6;
+  function limit(w, a, b, L) { // pull a link back to 1.5 % stretch if it is beyond that; returns the stretch it saw
+    var dx = w.cx[b] - w.cx[a], dy = w.cy[b] - w.cy[a], dz = w.cz[b] - w.cz[a], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9, e = d / L - 1;
+    if (e > 0.015) { var f = (d - L * 1.015) / d * 0.5; w.cx[a] += dx * f; w.cy[a] += dy * f; w.cz[a] += dz * f; w.cx[b] -= dx * f; w.cy[b] -= dy * f; w.cz[b] -= dz * f; }
+    return e;
+  }
+  function pinCloth(w) {
+    if (w.held[0] >= 0) { var i = w.held[0]; w.cx[i] = w.gA[0]; w.cy[i] = w.gA[1]; w.cz[i] = w.gA[2]; }
+    if (w.held[1] >= 0) { var j = w.held[1]; w.cx[j] = w.gB[0]; w.cy[j] = w.gB[1]; w.cz[j] = w.gB[2]; }
+  }
+  function pinSponge(w) {
+    if (!w.spHeld) return;
+    var mid = SX0 + SPW / 2;
+    for (var c = 0; c < SC; c++) { var k = TOP + c; w.sx[k] = w.gB[0] + (srx[k] - mid) * w.sq; w.sy[k] = w.gB[1]; }
+  }
+  function physics(w, h, damp) {
+    var g = GRAV * h * h, i, k, it, r, c;
+    for (i = 0; i < N; i++) {
+      var vx = (w.cx[i] - w.cox[i]) * damp, vy = (w.cy[i] - w.coy[i]) * damp, vz = (w.cz[i] - w.coz[i]) * damp;
+      w.cox[i] = w.cx[i]; w.coy[i] = w.cy[i]; w.coz[i] = w.cz[i];
+      w.cx[i] += vx; w.cy[i] += vy - g; w.cz[i] += vz;
     }
-    // the probe follows the pointer (spring) or its idle round, and acts as a collider
-    if (pointer.active) { ball.x += (pointer.x - ball.x) * 0.25; ball.y += (pointer.y - ball.y) * 0.25; }
-    else { idlePos(t, out); ball.x += (out[0] - ball.x) * 0.08; ball.y += (out[1] - ball.y) * 0.08; }
-    var floorC = SY(0.64);
-    for (var it = 0; it < 4; it++) {
-      for (i = 0; i < N; i++) {
-        var c = i % COLS;
-        if (c < COLS - 1) constrain(i, i + 1);
-        if (i + COLS < N) constrain(i, i + COLS);
+    if (w.props) {
+      for (k = 0; k < SN; k++) {
+        var svx = (w.sx[k] - w.sox[k]) * 0.94, svy = (w.sy[k] - w.soy[k]) * 0.94;
+        if (w.sy[k] < 0.001) svx *= 0.3; // friction on the table: the sponge's underside drags when it is wiped
+        w.sox[k] = w.sx[k]; w.soy[k] = w.sy[k]; w.sx[k] += svx; w.sy[k] += svy - g * 0.5;
       }
-      for (i = 0; i < COLS; i++) { px[i] += (pinX[i] - px[i]) * 0.5; py[i] += (pinY - py[i]) * 0.5; }
-      for (k = 0; k < sSpr.length; k += 2) springS(sSpr[k], sSpr[k + 1]);
-      for (i = 0; i < N; i++) pushOut(px, py, i, ball.r + 4);
-      for (k = 0; k < SN - SC; k++) pushOut(sx, sy, k, ball.r + 2);
-      for (k = 0; k < NB; k++) pushOut(bpx, bpy, k, ball.r + brad);
       for (k = 0; k < NB; k++) {
-        for (var m = k + 1; m < NB; m++) {
-          var dx = bpx[m] - bpx[k], dy = bpy[m] - bpy[k], d2 = dx * dx + dy * dy, R2 = 2 * brad;
-          if (d2 < R2 * R2 && d2 > 1e-6) { var d = Math.sqrt(d2), f = (R2 - d) / d * 0.5; bpx[k] -= dx * f; bpy[k] -= dy * f; bpx[m] += dx * f; bpy[m] += dy * f; }
-        }
-        if (bpy[k] > bfl[k]) bpy[k] = bfl[k];
-        if (bpx[k] < SX(0.1)) bpx[k] = SX(0.1); else if (bpx[k] > SX(0.9)) bpx[k] = SX(0.9);
-      }
-      for (i = COLS; i < N; i++) {
-        if (py[i] > floorC) py[i] = floorC;
-        if (px[i] < 6) px[i] = 6; else if (px[i] > W - 6) px[i] = W - 6;
+        var onT = (w.bx[k] <= TE && w.by[k] <= BR + 1e-4) || w.by[k] <= -FL + BR + 1e-4, fr = onT ? 0.985 : 0.999;
+        var bvx = (w.bx[k] - w.box[k]) * fr, bvy = (w.by[k] - w.boy[k]) * 0.999, bvz = (w.bz[k] - w.boz[k]) * fr;
+        w.box[k] = w.bx[k]; w.boy[k] = w.by[k]; w.boz[k] = w.bz[k];
+        w.bx[k] += bvx; w.by[k] += bvy - g; w.bz[k] += bvz;
       }
     }
-  }
-  function springS(a, b) {
-    var rx = srx[b] - srx[a], ry = sry[b] - sry[a], L0 = Math.sqrt(rx * rx + ry * ry);
-    var dx = sx[b] - sx[a], dy = sy[b] - sy[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
-    var diff = (d - L0) / d * 0.3;
-    var fa = a < SN - SC, fb = b < SN - SC;
-    if (fa && fb) { sx[a] += dx * diff; sy[a] += dy * diff; sx[b] -= dx * diff; sy[b] -= dy * diff; }
-    else if (fa) { sx[a] += dx * diff * 2; sy[a] += dy * diff * 2; }
-    else if (fb) { sx[b] -= dx * diff * 2; sy[b] -= dy * diff * 2; }
-  }
-  function constrain(a, b) {
-    var dx = px[b] - px[a], dy = py[b] - py[a];
-    var d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
-    var diff = (d - clothSpacing) / d * 0.5;
-    var pa = isPinned(a), pb = isPinned(b);
-    if (pa && pb) return;
-    if (pa) { px[b] -= dx * diff * 2; py[b] -= dy * diff * 2; return; }
-    if (pb) { px[a] += dx * diff * 2; py[a] += dy * diff * 2; return; }
-    px[a] += dx * diff; py[a] += dy * diff; px[b] -= dx * diff; py[b] -= dy * diff;
-  }
-
-  /* --- train: a two-arm robot in parallel copies of the same tabletop ---
-     Each copy runs its own small cloth (Verlet) in units of the panel width. The arms take the two top corners of
-     the cloth, lift it off the crate and lay it on the table beside it. The carry distance is randomized per
-     episode and its spread narrows as episodes go on, as a picture of a policy improving; whether the cloth ended
-     up clear of the crate is read from the simulated cloth, not scripted. */
-  var TC = 8, TR = 6, TN = TC * TR, EP = 6.5, NENV = 6;
-  var envs = [];
-  for (var ek = 0; ek < NENV; ek++) envs.push({ x: new Float32Array(TN), y: new Float32Array(TN), ox: new Float32Array(TN), oy: new Float32Array(TN), t: 0, ep: 0, held: false, res: '', judged: false, cx: 0, lift: 0.15, dx: 0.28, gl: [0, 0], gr: [0, 0] });
-  function hash1(n) { var h = Math.sin(n * 127.1 + 311.7) * 43758.5453; return h - Math.floor(h); }
-  function envLayout(e, asp) {
-    var top = asp * 0.4, tableY = asp * 0.8, x0 = 0.34 + e.cx; // asp is TASP
-    return { asp: asp, top: top, tableY: tableY, x0: x0, x1: x0 + 0.2, cl: x0 - 0.02, sp: 0.24 / (TC - 1) };
-  }
-  function envReset(e, k, asp) {
-    e.ep++; e.held = false; e.judged = false; e.res = ''; // the result belongs to the episode that produced it
-    var r1 = hash1(k * 31 + e.ep * 7), r2 = hash1(k * 17 + e.ep * 3 + 5), r3 = hash1(k * 11 + e.ep * 13 + 9);
-    e.cx = (r1 - 0.5) * 0.06; e.lift = 0.1 + 0.08 * r2;
-    var spread = Math.max(0.05, 0.26 / (1 + e.ep * 0.35));
-    e.dx = 0.31 + (r3 - 0.5) * spread;
-    var Lo = envLayout(e, asp);
-    for (var i = 0; i < TN; i++) { var c = i % TC, r = (i / TC) | 0; e.x[i] = e.ox[i] = Lo.cl + c * Lo.sp; e.y[i] = e.oy[i] = Lo.top + r * Lo.sp; }
-  }
-  function sm(e) { e = Math.max(0, Math.min(1, e)); return e * e * (3 - 2 * e); }
-  function armHome(side, Lo) { return [side ? 0.76 : 0.24, 0.3]; }
-  function envGrips(e, s, Lo) {
-    var cL = [Lo.cl, Lo.top], cR = [Lo.cl + 0.24, Lo.top], hL = armHome(0, Lo), hR = armHome(1, Lo);
-    var low = Lo.tableY - 0.035, oy = 0, ox = 0, w;
-    if (s < 0.18) { w = sm(s / 0.18); e.gl = [hL[0] + (cL[0] - hL[0]) * w, hL[1] + (cL[1] - hL[1]) * w]; e.gr = [hR[0] + (cR[0] - hR[0]) * w, hR[1] + (cR[1] - hR[1]) * w]; return; }
-    if (s < 0.22) oy = 0;
-    else if (s < 0.42) oy = -e.lift * sm((s - 0.22) / 0.2);
-    else if (s < 0.62) { oy = -e.lift; ox = e.dx * sm((s - 0.42) / 0.2); }
-    else { ox = e.dx; oy = -e.lift + (low - Lo.top + e.lift) * sm((s - 0.62) / 0.16); }
-    if (s < 0.8) { e.gl = [cL[0] + ox, cL[1] + oy]; e.gr = [cR[0] + ox, cR[1] + oy]; return; }
-    w = sm((s - 0.8) / 0.18);
-    var pl = [cL[0] + e.dx, low], pr = [cR[0] + e.dx, low];
-    e.gl = [pl[0] + (hL[0] - pl[0]) * w, pl[1] + (hL[1] - pl[1]) * w]; e.gr = [pr[0] + (hR[0] - pr[0]) * w, pr[1] + (hR[1] - pr[1]) * w];
-  }
-  function envStep(e, k, dt, asp) {
-    // first step: each copy is run ahead to its own point in the episode, so the six differ from the start
-    if (!e.ep) { envReset(e, k, asp); for (var q = 0, n = Math.round(k / NENV * EP * 60); q < n; q++) envStep(e, k, 1 / 60, asp); }
-    e.t += dt;
-    if (e.t >= EP) { e.t -= EP; envReset(e, k, asp); }
-    var s = Math.max(0, e.t) / EP, Lo = envLayout(e, asp), i;
-    envGrips(e, s, Lo);
-    e.held = s >= 0.2 && s < 0.79;
-    var g = 2.2, h = 1 / 60;
-    for (i = 0; i < TN; i++) {
-      var vx = (e.x[i] - e.ox[i]) * 0.985, vy = (e.y[i] - e.oy[i]) * 0.985;
-      e.ox[i] = e.x[i]; e.oy[i] = e.y[i]; e.x[i] += vx; e.y[i] += vy + g * h * h;
-    }
-    for (var it = 0; it < 6; it++) {
-      for (i = 0; i < TN; i++) {
-        var c = i % TC;
-        if (c < TC - 1) tCon(e, i, i + 1, Lo.sp);
-        if (i + TC < TN) tCon(e, i, i + TC, Lo.sp);
+    for (it = 0; it < ITER; it++) {
+      for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+        i = r * COLS + c;
+        if (c < COLS - 1) link(w, i, i + 1, CDX);
+        if (r < ROWS - 1) link(w, i, i + COLS, CDZ);
       }
-      if (s < 0.2) { for (i = 0; i < TC; i++) { e.x[i] = Lo.cl + i * Lo.sp; e.y[i] = Lo.top; } }
-      else if (e.held) { e.x[0] = e.gl[0]; e.y[0] = e.gl[1]; e.x[TC - 1] = e.gr[0]; e.y[TC - 1] = e.gr[1]; }
-      for (i = 0; i < TN; i++) {
-        if (e.y[i] > Lo.tableY - 0.006) { e.y[i] = Lo.tableY - 0.006; e.ox[i] = e.x[i] - (e.x[i] - e.ox[i]) * 0.6; }
-        if (e.x[i] < 0.01) e.x[i] = 0.01; else if (e.x[i] > 0.99) e.x[i] = 0.99;
-      }
-    }
-    if (s > 0.8 && !e.judged) { // judged once the cloth is down, so the result shows while the arms go home
-      var minX = 9; for (i = 0; i < TN; i++) if (e.x[i] < minX) minX = e.x[i];
-      e.res = minX >= Lo.x1 ? 'placed' : 'missed'; e.judged = true;
-    }
-  }
-  function tCon(e, a, b, L0) {
-    var dx = e.x[b] - e.x[a], dy = e.y[b] - e.y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6, f = (d - L0) / d * 0.5;
-    e.x[a] += dx * f; e.y[a] += dy * f; e.x[b] -= dx * f; e.y[b] -= dy * f;
-  }
-  var SHL = 0.38, SHR = 0.62, SHY = 0.07; // shoulders, in scene units
-  var TASP = 0.75; // every copy of the scene is a box 1 wide and 0.75 high, fitted into its panel
-  function sceneBox(L) {
-    var m = L.w < 170 ? 26 : 30, U = Math.min(L.w, (L.h - m - 4) / TASP);
-    return { U: U, x: L.x + (L.w - U) / 2, y: L.y + L.h - TASP * U - 4 };
-  }
-  function trainStep(dt) {
-    for (var k = 0; k < NENV; k++) envStep(envs[k], k, dt, TASP);
-  }
-
-  /* --- drawing --- */
-  var out = [0, 0, 0];
-  function white(a) { return 'rgba(255,255,255,' + a + ')'; } // monochrome: white on black canvases
-
-  function update(dt) {
-    t += dt; stageT += dt;
-    if (stage === 2) {
-      if (stageT < 0.6) { // morph the points into the hanging cloth first, so it never starts tangled
-        var e = 1 - Math.pow(0.0008, dt);
-        for (var m = 0; m < N; m++) {
-          var gx = pinX[m % COLS], gy = pinY + ((m / COLS) | 0) * clothSpacing;
-          px[m] += (gx - px[m]) * e; py[m] += (gy - py[m]) * e; ox[m] = px[m]; oy[m] = py[m];
-        }
-        return;
-      }
-      stepCloth(1 / 60); return;
-    }
-    if (stage === 3) { trainStep(dt); return; }
-    var k = 1 - Math.pow(0.0015, dt); // frame-rate independent easing
-    for (var i = 0; i < N; i++) {
-      target(i, out);
-      px[i] += (out[0] - px[i]) * k; py[i] += (out[1] - py[i]) * k;
-    }
-  }
-  function target(i, o) {
-    if (stage === 0) targetReal(i, o);
-    else if (stage === 1) targetScene(i, o);
-    else { o[0] = px[i]; o[1] = py[i]; }
-  }
-  function snap() {
-    for (var i = 0; i < N; i++) { target(i, out); px[i] = out[0]; py[i] = out[1]; }
-  }
-
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-    var a = reduce ? 1 : Math.min(1, stageT / 0.8); // decoration fade-in
-    if (stage === 0) drawReal(a);
-    else if (stage === 1) drawScene(a);
-    else if (stage === 2) drawCloth(a);
-    else drawTrain(a);
-  }
-
-  var BEADS = [[0.40, 0.70], [0.425, 0.705], [0.412, 0.684], [0.45, 0.715], [0.62, 0.745], [0.655, 0.725], [0.30, 0.78], [0.47, 0.765], [0.56, 0.80]];
-  function imgVal(u, v) {
-    // a synthetic video still: wall, table top with grain, a cloth draped over a crate,
-    // a soft sponge and a few loose beads
-    var val = 0.22 + 0.12 * (1 - v);                                  // wall, lit from the top
-    if (v > 0.6) val = 0.42 + 0.06 * Math.sin(u * 40 + v * 6) - (v - 0.6) * 0.35; // table
-    if (v > 0.6 && v < 0.63) val = 0.75;                              // table edge highlight
-    if (u > 0.5 && u < 0.84 && v > 0.62 && v < 0.7 && u - 0.5 > (v - 0.62) * 1.5) val *= 0.45; // crate shadow
-    var hem = 0.5 + 0.035 * Math.sin(u * 70);
-    if (u > 0.5 && u < 0.76 && v > 0.3 && v < 0.64) {
-      if (v < hem) val = u < 0.53 ? 0.55 : 0.86 - (v - 0.3) * 0.45 + 0.1 * Math.sin(u * 55); // cloth: folds catch the light
-      else val = u < 0.53 ? 0.2 : 0.32;                               // crate below the hem
-    }
-    if (u > 0.49 && u < 0.77 && v > 0.25 && v <= 0.3) val = 0.95;      // cloth over the top
-    if (u > 0.17 && u < 0.37 && v > 0.5 && v < 0.61) {               // sponge, with pores
-      val = v < 0.525 ? 0.9 : 0.74 - (v - 0.525) * 1.6;
-      val *= 0.84 + 0.16 * Math.sin(u * 190 + 1.3 * Math.sin(v * 90)) * Math.sin(v * 230 + 1.1 * Math.sin(u * 70)); // soft pores
-    }
-    if (v > 0.61 && v < 0.635 && u > 0.17 && u < 0.39) val *= 0.5;    // sponge contact shadow
-    for (var bi = 0; bi < BEADS.length; bi++) {                       // beads
-      var bx = (u - BEADS[bi][0]) * 1.5, by = v - BEADS[bi][1], d2 = bx * bx + by * by;
-      if (d2 < 0.00022) val = 0.95 - Math.sqrt(d2) * 20;
-    }
-    return Math.max(0, Math.min(1, val));
-  }
-  var stillCv = null, stillKey = '';
-  function stillFrame(x, y, w, h, a) {
-    // the video still as a clean, soft grey frame (rendered once per size at low resolution, scaled up smoothly)
-    var cw = 288, ch = Math.max(1, Math.round(cw * h / w)), key = cw + 'x' + ch;
-    if (key !== stillKey) {
-      stillCv = document.createElement('canvas'); stillCv.width = cw; stillCv.height = ch;
-      var sc = stillCv.getContext('2d'), im = sc.createImageData(cw, ch);
-      for (var r = 0; r < ch; r++) for (var c = 0; c < cw; c++) {
-        var v = Math.round(255 * imgVal((c + 0.5) / cw, (r + 0.5) / ch)), k = (r * cw + c) * 4;
-        im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255;
-      }
-      sc.putImageData(im, 0, 0); stillKey = key;
-    }
-    ctx.save(); ctx.globalAlpha = a; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(stillCv, x, y, w, h); ctx.restore();
-  }
-  function drawReal(a) {
-    var f = frameRect(), i;
-    var scan = (t * 0.35) % 1;
-    stillFrame(f.x, f.y, f.w, f.h, 0.5 * a);
-    // the objects in thin outline over the still, so the scene reads: table edge, cloth over a crate,
-    // sponge, beads
-    var X = function (u) { return f.x + u * f.w; }, Y = function (v) { return f.y + v * f.h; };
-    ctx.strokeStyle = white(0.8 * a); ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(X(0), Y(0.6)); ctx.lineTo(X(1), Y(0.6)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(X(0.49), Y(0.25)); ctx.lineTo(X(0.77), Y(0.25)); ctx.lineTo(X(0.77), Y(0.5));
-    for (var k = 0; k <= 40; k++) { var uu = 0.77 - k / 40 * 0.27; ctx.lineTo(X(uu), Y(0.5 + 0.035 * Math.sin(uu * 70))); }
-    ctx.lineTo(X(0.49), Y(0.25)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(X(0.53), Y(0.5)); ctx.lineTo(X(0.53), Y(0.64)); ctx.lineTo(X(0.76), Y(0.64)); ctx.lineTo(X(0.76), Y(0.5)); ctx.stroke();
-    ctx.strokeRect(X(0.17), Y(0.5), X(0.37) - X(0.17), Y(0.61) - Y(0.5));
-    for (i = 0; i < BEADS.length; i++) { ctx.beginPath(); ctx.arc(X(BEADS[i][0]), Y(BEADS[i][1]), Math.max(2, f.w * 0.008), 0, 6.283); ctx.stroke(); }
-    for (i = 0; i < N; i++) {
-      var c = i % COLS, r = (i / COLS) | 0;
-      var u = (c + 0.5) / COLS, v = (r + 0.5) / ROWS;
-      var b = imgVal(u, v);
-      var near = Math.max(0, 1 - Math.abs(v - scan) * 8);
-      // sampled feature points: only where the still is bright, and brighter as the scan line passes
-      if (b < 0.6 && near < 0.2) continue;
-      ctx.fillStyle = white(Math.min(1, 0.2 + b * 0.4 + near * 0.4));
-      ctx.beginPath(); ctx.arc(px[i], py[i], 1.2 + near * 1.4, 0, 6.283); ctx.fill();
-    }
-    // frame + corner brackets
-    ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1.5;
-    var L = 18;
-    [[f.x, f.y, 1, 1], [f.x + f.w, f.y, -1, 1], [f.x, f.y + f.h, 1, -1], [f.x + f.w, f.y + f.h, -1, -1]].forEach(function (q) {
-      ctx.beginPath(); ctx.moveTo(q[0] + L * q[2], q[1]); ctx.lineTo(q[0], q[1]); ctx.lineTo(q[0], q[1] + L * q[3]); ctx.stroke();
-    });
-    // scan line
-    ctx.fillStyle = white(0.25 * a);
-    ctx.fillRect(f.x, f.y + scan * f.h, f.w, 1.5);
-    // rec dot
-    ctx.fillStyle = 'rgba(255,255,255,' + (0.4 + 0.6 * Math.sin(t * 4)) * a + ')';
-    ctx.beginPath(); ctx.arc(f.x + f.w - 12, f.y + 14, 4, 0, 6.283); ctx.fill();
-    // timecode: this is a clip, not a single photo
-    var sec = Math.floor(t % 12), tc = 'REC 0:' + (sec < 10 ? '0' : '') + sec;
-    ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif'; ctx.fillStyle = white(0.8 * a); ctx.textAlign = 'right';
-    ctx.fillText(tc, f.x + f.w - 22, f.y + 18); ctx.textAlign = 'left';
-  }
-
-  var splatCv = null;
-  function splatSprite() {
-    if (splatCv) return splatCv;
-    splatCv = document.createElement('canvas'); splatCv.width = splatCv.height = 64;
-    var g = splatCv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    return splatCv;
-  }
-  function splatScale() { return Math.min(W, H * 1.4) * 0.62 * 1.6; } // same scale as project()
-  function drawScene(a) {
-    var i;
-    // camera path (SLAM trajectory)
-    ctx.strokeStyle = white(0.35 * a); ctx.lineWidth = 1.2; ctx.setLineDash([4, 5]);
-    ctx.beginPath();
-    var rot = t * 0.25 + 0.6;
-    for (i = 0; i <= 40; i++) {
-      var th = -0.9 + i / 40 * 1.8;
-      project(Math.sin(th) * 1.75, 1.25 + 0.15 * Math.sin(th * 3), -Math.cos(th) * 1.75, rot, out);
-      if (i === 0) ctx.moveTo(out[0], out[1]); else ctx.lineTo(out[0], out[1]);
-    }
-    ctx.stroke(); ctx.setLineDash([]);
-    // moving camera frustum
-    var thc = Math.sin(t * 0.6) * 0.9;
-    project(Math.sin(thc) * 1.75, 1.25 + 0.15 * Math.sin(thc * 3), -Math.cos(thc) * 1.75, rot, out);
-    var cx = out[0], cy = out[1];
-    project(0.2, 0.3, 0, rot, out);
-    var ang = Math.atan2(out[1] - cy, out[0] - cx);
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-    ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(22, -12); ctx.lineTo(22, 12); ctx.closePath(); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 6.283); ctx.fill();
-    // reconstructed sponge outline (a soft body: its top bows in under load)
-    var bx = [[-1.15, 0, -0.15], [-0.55, 0, -0.15], [-0.55, 0, 0.35], [-1.15, 0, 0.35]], H = 0.22;
-    ctx.strokeStyle = white(0.55 * a); ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (var e = 0; e < 4; e++) {
-      var p0 = bx[e], p1 = bx[(e + 1) % 4];
-      project(p0[0], 0, p0[2], rot, out); var ax = out[0], ay = out[1];
-      project(p1[0], 0, p1[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
-      project(p0[0], H, p0[2], rot, out); ctx.moveTo(out[0], out[1]);
-      for (var q = 1; q <= 8; q++) { var m = q / 8; project(p0[0] + (p1[0] - p0[0]) * m, H - (p0[0] !== p1[0] ? 0.025 * Math.sin(m * 3.14) : 0), p0[2] + (p1[2] - p0[2]) * m, rot, out); ctx.lineTo(out[0], out[1]); }
-      project(p0[0], 0, p0[2], rot, out); ax = out[0]; ay = out[1];
-      project(p0[0], H, p0[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
-    }
-    ctx.stroke();
-    // Gaussian splats: once the SLAM points are in, each grows into a soft oriented ellipse, so the sparse
-    // points fill in to a surface that looks like the video
-    var sa = reduce ? 1 : Math.max(0, Math.min(1, (stageT - 0.6) / 1.6));
-    if (sa > 0) {
-      var spr = splatSprite(), kk = splatScale();
+      if (it === 0) for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) { i = r * COLS + c; link(w, i, i + COLS + 1, CDG); link(w, i + 1, i + COLS, CDG); }
+      pinCloth(w);
       for (i = 0; i < N; i++) {
-        var sp3 = scenePoint(i), row = (i / COLS) | 0;
-        project(sp3[0], sp3[1], sp3[2], rot, out);
-        var kp = kk / (4.2 + out[2]);
-        var rad = (row >= 10 ? 0.19 : row >= 9 ? 0.045 : row >= 7 ? 0.085 : 0.1) * kp * (0.6 + 0.4 * sa);
-        var hs = Math.sin(i * 91.7) * 4375.5; hs -= Math.floor(hs);
-        var an = hs * 3.14 + rot * 0.5, ec = row >= 10 ? 0.45 : row >= 9 ? 1 : 0.55 + 0.35 * hs;
-        var cs = Math.cos(an), sn = Math.sin(an);
-        ctx.globalAlpha = sa * a * (row >= 10 ? 0.22 : row >= 9 ? 0.7 : row >= 7 ? 0.5 : 0.42);
-        ctx.setTransform(dpr * cs * rad, dpr * sn * rad, -dpr * sn * rad * ec, dpr * cs * rad * ec, dpr * px[i], dpr * py[i]);
-        ctx.drawImage(spr, -1, -1, 2, 2);
+        if (w.cz[i] >= CZ0 - TH && w.cz[i] <= CZ1 + TH && w.cy[i] < CH + TH && w.cx[i] > CX0 - 0.1 && w.cx[i] < CX1 + 0.1 && outlinePush(w.cx[i], w.cy[i], TH, CRX, CRY, CRI)) {
+          w.cx[i] += OPx; w.cy[i] += OPy; w.cox[i] += (w.cx[i] - w.cox[i]) * 0.5; w.coz[i] += (w.cz[i] - w.coz[i]) * 0.5;
+        }
+        var fl = w.cx[i] >= TL && w.cx[i] <= TE && w.cz[i] >= 0 && w.cz[i] <= TD ? TH : -FL + TH;
+        if (w.cy[i] < fl) { w.cy[i] = fl; w.cox[i] += (w.cx[i] - w.cox[i]) * 0.5; w.coz[i] += (w.cz[i] - w.coz[i]) * 0.5; }
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1;
-    }
-    // points with depth shading
-    for (i = 0; i < N; i++) {
-      var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
-      var depth = Math.max(0, Math.min(1, (out[2] + 2) / 4));
-      ctx.fillStyle = white((0.95 - depth * 0.6) * (1 - 0.55 * sa));
-      var s = 2.6 - depth * 1.2;
-      ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
-    }
-    // the draped cloth as a mesh (deformable), the beads as rings (particles)
-    ctx.strokeStyle = white(0.38 * a); ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    for (i = 0; i < 7 * COLS; i++) {
-      var cc = i % COLS, rr = (i / COLS) | 0;
-      if (rr < 5) {
-        var nx = cc === COLS - 1 ? i - cc : i + 1;
-        ctx.moveTo(px[i], py[i]); ctx.lineTo(px[nx], py[nx]);
-        if (rr < 4) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + COLS], py[i + COLS]); }
-      } else {
-        if (cc < COLS - 1) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); }
-        if (rr === 5) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + COLS], py[i + COLS]); }
+      if (!w.props) continue;
+      for (k = 0; k < sSpr.length; k += 2) {
+        var a = sSpr[k], b = sSpr[k + 1], ddx = w.sx[b] - w.sx[a], ddy = w.sy[b] - w.sy[a], d = Math.sqrt(ddx * ddx + ddy * ddy) || 1e-9;
+        var f = (d - sRest[k / 2]) / d * 0.5 * 0.25;
+        w.sx[a] += ddx * f; w.sy[a] += ddy * f; w.sx[b] -= ddx * f; w.sy[b] -= ddy * f;
+      }
+      for (k = 0; k < sTri.length; k += 3) { // each triangle keeps its area: a squashed sponge bulges sideways
+        var p0 = sTri[k], p1 = sTri[k + 1], p2 = sTri[k + 2], C = triA(w.sx, w.sy, p0, p1, p2) - sTriA[k / 3];
+        var X = w.sx, Y = w.sy;
+        var g0x = 0.5 * (Y[p1] - Y[p2]), g0y = 0.5 * (X[p2] - X[p1]), g1x = 0.5 * (Y[p2] - Y[p0]), g1y = 0.5 * (X[p0] - X[p2]), g2x = 0.5 * (Y[p0] - Y[p1]), g2y = 0.5 * (X[p1] - X[p0]);
+        var den = g0x * g0x + g0y * g0y + g1x * g1x + g1y * g1y + g2x * g2x + g2y * g2y;
+        if (den < 1e-12) continue;
+        var lam = -C / den * 0.6;
+        X[p0] += g0x * lam; Y[p0] += g0y * lam; X[p1] += g1x * lam; Y[p1] += g1y * lam; X[p2] += g2x * lam; Y[p2] += g2y * lam;
+      }
+      pinSponge(w);
+      for (k = 0; k < SN; k++) if (w.sy[k] < 0) w.sy[k] = 0;
+      for (k = 0; k < NB; k++) {
+        var onTable = w.bx[k] <= TE && w.bz[k] >= -BR && w.bz[k] <= TD + BR;
+        if (onTable && w.by[k] < BR && w.by[k] > -BR) w.by[k] = BR;
+        if (!onTable && w.by[k] < 0 && w.bx[k] < TE + BR && w.bx[k] > TE - 0.05) w.bx[k] = TE + BR; // slides down past the table's edge
+        if (w.by[k] < -FL + BR) w.by[k] = -FL + BR;
+        if (w.bz[k] > SZ0 - BR && w.bz[k] < SZ0 + SZD + BR && w.by[k] < SPH + 0.2 && outlinePush(w.bx[k], w.by[k], BR, w.sx, w.sy, OL)) {
+          w.bx[k] += OPx; w.by[k] += OPy;
+          w.bz[k] += (Math.sin(k * 12.9898 + w.t * 7.3) * 0.5) * 0.004; // a pushed bead is nudged a little in depth: some scatter
+        }
+        for (var m = k + 1; m < NB; m++) {
+          var nx = w.bx[m] - w.bx[k], ny = w.by[m] - w.by[k], nz = w.bz[m] - w.bz[k], n2 = nx * nx + ny * ny + nz * nz;
+          if (n2 < 4 * BR * BR && n2 > 1e-12) { var nd = Math.sqrt(n2), nf = (2 * BR - nd) / nd * 0.5; w.bx[k] -= nx * nf; w.by[k] -= ny * nf; w.bz[k] -= nz * nf; w.bx[m] += nx * nf; w.by[m] += ny * nf; w.bz[m] += nz * nf; }
+        }
+        w.bx[k] = Math.min(1.32, w.bx[k]); w.bz[k] = Math.max(0.02, Math.min(TD - 0.02, w.bz[k]));
       }
     }
-    ctx.stroke();
-    ctx.strokeStyle = white(0.8 * a); ctx.lineWidth = 1.1;
-    for (i = 9 * COLS; i < 10 * COLS; i++) { ctx.beginPath(); ctx.arc(px[i], py[i], 4, 0, 6.283); ctx.stroke(); }
-    // input frame inset (the video frame this scene came from)
-    var iw = Math.min(W * 0.36, 230), ih = iw / 1.5, ix = W - iw - 18, iy = hudAbove() ? 14 : 44;
-    ctx.fillStyle = '#0b0b0b'; ctx.fillRect(ix - 6, iy - 6, iw + 12, ih + 32); // drawn over the points, on its own plate
-    // greyscale still of the clip this scene came from
-    stillFrame(ix, iy, iw, ih, 0.95 * a);
-    ctx.strokeStyle = white(0.4 * a); ctx.strokeRect(ix, iy, iw, ih);
-    // scrub bar: camera position along the clip
-    var prog = (Math.sin(t * 0.6) + 1) / 2;
-    ctx.fillStyle = white(0.25 * a); ctx.fillRect(ix, iy + ih + 5, iw, 2);
-    ctx.fillStyle = white(0.9 * a); ctx.fillRect(ix, iy + ih + 5, iw * prog, 2);
-    ctx.fillStyle = white(0.7 * a); ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif';
-    ctx.fillText('video frame', ix, iy + ih + 21);
-    var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
-    ctx.fillText(tc, ix + iw - ctx.measureText(tc).width, iy + ih + 21);
+    // strain limit while the hands hold the cloth: a fast pull outruns the solver, so links stretched beyond 1.5 % are pulled back
+    // in a few extra passes
+    if (w.props && (w.held[0] >= 0 || w.held[1] >= 0)) { // Simulate only: that is where the strain is shown
+      for (it = 0; it < LIMIT_PASSES; it++) {
+        var worst = 0;
+        for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) {
+          i = r * COLS + c;
+          if (c < COLS - 1) worst = Math.max(worst, limit(w, i, i + 1, CDX));
+          if (r < ROWS - 1) worst = Math.max(worst, limit(w, i, i + COLS, CDZ));
+        }
+        pinCloth(w);
+        if (worst < 0.016) break;
+      }
+    }
+  }
+  function strains(w) { // the largest cell strain of the cloth and of the sponge
+    var r, c, i, e, cm = 0, sm2 = 0;
+    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
+      i = r * COLS + c; e = clothCellE(w, i); if (e > cm) cm = e;
+    }
+    for (r = 0; r < SR - 1; r++) for (c = 0; c < SC - 1; c++) { e = spongeCellE(w, r * SC + c); if (e > sm2) sm2 = e; }
+    w.cMax = cm; w.sMax = sm2;
+  }
+  function cEdge(w, i, j, L) { var dx = w.cx[j] - w.cx[i], dy = w.cy[j] - w.cy[i], dz = w.cz[j] - w.cz[i]; return Math.abs(Math.sqrt(dx * dx + dy * dy + dz * dz) / L - 1); }
+  function clothCellE(w, i) { return (cEdge(w, i, i + 1, CDX) + cEdge(w, i + COLS, i + COLS + 1, CDX) + cEdge(w, i, i + COLS, CDZ) + cEdge(w, i + 1, i + COLS + 1, CDZ)) / 4; }
+  function sEdge(w, a, b) { var L = Math.hypot(srx[b] - srx[a], sry[b] - sry[a]); return Math.abs(Math.hypot(w.sx[b] - w.sx[a], w.sy[b] - w.sy[a]) / L - 1); }
+  function spongeCellE(w, k) { return (sEdge(w, k, k + 1) + sEdge(w, k + SC, k + SC + 1) + sEdge(w, k, k + SC) + sEdge(w, k + 1, k + SC + 1) + sEdge(w, k, k + SC + 1) + sEdge(w, k + 1, k + SC)) / 6; }
+
+  /* --- the robot's script --- */
+  function sm(e) { e = Math.max(0, Math.min(1, e)); return e * e * (3 - 2 * e); }
+  function track(K, tt, o, bx) { // keyframes [t, x, y, z, rel], eased between; rel = 1: x is relative to the robot's position bx
+    var q = 0;
+    while (q < K.length - 2 && tt > K[q + 1][0]) q++;
+    var a = K[q], b = K[q + 1], e = sm((tt - a[0]) / Math.max(1e-6, b[0] - a[0])), ax = a[1] + (a[4] ? bx : 0), bxx = b[1] + (b[4] ? bx : 0);
+    o[0] = ax + (bxx - ax) * e; o[1] = a[2] + (b[2] - a[2]) * e; o[2] = a[3] + (b[3] - a[3]) * e;
+  }
+  var CORA = 10 * COLS, CORB = (ROWS - 1) * COLS + 4; // where the hands take the cloth: the left hand's side of the back-left corner region, side by side (a hand cannot reach across its own body), both within reach
+  function tw(t) { return t <= 2.4 ? t : t <= 4.6 ? 2.4 + (t - 2.4) * 2 : t <= 6.6 ? t + 2.2 : t + 3.2; } // the carry (cloth off the crate) runs at half speed so the cloth can follow; the robot gets a second more to step to the sponge
+  var SIMLEN = tw(15), SIMK = null;
+  function simKeys() {
+    if (SIMK) return SIMK;
+    var L = settledCloth(), ga = [L.x[CORA], L.y[CORA] + 0.005, L.z[CORA]], gb = [L.x[CORB], L.y[CORB] + 0.005, L.z[CORB]], dB = gb[0] - ga[0];
+    var spx = SX0 + SPW / 2, spz = SZ0 + SZD / 2, press = SPH - 0.028;
+    function K(tt, p, rel) { return [tw(tt), p[0], p[1], p[2], rel ? 1 : 0]; }
+    
+    SIMK = {
+      base: [[0, BASE0, 0, 0], [tw(2.4), BASE0, 0, 0], [tw(4.6), -1.2, 0, 0], [tw(5.8) + 0.1, -1.2, 0, 0], [tw(7.6) - 0.5, 0.2, 0, 0], [tw(9.4) - 0.2, 0.2, 0, 0], [tw(12.2) - 1.4, 0.5, 0, 0], [SIMLEN, 0.5, 0, 0]],
+      A: [K(0, HRA, 1), K(1, HRA, 1), K(2.2, ga), K(2.4, ga), K(3.5, [-0.8, 0.5, ga[2]]), K(4.6, [PLX, 0.5, ga[2]]), K(5.6, [PLX, 0.03, ga[2]]), K(5.8, [PLX, 0.03, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
+      B: [K(0, HRB, 1), K(1, HRB, 1), K(2.2, gb), K(2.4, gb), K(3.5, [-0.8 + dB, 0.5, gb[2]]), K(4.6, [PLX + dB, 0.5, gb[2]]), K(5.6, [PLX + dB, 0.03, gb[2]]), K(5.8, [PLX + dB, 0.03, gb[2]]), K(6.6, HRB, 1),
+        K(7.6, [spx, 0.3, spz]), K(8.0, [spx, SPH, spz]), K(8.4, [spx, SPH, spz]), K(8.9, [spx, SPH + 0.09, spz]), K(9.4, [spx + 0.05, press, spz]),
+        K(12.2, [0.84, press, spz]), K(12.6, [0.84, 0.3, spz]), K(13.6, HRB, 1), K(15, HRB, 1)]
+    };
+    return SIMK;
+  }
+  // which part of the story is running, for the caption on the canvas
+  function simPhase(tt) { return tt < 1 ? -1 : tt < tw(6.6) ? 0 : tt < tw(9.4) ? 1 : tt < tw(12.6) ? 2 : 3; }
+  function scriptSim(w) {
+    var K = simKeys(), tt = w.t;
+    track(K.base, tt, w.bt); w.base = w.bt[0]; track(K.A, tt, w.gA, w.base); track(K.B, tt, w.gB, w.base);
+    var cl = tt >= tw(2.3) && tt < tw(5.7);
+    w.held[0] = cl ? CORA : -1; w.held[1] = cl ? CORB : -1;
+    var sp = tt >= tw(8.1) && tt < tw(12.4);
+    w.closedA = cl; w.closedB = cl || sp;
+    w.spHeld = sp;
+    w.sq = tt < tw(8.1) ? 1 : tt < tw(8.1) + 0.3 ? 1 - 0.2 * sm((tt - tw(8.1)) / 0.3) : tt < tw(12.2) ? 0.8 : 1;
+  }
+  function stepSim(w) {
+    for (var s = 0; s < 2; s++) {
+      w.t += HSTEP;
+      if (w.t > SIMLEN) resetWorld(w);
+      scriptSim(w);
+      physics(w, HSTEP, 0.97);
+    }
+    strains(w);
+    var off = 0; for (var k = 0; k < NB; k++) if (w.by[k] < -0.05) off++;
+    w.off = off;
   }
 
-  /* FEM-style strain field: each cloth cell is filled by the mean stretch of its four springs, read on the colour
-     scale drawn at the right. Every number shown is computed live from this browser simulation; nothing is a
-     benchmark. The heatmap is the only place colour is used on the canvas. */
-  var SMAX = 0.06; // top of the colour scale: 6 % engineering strain
+  /* --- train: six copies of the same scene. The two arms take the cloth's two left corners, lift it off the crate
+     and lay it on the table beside it. The carry distance is randomized per episode and its spread narrows as
+     episodes go on, as a picture of a policy improving; whether the cloth ended up clear of the crate is read from
+     the simulated cloth, not scripted. --- */
+  var EP = 7, NENV = 6, envs = [];
+  for (var ek = 0; ek < NENV; ek++) { var ew = makeWorld(); ew.props = false; envs.push(ew); }
+  function hash1(n) { var h = Math.sin(n * 127.1 + 311.7) * 43758.5453; return h - Math.floor(h); }
+  function envReset(w, k) {
+    resetWorld(w);
+    w.ep++; w.judged = false; w.res = ''; // the result belongs to the episode that produced it
+    var r2 = hash1(k * 17 + w.ep * 3 + 5), r3 = hash1(k * 11 + w.ep * 13 + 9);
+    var spread = Math.max(0.1, 0.9 / (1 + w.ep * 0.35));
+    w.placeX = Math.max(-1.47, PLX + (r3 - 0.45) * spread); w.lift = 0.42 + 0.16 * r2;
+  }
+  function envScript(w) {
+    var s = w.t / EP, L = settledCloth(), i;
+    var cor = [CORA, CORB], home = [HOMEA, HOMEB], g = [w.gA, w.gB], dB = L.x[CORB] - L.x[CORA];
+    for (i = 0; i < 2; i++) {
+      var c = cor[i], p = [L.x[c], L.y[c] + 0.005, L.z[c]], o = g[i], hm = home[i], dx = i ? dB : 0;
+      var lifted = [-0.8 + dx, w.lift, p[2]], over = [w.placeX + dx, w.lift, p[2]], down = [w.placeX + dx, 0.03, p[2]];
+      if (s < 0.18) lerpP(hm, p, sm(s / 0.18), o);
+      else if (s < 0.22) lerpP(p, p, 0, o);
+      else if (s < 0.42) lerpP(p, lifted, sm((s - 0.22) / 0.2), o);
+      else if (s < 0.62) lerpP(lifted, over, sm((s - 0.42) / 0.2), o);
+      else if (s < 0.8) lerpP(over, down, sm((s - 0.62) / 0.16), o);
+      else lerpP(down, hm, sm((s - 0.8) / 0.18), o);
+    }
+    var held = s >= 0.19 && s < 0.79;
+    w.held[0] = held ? CORA : -1; w.held[1] = held ? CORB : -1; w.closedA = w.closedB = held;
+    w.base = Math.max(-1.32, Math.min(BASE0, (w.gA[0] + w.gB[0]) / 2)); // the robot steps to stay behind its hands
+  }
+  function lerpP(a, b, e, o) { o[0] = a[0] + (b[0] - a[0]) * e; o[1] = a[1] + (b[1] - a[1]) * e; o[2] = a[2] + (b[2] - a[2]) * e; }
+  function envStep(w, k) {
+    // first step: each copy is run ahead to its own point in the episode, so the six differ from the start
+    if (!w.ep) { envReset(w, k); for (var q = 0, n = Math.round(k / NENV * EP * 60); q < n; q++) envStep(w, k); }
+    for (var s = 0; s < 2; s++) {
+      w.t += HSTEP;
+      if (w.t >= EP) { envReset(w, k); }
+      envScript(w);
+      physics(w, HSTEP, 0.97);
+    }
+    if (w.t / EP > 0.8 && !w.judged) { // judged once the cloth is down, so the result shows while the arms go home
+      var maxX = -9; for (var i = 0; i < N; i++) if (w.cx[i] > maxX) maxX = w.cx[i];
+      w.res = maxX < CX0 - 0.005 ? 'placed' : 'missed'; w.judged = true;
+    }
+  }
+
+  /* --- the camera: one oblique view, fitted to a rectangle. The same framing in Real, Reconstruct and Simulate --- */
+  var VB = { x0: -1.56, x1: 1.5, y0: -0.43, y1: 1.2 }; // projected extent of the scene, in world units
+  var PXv = 0, PYv = 0;
+  function fitView(R) {
+    var S = Math.min(R.w / (VB.x1 - VB.x0), R.h / (VB.y1 - VB.y0));
+    return { S: S, ox: R.x + (R.w - (VB.x1 - VB.x0) * S) / 2 - VB.x0 * S, oy: R.y + (R.h - (VB.y1 - VB.y0) * S) / 2 + VB.y1 * S };
+  }
+  function P(v, x, y, z) { PXv = v.ox + (x + z * KX) * v.S; PYv = v.oy - (y + z * KY) * v.S; }
+  function statsTop() { return H - (W < 520 ? 60 : 66) - (railedNow() ? 30 : 0) - (W < 520 ? 14 : 16) - 12; }
+  function sceneRect() {
+    var top = Math.max(hudAbove() ? 10 : 50, hudBottom() + 8);
+    return { x: 12, y: top, w: W - 24, h: Math.max(60, statsTop() - 8 - top) };
+  }
+  function depthKey(x, y, z) { return z - KX * x - KY * y; } // larger is farther from the viewer
+  var V = { S: 1, ox: 0, oy: 0 };
+
+  /* --- the heat scale: the only colour on the canvas, on the cloth and the sponge in Simulate --- */
+  var heatCache = {};
   function heat(v, al) { // the site's shared heat scale (js/plasma.js)
     var c = window.KLHeat ? window.KLHeat.rgb(v) : [128, 128, 128];
     return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + al + ')';
-  }
-  function edgeStrain(i, j) {
-    var dx = px[j] - px[i], dy = py[j] - py[i];
-    return Math.abs(Math.sqrt(dx * dx + dy * dy) / clothSpacing - 1);
-  }
-  var strainMax = 0, strainMean = 0, statT = 0;
-  var nodeE = new Float32Array(N), nodeK = new Uint8Array(N), bx_ = 0, by_ = 0, heatCache = {};
-  function bil(i, i1, i2, i3, u, v) {
-    bx_ = (px[i] * (1 - u) + px[i1] * u) * (1 - v) + (px[i2] * (1 - u) + px[i3] * u) * v;
-    by_ = (py[i] * (1 - u) + py[i1] * u) * (1 - v) + (py[i2] * (1 - u) + py[i3] * u) * v;
   }
   function heatQ(v, al) { // heat() quantised to 128 levels, cached per alpha
     var q = Math.round(Math.max(0, Math.min(1, v)) * 127), key = q + '|' + al.toFixed(2);
     return heatCache[key] || (heatCache[key] = heat(q / 127, +al.toFixed(2)));
   }
-  function drawCloth(a) {
-    // while the points morph into the hanging cloth (first 0.6 s) the edges are far from rest length: draw the
-    // mesh neutral and hold the readouts until the cloth is actually simulating
-    var settle = reduce ? 1 : stageT >= 0.6 ? 1 : 0;
-    var i, c, r, sMax = 0, sSum = 0, cells = 0;
-    // filled cells (the field), then a faint mesh on top, then the sphere in front. The field is smooth like the
-    // hero and chart A: strain per node (mean of its edges), each cell drawn as S x S bilinear sub-cells.
-    for (i = 0; i < N; i++) { nodeE[i] = 0; nodeK[i] = 0; }
-    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
-      i = r * COLS + c;
-      var e1 = edgeStrain(i, i + 1), e2 = edgeStrain(i + COLS, i + COLS + 1), e3 = edgeStrain(i, i + COLS), e4 = edgeStrain(i + 1, i + COLS + 1);
-      var e = (e1 + e2 + e3 + e4) / 4;
-      if (e > sMax) sMax = e; sSum += e; cells++;
-      nodeE[i] += e; nodeK[i]++; nodeE[i + 1] += e; nodeK[i + 1]++; nodeE[i + COLS] += e; nodeK[i + COLS]++; nodeE[i + COLS + 1] += e; nodeK[i + COLS + 1]++;
-    }
-    for (i = 0; i < N; i++) nodeE[i] = nodeK[i] ? nodeE[i] / nodeK[i] / SMAX : 0;
-    drawSimProps(a);
-    var S = 3, al = 0.92 * a;
-    ctx.lineWidth = 0.7; ctx.lineJoin = 'round';
-    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
-      i = r * COLS + c;
-      var i1 = i + 1, i2 = i + COLS, i3 = i + COLS + 1;
-      if (settle < 1) {
-        ctx.fillStyle = white(0.12 * a);
-        ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i1], py[i1]); ctx.lineTo(px[i3], py[i3]); ctx.lineTo(px[i2], py[i2]); ctx.closePath(); ctx.fill();
-        continue;
-      }
-      for (var sv = 0; sv < S; sv++) for (var su = 0; su < S; su++) {
-        var u0 = su / S, u1 = (su + 1) / S, v0 = sv / S, v1 = (sv + 1) / S, uc = (su + 0.5) / S, vc = (sv + 0.5) / S;
-        var val = (nodeE[i] * (1 - uc) + nodeE[i1] * uc) * (1 - vc) + (nodeE[i2] * (1 - uc) + nodeE[i3] * uc) * vc;
-        var col = heatQ(val, al);
-        ctx.fillStyle = col; ctx.strokeStyle = col;
-        ctx.beginPath();
-        bil(i, i1, i2, i3, u0, v0); ctx.moveTo(bx_, by_); bil(i, i1, i2, i3, u1, v0); ctx.lineTo(bx_, by_);
-        bil(i, i1, i2, i3, u1, v1); ctx.lineTo(bx_, by_); bil(i, i1, i2, i3, u0, v1); ctx.lineTo(bx_, by_);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-    }
-    ctx.lineWidth = 0.5; ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-    ctx.beginPath();
-    for (i = 0; i < N; i++) {
-      c = i % COLS;
-      if (c < COLS - 1) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + 1], py[i + 1]); }
-      if (i + COLS < N) { ctx.moveTo(px[i], py[i]); ctx.lineTo(px[i + COLS], py[i + COLS]); }
-    }
-    ctx.stroke();
-    // readouts refresh a few times a second so they can be read
-    statT += 1 / 60;
-    if (!settle) { strainMax = 0; strainMean = 0; statT = 1; }
-    else if (statT > 0.25) { statT = 0; strainMax = sMax; strainMean = cells ? sSum / cells : 0; }
-    // ball (collider)
-    var gr = ctx.createLinearGradient(ball.x - ball.r, ball.y - ball.r, ball.x + ball.r, ball.y + ball.r);
-    gr.addColorStop(0, '#d6d6d6');
-    gr.addColorStop(1, '#8a8a8a');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 6.283); ctx.fill();
-    drawHeatLegend(a);
-    drawClothStats(a);
+
+  /* --- drawing the world. mode: 'real' (greyscale video still), 'sim' (strain colour), 'train' (monochrome) --- */
+  var items = [];
+  var LX = -0.45, LY = 0.8, LZ = -0.4; (function () { var l = Math.hypot(LX, LY, LZ); LX /= l; LY /= l; LZ /= l; })();
+  function quad(pts, fill, stroke, lw) {
+    ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (var q = 2; q < pts.length; q += 2) ctx.lineTo(pts[q], pts[q + 1]); ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 0.6; ctx.stroke(); }
   }
-  // the tabletop behind the cloth: table, crate (under the cloth), the sponge as a soft block and the beads
-  function drawSimProps(a) {
-    var k, r, c;
-    ctx.fillStyle = white(0.045 * a); ctx.fillRect(0, SY(0.6), W, H - SY(0.6));
-    ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(0, SY(0.6)); ctx.lineTo(W, SY(0.6)); ctx.stroke();
-    ctx.fillStyle = '#121212'; ctx.fillRect(SX(0.5), SY(0.25), SX(0.76) - SX(0.5), SY(0.64) - SY(0.25));
-    ctx.strokeStyle = white(0.35 * a); ctx.strokeRect(SX(0.5), SY(0.25), SX(0.76) - SX(0.5), SY(0.64) - SY(0.25));
-    // sponge: each cell shaded by how far it is squashed (darker = more compressed)
-    for (r = 0; r < SR - 1; r++) for (c = 0; c < SC - 1; c++) {
-      k = r * SC + c;
-      var area = Math.abs((sx[k + 1] - sx[k]) * (sy[k + SC] - sy[k]) - (sy[k + 1] - sy[k]) * (sx[k + SC] - sx[k]));
-      var rest = (srx[k + 1] - srx[k]) * (sry[k + SC] - sry[k]);
-      var q = Math.max(0, Math.min(1, area / rest));
-      ctx.fillStyle = white((0.35 + 0.5 * q) * a); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.6;
-      ctx.beginPath(); ctx.moveTo(sx[k], sy[k]); ctx.lineTo(sx[k + 1], sy[k + 1]); ctx.lineTo(sx[k + SC + 1], sy[k + SC + 1]); ctx.lineTo(sx[k + SC], sy[k + SC]); ctx.closePath(); ctx.fill(); ctx.stroke();
+  function pq(v, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3) {
+    P(v, x0, y0, z0); var a = PXv, b = PYv; P(v, x1, y1, z1); var c = PXv, d = PYv; P(v, x2, y2, z2); var e = PXv, f = PYv; P(v, x3, y3, z3);
+    return [a, b, c, d, e, f, PXv, PYv];
+  }
+  function drawTable(v, mode, a) {
+    var real = mode === 'real', R = sceneRect();
+    // floor and the table: top, front edge, right end, two front legs
+    P(v, 0, -FL, 1.6); var fy = PYv;
+    ctx.fillStyle = real ? grey(0.07) : white(0.035 * a); ctx.fillRect(0, fy, W, H - fy);
+    ctx.strokeStyle = white((real ? 0.15 : 0.25) * a); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(W, fy); ctx.stroke();
+    var lw = 0.035;
+    [[TL + 0.05, 0.04], [TE - 0.05, 0.04], [TE - 0.05, TD - 0.06]].forEach(function (L) {
+      quad(pq(v, L[0] - lw / 2, -TT, L[1], L[0] + lw / 2, -TT, L[1], L[0] + lw / 2, -FL, L[1], L[0] - lw / 2, -FL, L[1]), real ? grey(0.2) : '#0b0b0b', white(0.45 * a), 1);
+    });
+    quad(pq(v, TL, 0, 0, TE, 0, 0, TE, 0, TD, TL, 0, TD), real ? grey(0.38) : white(0.06 * a), white((real ? 0.2 : 0.5) * a), 1.2);
+    quad(pq(v, TL, 0, 0, TE, 0, 0, TE, -TT, 0, TL, -TT, 0), real ? grey(0.22) : '#151515', white((real ? 0.15 : 0.45) * a), 1);
+    quad(pq(v, TE, 0, 0, TE, 0, TD, TE, -TT, TD, TE, -TT, 0), real ? grey(0.16) : '#121212', white((real ? 0.15 : 0.45) * a), 1);
+    if (real) { // wood grain along the top
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (var gz = 0.04; gz < TD; gz += 0.055) { P(v, TL, 0, gz + 0.01 * Math.sin(gz * 40)); ctx.moveTo(PXv, PYv); P(v, TE, 0, gz); ctx.lineTo(PXv, PYv); }
+      ctx.stroke();
     }
-    for (k = 0; k < NB; k++) {
-      ctx.fillStyle = white(0.92 * a); ctx.beginPath(); ctx.arc(bpx[k], bpy[k], brad, 0, 6.283); ctx.fill();
+  }
+  function addItem(key, type, i, j) { items.push({ k: key, t: type, i: i, j: j }); }
+  function drawWorld(w, v, mode, a) {
+    var r, c, i, k, q, sub = mode === 'train' ? 1 : 3;
+    items.length = 0;
+    // crate: front, top and right faces, cut into tiles so they sort with the cloth around them
+    // painter's order: cloth left of the crate and below its top (behind its front face), then the crate, then
+    // everything else sorted by depth along the line of sight
+    var back = DRAW.back; back.length = 0;
+    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
+      i = r * COLS + c;
+      var mx = (w.cx[i] + w.cx[i + COLS + 1]) / 2, my = (w.cy[i] + w.cy[i + COLS + 1]) / 2, mz = (w.cz[i] + w.cz[i + COLS + 1]) / 2;
+      var it0 = { k: depthKey(mx, my, mz), t: 2, i: i, j: 0 };
+      if (mx < CX0 + 0.002 && my < CH + TH * 0.5 && mz > CZ0 - 0.02) back.push(it0); else items.push(it0);
+    }
+    for (q = 0; q < 16; q++) back.push({ k: -1e9, t: 1, i: q, j: 2 }); // crate: right face, top, front
+    for (q = 0; q < 16; q++) back.push({ k: -1e9, t: 1, i: q, j: 1 });
+    for (q = 0; q < 16; q++) back.push({ k: -1e9, t: 1, i: q, j: 0 });
+    var zs = [SZ0, SZ0 + SZD / 3, SZ0 + 2 * SZD / 3, SZ0 + SZD];
+    for (r = 0; r < SR - 1; r++) for (c = 0; c < SC - 1; c++) { k = r * SC + c; addItem(depthKey((w.sx[k] + w.sx[k + SC + 1]) / 2, (w.sy[k] + w.sy[k + SC + 1]) / 2, SZ0), 3, k, 0); }
+    for (c = 0; c < SC - 1; c++) for (q = 0; q < 3; q++) { k = TOP + c; addItem(depthKey((w.sx[k] + w.sx[k + 1]) / 2, (w.sy[k] + w.sy[k + 1]) / 2, (zs[q] + zs[q + 1]) / 2), 4, k, q); }
+    for (r = 0; r < SR - 1; r++) for (q = 0; q < 3; q++) { k = r * SC + SC - 1; addItem(depthKey((w.sx[k] + w.sx[k + SC]) / 2, (w.sy[k] + w.sy[k + SC]) / 2, (zs[q] + zs[q + 1]) / 2), 5, k, q); }
+    for (k = 0; k < NB; k++) addItem(depthKey(w.bx[k], w.by[k], w.bz[k]), 6, k, 0);
+    items.sort(function (p, s) { return s.k - p.k; });
+    back.sort(function (p, s) { return p.t === 1 || s.t === 1 ? (p.t === 1) - (s.t === 1) : s.k - p.k; });
+    // per-cell strain, for the colour (sim) or the shading (real)
+    var nodeE = DRAW.nodeE, nodeK = DRAW.nodeK;
+    if (mode === 'sim') {
+      for (i = 0; i < N; i++) { nodeE[i] = 0; nodeK[i] = 0; }
+      for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
+        i = r * COLS + c; var e = clothCellE(w, i) / CMAX;
+        nodeE[i] += e; nodeK[i]++; nodeE[i + 1] += e; nodeK[i + 1]++; nodeE[i + COLS] += e; nodeK[i + COLS]++; nodeE[i + COLS + 1] += e; nodeK[i + COLS + 1]++;
+      }
+      for (i = 0; i < N; i++) nodeE[i] = nodeK[i] ? nodeE[i] / nodeK[i] : 0;
+    }
+    for (i = 0; i < N; i++) { P(v, w.cx[i], w.cy[i], w.cz[i]); DRAW.qx[i] = PXv; DRAW.qy[i] = PYv; }
+    for (q = 0; q < back.length; q++) drawItem(w, v, mode, a, back[q], sub);
+    for (q = 0; q < items.length; q++) drawItem(w, v, mode, a, items[q], sub);
+    if (mode === 'train') { // the cloth's first and last rows as light lines, so a cloth lying flat still shows
+      ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 1.5; ctx.beginPath();
+      [0, N - COLS].forEach(function (r0) { ctx.moveTo(DRAW.qx[r0], DRAW.qy[r0]); for (var c2 = 1; c2 < COLS; c2++) ctx.lineTo(DRAW.qx[r0 + c2], DRAW.qy[r0 + c2]); });
+      ctx.stroke();
+    }
+  }
+  var DRAW = { back: [], nodeE: new Float32Array(N), nodeK: new Uint8Array(N), qx: new Float32Array(N), qy: new Float32Array(N) };
+  function bilP(i, i1, i2, i3, u, v2) {
+    var X = DRAW.qx, Y = DRAW.qy;
+    PXv = (X[i] * (1 - u) + X[i1] * u) * (1 - v2) + (X[i2] * (1 - u) + X[i3] * u) * v2;
+    PYv = (Y[i] * (1 - u) + Y[i1] * u) * (1 - v2) + (Y[i2] * (1 - u) + Y[i3] * u) * v2;
+  }
+  function drawItem(w, v, mode, a, it, sub) {
+    var real = mode === 'real', sim = mode === 'sim', i = it.i, k, q;
+    if (it.t === 1) { // crate tile
+      var u0 = (i % 4) / 4, u1 = u0 + 0.25, v0 = (i / 4 | 0) / 4, v1 = v0 + 0.25, pts, sh;
+      if (it.j === 0) { pts = pq(v, CX0 + u0 * (CX1 - CX0), v0 * CH, CZ0, CX0 + u1 * (CX1 - CX0), v0 * CH, CZ0, CX0 + u1 * (CX1 - CX0), v1 * CH, CZ0, CX0 + u0 * (CX1 - CX0), v1 * CH, CZ0); sh = 0.3; }
+      else if (it.j === 1) { pts = pq(v, CX0 + u0 * (CX1 - CX0), CH, CZ0 + v0 * (CZ1 - CZ0), CX0 + u1 * (CX1 - CX0), CH, CZ0 + v0 * (CZ1 - CZ0), CX0 + u1 * (CX1 - CX0), CH, CZ0 + v1 * (CZ1 - CZ0), CX0 + u0 * (CX1 - CX0), CH, CZ0 + v1 * (CZ1 - CZ0)); sh = 0.42; }
+      else { pts = pq(v, CX1, v0 * CH, CZ0 + u0 * (CZ1 - CZ0), CX1, v0 * CH, CZ0 + u1 * (CZ1 - CZ0), CX1, v1 * CH, CZ0 + u1 * (CZ1 - CZ0), CX1, v1 * CH, CZ0 + u0 * (CZ1 - CZ0)); sh = 0.2; }
+      quad(pts, real ? grey(sh) : (it.j === 1 ? '#161616' : it.j === 2 ? '#0f0f0f' : '#121212'), real ? 'rgba(0,0,0,0.25)' : null);
+      if (!real) { // the crate's outline only (rigid, uncoloured)
+        ctx.strokeStyle = white(0.45 * a); ctx.lineWidth = 1; ctx.beginPath();
+        var e0 = it.j === 0 ? [v0 === 0, u1 === 1, v1 === 1, u0 === 0] : it.j === 1 ? [v0 === 0, u1 === 1, v1 === 1, u0 === 0] : [v0 === 0, u1 === 1, v1 === 1, u0 === 0];
+        for (q = 0; q < 4; q++) if (e0[q]) { ctx.moveTo(pts[q * 2], pts[q * 2 + 1]); ctx.lineTo(pts[(q * 2 + 2) % 8], pts[(q * 2 + 3) % 8]); }
+        ctx.stroke();
+      }
+      return;
+    }
+    if (it.t === 2) { // cloth cell
+      var i1 = i + 1, i2 = i + COLS, i3 = i + COLS + 1, X = DRAW.qx, Y = DRAW.qy;
+      if (sim) {
+        var E = DRAW.nodeE;
+        ctx.lineWidth = 0.7; ctx.lineJoin = 'round';
+        for (var sv = 0; sv < sub; sv++) for (var su = 0; su < sub; su++) {
+          var a0 = su / sub, a1 = (su + 1) / sub, b0 = sv / sub, b1 = (sv + 1) / sub, uc = (su + 0.5) / sub, vc = (sv + 0.5) / sub;
+          var col = heatQ((E[i] * (1 - uc) + E[i1] * uc) * (1 - vc) + (E[i2] * (1 - uc) + E[i3] * uc) * vc, 0.97 * a);
+          ctx.fillStyle = col; ctx.strokeStyle = col; ctx.beginPath();
+          bilP(i, i1, i2, i3, a0, b0); ctx.moveTo(PXv, PYv); bilP(i, i1, i2, i3, a1, b0); ctx.lineTo(PXv, PYv);
+          bilP(i, i1, i2, i3, a1, b1); ctx.lineTo(PXv, PYv); bilP(i, i1, i2, i3, a0, b1); ctx.lineTo(PXv, PYv);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 0.5;
+        ctx.beginPath(); ctx.moveTo(X[i2], Y[i2]); ctx.lineTo(X[i], Y[i]); ctx.lineTo(X[i1], Y[i1]); ctx.stroke();
+        return;
+      }
+      var fill;
+      if (real) { // lit like a photo: brightness from the cell's facing
+        var ax = w.cx[i3] - w.cx[i], ay = w.cy[i3] - w.cy[i], az = w.cz[i3] - w.cz[i], bx = w.cx[i2] - w.cx[i1], by = w.cy[i2] - w.cy[i1], bz = w.cz[i2] - w.cz[i1];
+        var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        fill = grey(0.3 + 0.55 * Math.abs((nx * LX + ny * LY + nz * LZ) / nl));
+      } else fill = white(0.78 * a);
+      quad([X[i], Y[i], X[i1], Y[i1], X[i3], Y[i3], X[i2], Y[i2]], fill, real ? fill : 'rgba(0,0,0,0.4)', real ? 0.6 : 0.5);
+      return;
+    }
+    if (it.t === 3 || it.t === 4 || it.t === 5) { // sponge: front cell, top strip, right strip
+      var sx = w.sx, sy = w.sy, zs = [SZ0, SZ0 + SZD / 3, SZ0 + 2 * SZD / 3, SZ0 + SZD], cell = i, shade, pts2;
+      if (it.t === 3) { pts2 = pq(v, sx[i], sy[i], SZ0, sx[i + 1], sy[i + 1], SZ0, sx[i + SC + 1], sy[i + SC + 1], SZ0, sx[i + SC], sy[i + SC], SZ0); shade = 0.62; }
+      else if (it.t === 4) { q = it.j; pts2 = pq(v, sx[i], sy[i], zs[q], sx[i + 1], sy[i + 1], zs[q], sx[i + 1], sy[i + 1], zs[q + 1], sx[i], sy[i], zs[q + 1]); shade = 0.78; cell = i - SC; }
+      else { q = it.j; pts2 = pq(v, sx[i], sy[i], zs[q], sx[i + SC], sy[i + SC], zs[q], sx[i + SC], sy[i + SC], zs[q + 1], sx[i], sy[i], zs[q + 1]); shade = 0.45; cell = i - 1; }
+      var f2 = sim ? heatQ(spongeCellE(w, cell) / SMAXS, a) : real ? grey(shade * 0.85) : grey(shade * 0.8 * a);
+      quad(pts2, f2, sim ? 'rgba(0,0,0,' + (it.t === 3 ? 0.3 : 0.45) + ')' : 'rgba(0,0,0,0.3)', 0.6);
+      if (sim && it.t !== 3) { quad(pts2, 'rgba(0,0,0,' + (it.t === 4 ? 0.12 : 0.3) + ')'); }
+      if (real && it.t === 3) { // pores
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        for (q = 0; q < 2; q++) { var pu = (Math.sin(i * 7.1 + q * 3.3) + 1) / 2, pv = (Math.sin(i * 3.7 + q * 5.9) + 1) / 2; P(v, sx[i] + (sx[i + 1] - sx[i]) * pu, sy[i] + (sy[i + SC] - sy[i]) * pv, SZ0); ctx.fillRect(PXv - 1, PYv - 1, 2, 2); }
+      }
+      return;
+    }
+    if (it.t === 6) { // bead
+      var rr = Math.max(1.6, BR * v.S); P(v, w.bx[i], w.by[i], w.bz[i]); var x = PXv, y = PYv;
+      var fl = w.bx[i] <= TE ? 0 : -FL; P(v, w.bx[i], fl, w.bz[i]);
+      ctx.fillStyle = 'rgba(0,0,0,' + (0.45 * a) + ')'; ctx.beginPath(); ctx.ellipse(x + rr * 0.3, PYv + 0.5, rr * 1.1, rr * 0.35, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = real ? grey(0.88) : white(0.92 * a); ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.283); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+      if (real && rr > 2.5) { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(x - rr * 0.35, y - rr * 0.35, rr * 0.3, 0, 6.283); ctx.fill(); }
     }
   }
-  function drawHeatLegend(a) {
-    var narrow = W < 520, bw = 10, bh = Math.min(H * 0.46, 180), bx = W - (narrow ? 34 : 54), by = (H - bh) / 2 + (narrow ? 10 : 0);
-    for (var y = 0; y < bh; y++) { ctx.fillStyle = heat(1 - y / bh, a); ctx.fillRect(bx, by + y, bw, 1.2); }
-    ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1; ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
-    ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif'; ctx.fillStyle = white(0.8 * a); ctx.textAlign = 'left';
-    var ticks = [0, 0.02, 0.04, 0.06];
-    for (var k = 0; k < ticks.length; k++) {
-      var ty = by + bh - ticks[k] / SMAX * bh;
-      ctx.fillRect(bx + bw + 1, ty - 0.5, 4, 1);
-      ctx.fillText(Math.round(ticks[k] * 100) + (narrow ? '' : ' %'), bx + bw + 7, ty + 4);
+
+  /* --- the robot: a two-arm humanoid drawn as a technical line drawing. Every part is a solid shape with one outline
+     weight, links have thickness, joints are circles, and the faces turned away from the light are hatched. --- */
+  function lwOf(v) { return Math.max(1, Math.min(1.8, v.S * 0.0042)); }
+  function hatch(pts, v, gap) { // diagonal hatching clipped to a polygon
+    ctx.save(); ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (var q = 2; q < pts.length; q += 2) ctx.lineTo(pts[q], pts[q + 1]); ctx.closePath(); ctx.clip();
+    var x0 = Math.min(pts[0], pts[2], pts[4], pts[6]), x1 = Math.max(pts[0], pts[2], pts[4], pts[6]), y0 = Math.min(pts[1], pts[3], pts[5], pts[7]), y1 = Math.max(pts[1], pts[3], pts[5], pts[7]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (var x = x0 - (y1 - y0); x < x1; x += gap) { ctx.moveTo(x, y1); ctx.lineTo(x + (y1 - y0), y0); }
+    ctx.stroke(); ctx.restore();
+  }
+  function box3(v, x0, x1, y0, y1, z0, z1, a, hatchSide) { // a solid box: front, top and right faces
+    var lw = lwOf(v), F = pq(v, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0), T = pq(v, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1), R = pq(v, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
+    quad(R, '#0d0d0d', white(0.9 * a), lw); if (hatchSide) hatch(R, v, Math.max(3, v.S * 0.012));
+    quad(T, '#1c1c1c', white(0.9 * a), lw);
+    quad(F, '#141414', white(0.9 * a), lw);
+  }
+  function joint(v, x, y, z, r, a) {
+    P(v, x, y, z); var lw = lwOf(v), R = Math.max(1.5, r * v.S);
+    ctx.fillStyle = '#161616'; ctx.beginPath(); ctx.arc(PXv, PYv, R, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = lw; ctx.stroke();
+    if (R > 4) { ctx.beginPath(); ctx.arc(PXv, PYv, R * 0.38, 0, 6.283); ctx.lineWidth = lw * 0.7; ctx.stroke(); }
+  }
+  function link3(v, x0, y0, z0, x1, y1, z1, r, a) { // a capsule: outline, then the fill, then a centre line for depth
+    P(v, x0, y0, z0); var p0 = PXv, p1 = PYv; P(v, x1, y1, z1);
+    var lw = lwOf(v), R = Math.max(1.2, r * v.S);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 2 * R + 2 * lw; ctx.beginPath(); ctx.moveTo(p0, p1); ctx.lineTo(PXv, PYv); ctx.stroke();
+    ctx.strokeStyle = '#151515'; ctx.lineWidth = 2 * R; ctx.stroke();
+    if (R > 2.5) { // an edge line along the lit side, so the link reads as a round bar
+      var dx = PXv - p0, dy = PYv - p1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; if (ny > 0) { nx = -nx; ny = -ny; }
+      ctx.strokeStyle = white(0.45 * a); ctx.lineWidth = Math.max(0.6, lw * 0.6); ctx.lineCap = 'butt'; ctx.beginPath();
+      ctx.moveTo(p0 + nx * R * 0.5 + dx * 0.08, p1 + ny * R * 0.5 + dy * 0.08); ctx.lineTo(PXv + nx * R * 0.5 - dx * 0.08, PYv + ny * R * 0.5 - dy * 0.08); ctx.stroke();
     }
-    // live maximum, marked on the scale
-    var my = by + bh - Math.min(1, strainMax / SMAX) * bh;
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(bx - 2, my); ctx.lineTo(bx - 8, my - 4); ctx.lineTo(bx - 8, my + 4); ctx.closePath(); ctx.fill();
-    ctx.textAlign = 'center'; ctx.fillStyle = white(0.8 * a);
-    ctx.fillText(narrow ? 'ε %' : 'strain ε', bx + bw / 2 + (narrow ? 4 : 6), by - 10);
+    ctx.lineCap = 'butt';
+  }
+  function drawRobotBody(v, a, bx) {
+    var lw = lwOf(v), z0 = BZ - 0.06, z1 = BZ + 0.06;
+    // a rail on the floor behind the table, the drive base on it, a column, hips, tapered torso, neck, sensor head
+    ctx.strokeStyle = white(0.35 * a); ctx.lineWidth = lw; ctx.beginPath();
+    P(v, TL, -FL, BZ - 0.05); ctx.moveTo(PXv, PYv); P(v, TE, -FL, BZ - 0.05); ctx.lineTo(PXv, PYv);
+    P(v, TL, -FL, BZ + 0.05); ctx.moveTo(PXv, PYv); P(v, TE, -FL, BZ + 0.05); ctx.lineTo(PXv, PYv); ctx.stroke();
+    box3(v, bx - 0.13, bx + 0.13, -FL, -FL + 0.06, z0 - 0.02, z1 + 0.02, a, true);
+    box3(v, bx - 0.04, bx + 0.04, -FL + 0.06, 0.04, BZ - 0.035, BZ + 0.035, a, true);
+    box3(v, bx - 0.1, bx + 0.1, 0.04, 0.13, z0, z1, a, true);
+    var T = pq(v, bx - 0.1, 0.13, z0, bx + 0.1, 0.13, z0, bx + 0.13, SHY + 0.02, z0, bx - 0.13, SHY + 0.02, z0);
+    var Tr = pq(v, bx + 0.1, 0.13, z0, bx + 0.1, 0.13, z1, bx + 0.13, SHY + 0.02, z1, bx + 0.13, SHY + 0.02, z0);
+    var Tt = pq(v, bx - 0.13, SHY + 0.02, z0, bx + 0.13, SHY + 0.02, z0, bx + 0.13, SHY + 0.02, z1, bx - 0.13, SHY + 0.02, z1);
+    quad(Tr, '#0d0d0d', white(0.9 * a), lw); hatch(Tr, v, Math.max(3, v.S * 0.012));
+    quad(Tt, '#1c1c1c', white(0.9 * a), lw);
+    quad(T, '#141414', white(0.9 * a), lw);
+    quad(pq(v, bx - 0.07, 0.36, z0 - 0.001, bx + 0.07, 0.36, z0 - 0.001, bx + 0.075, 0.54, z0 - 0.001, bx - 0.075, 0.54, z0 - 0.001), null, white(0.55 * a), lw * 0.7); // chest plate
+    link3(v, bx, SHY + 0.02, BZ, bx, SHY + 0.07, BZ, 0.025, a);
+    box3(v, bx - 0.07, bx + 0.07, SHY + 0.07, SHY + 0.18, BZ - 0.05, BZ + 0.05, a, true);
+    quad(pq(v, bx - 0.06, SHY + 0.11, BZ - 0.051, bx + 0.06, SHY + 0.11, BZ - 0.051, bx + 0.06, SHY + 0.15, BZ - 0.051, bx - 0.06, SHY + 0.15, BZ - 0.051), '#050505', white(0.7 * a), lw * 0.8); // visor
+    var r0 = Math.max(1, 0.011 * v.S);
+    ctx.strokeStyle = white(0.85 * a); ctx.lineWidth = lw * 0.8; ctx.beginPath();
+    P(v, bx - 0.025, SHY + 0.13, BZ - 0.052); ctx.moveTo(PXv + r0, PYv); ctx.arc(PXv, PYv, r0, 0, 6.283);
+    P(v, bx + 0.025, SHY + 0.13, BZ - 0.052); ctx.moveTo(PXv + r0, PYv); ctx.arc(PXv, PYv, r0, 0, 6.283); ctx.stroke();
+    // shoulder bar and shoulder housings
+    link3(v, bx - SHO, SHY, BZ, bx + SHO, SHY, BZ, 0.028, a);
+    joint(v, bx - SHO, SHY, BZ, 0.048, a); joint(v, bx + SHO, SHY, BZ, 0.048, a);
+  }
+  // one arm: shoulder → elbow → wrist by inverse kinematics in 3D (elbow up and out), then a two-finger gripper
+  function drawArm(v, sh, g, closed, spread, a, side) {
+    var FH = 0.05, PALM = 0.03, wx = g[0], wy = g[1] + FH + PALM, wz = g[2];
+    var dx = wx - sh[0], dy = wy - sh[1], dz = wz - sh[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+    var dd = Math.min(d, 2 * ARM - 0.005), h = Math.sqrt(Math.max(0, ARM * ARM - dd * dd / 4));
+    var ux = dx / d, uy = dy / d, uz = dz / d;
+    // elbow like a person's: down, a little out to its own side and back toward the body (not up like a crane)
+    var hx = side * 0.45, hy = -1, hz = 0.6, hd = hx * ux + hy * uy + hz * uz;
+    var nx = hx - hd * ux, ny = hy - hd * uy, nz = hz - hd * uz, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    var ex = sh[0] + ux * dd / 2 + nx / nl * h, ey = sh[1] + uy * dd / 2 + ny / nl * h, ez = sh[2] + uz * dd / 2 + nz / nl * h;
+    var tx = sh[0] + ux * dd, ty = sh[1] + uy * dd, tz = sh[2] + uz * dd;
+    link3(v, sh[0], sh[1], sh[2], ex, ey, ez, 0.03, a);
+    joint(v, ex, ey, ez, 0.038, a);
+    link3(v, ex, ey, ez, tx, ty, tz, 0.024, a);
+    joint(v, tx, ty, tz, 0.028, a);
+    // gripper: a palm block under the wrist and two parallel fingers, open, closed, or around the sponge
+    var o = spread || (closed ? 0.012 : 0.03), lw = lwOf(v);
+    box3(v, tx - Math.max(0.035, o + 0.01), tx + Math.max(0.035, o + 0.01), ty - PALM, ty - 0.004, tz - 0.025, tz + 0.025, a, false);
+    var fw = 0.01;
+    [-1, 1].forEach(function (sg) {
+      var fx = tx + sg * o;
+      box3(v, fx - fw / 2, fx + fw / 2, ty - PALM - FH, ty - PALM, tz - 0.018, tz + 0.018, a, false);
+    });
+  }
+
+  /* --- Real: the tabletop as a greyscale video frame --- */
+  var grainCv = null;
+  function grain() {
+    if (grainCv) return grainCv;
+    grainCv = document.createElement('canvas'); grainCv.width = grainCv.height = 128;
+    var g = grainCv.getContext('2d'), im = g.createImageData(128, 128);
+    for (var i = 0; i < im.data.length; i += 4) { var n = hash1(i * 0.37) * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = n; im.data[i + 3] = 22; }
+    g.putImageData(im, 0, 0); return grainCv;
+  }
+  var restW = null;
+  function rest() { if (!restW) { restW = makeWorld(); resetWorld(restW); } return restW; }
+  function frameOf(v) { return { x: v.ox + VB.x0 * v.S, y: v.oy - VB.y1 * v.S, w: (VB.x1 - VB.x0) * v.S, h: (VB.y1 - VB.y0) * v.S }; }
+  function drawReal(a) {
+    var v0 = fitView(sceneRect()), f = frameOf(v0);
+    var v = { S: v0.S, ox: v0.ox + Math.sin(t * 1.3) * 1.5, oy: v0.oy + Math.sin(t * 0.9 + 1) * 1.2 }; // handheld
+    ctx.save(); ctx.beginPath(); ctx.rect(f.x, f.y, f.w, f.h); ctx.clip();
+    var gr = ctx.createLinearGradient(0, f.y, 0, f.y + f.h); gr.addColorStop(0, grey(0.2)); gr.addColorStop(1, grey(0.1));
+    ctx.fillStyle = gr; ctx.fillRect(f.x, f.y, f.w, f.h);
+    drawTable(v, 'real', 1);
+    drawWorld(rest(), v, 'real', 1);
+    ctx.fillStyle = ctx.createPattern(grain(), 'repeat'); ctx.fillRect(f.x, f.y, f.w, f.h);
+    var vg = ctx.createRadialGradient(f.x + f.w / 2, f.y + f.h / 2, f.h * 0.3, f.x + f.w / 2, f.y + f.h / 2, f.w * 0.65);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = vg; ctx.fillRect(f.x, f.y, f.w, f.h);
+    ctx.restore();
+    ctx.strokeStyle = white(0.4 * a); ctx.lineWidth = 1; ctx.strokeRect(f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1);
+    // scrub bar: camera position along the clip
+    var prog = (Math.sin(t * 0.6) + 1) / 2, by = Math.min(f.y + f.h + 10, H - 30);
+    ctx.fillStyle = white(0.25 * a); ctx.fillRect(f.x, by, f.w, 2);
+    ctx.fillStyle = white(0.9 * a); ctx.fillRect(f.x, by, f.w * prog, 2);
+    ctx.fillStyle = white(0.75 * a); ctx.font = '500 11px ' + FONT; ctx.textAlign = 'left';
+    ctx.fillText('video frame', f.x, by + 16);
+    var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
+    ctx.fillText(tc, f.x + f.w - ctx.measureText(tc).width, by + 16);
+  }
+
+  /* --- Reconstruct: the camera path, then points on every surface of the same tabletop that fill in --- */
+  var PT = null;
+  function points() {
+    if (PT) return PT;
+    var w = rest(), L = [], i, j, k, r, c;
+    function add(x, y, z, o) { L.push(x, y, z, o); }
+    for (i = 0; i < 46; i++) for (j = 0; j < 12; j++) add(TL + (i + hash1(i * 7 + j)) / 46 * (TE - TL), 0, (j + hash1(i + j * 13)) / 12 * TD, 0);
+    for (i = 0; i < 46; i++) add(TL + (i + 0.5) / 46 * (TE - TL), -TT * hash1(i), 0, 0);
+    [[TL + 0.05, 0.04], [TE - 0.05, 0.04], [TL + 0.05, TD - 0.05], [TE - 0.05, TD - 0.05]].forEach(function (lg, n) { for (i = 0; i < 16; i++) add(lg[0] + (hash1(n * 31 + i) - 0.5) * 0.03, -TT - (i + hash1(i * 5 + n)) / 16 * (FL - TT), lg[1] + (hash1(n * 17 + i * 3) - 0.5) * 0.03, 4); }); // table legs
+    for (i = 0; i < 9; i++) for (j = 0; j < 8; j++) {
+      add(CX0 + (i + 0.5) / 9 * (CX1 - CX0), (j + 0.5) / 8 * CH, CZ0, 1);
+      add(CX1, (j + 0.5) / 8 * CH, CZ0 + (i + 0.5) / 9 * (CZ1 - CZ0), 1);
+    }
+    for (i = 0; i < N; i++) add(w.cx[i], w.cy[i], w.cz[i], 2);
+    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) { i = r * COLS + c; add((w.cx[i] + w.cx[i + COLS + 1]) / 2, (w.cy[i] + w.cy[i + COLS + 1]) / 2, (w.cz[i] + w.cz[i + COLS + 1]) / 2, 2); }
+    for (i = 0; i < 12; i++) for (j = 0; j < 5; j++) { add(SX0 + (i + 0.5) / 12 * SPW, (j + 0.5) / 5 * SPH, SZ0, 3); add(SX0 + (i + 0.5) / 12 * SPW, SPH, SZ0 + (j + 0.5) / 5 * SZD, 3); }
+    for (j = 0; j < 5; j++) for (i = 0; i < 4; i++) add(SX0 + SPW, (i + 0.5) / 4 * SPH, SZ0 + (j + 0.5) / 5 * SZD, 3);
+    for (k = 0; k < NB; k++) for (j = 0; j < 7; j++) { var th = j / 7 * 6.283; add(w.bx[k] + Math.cos(th) * BR * 0.8, BR + Math.sin(th) * BR * 0.8, w.bz[k] - BR * 0.5, 5); }
+    var n = L.length / 4;
+    PT = { n: n, d: L, rev: new Float32Array(n), nx: new Float32Array(n), ny: new Float32Array(n) };
+    for (i = 0; i < n; i++) { // revealed as the camera passes over them (left to right), with a little noise
+      PT.rev[i] = Math.max(0, Math.min(3, (L[i * 4] - TL) / (1.4 - TL) * 2.8 + (hash1(i * 1.7) - 0.5) * 0.6));
+      PT.nx[i] = hash1(i * 2.3) - 0.5; PT.ny[i] = hash1(i * 3.1) - 0.5;
+    }
+    return PT;
+  }
+  var CAMS = 9;
+  function camPos(q, o) { var u = q / (CAMS - 1); o[0] = -1.3 + 2.4 * u; o[1] = 0.98 + 0.06 * Math.sin(u * 3.1); o[2] = -0.05; }
+  var OBJ_GREY = [0.55, 0.45, 0.95, 0.75, 0.3, 1];
+  function drawRecon(a) {
+    var v = fitView(sceneRect()), T = reduce ? 10 : stageT, pt = points(), i, q, cp = [0, 0, 0];
+    var prog = Math.min(1, T / 3), fill = sm((T - 3.4) / 1.6), lab = sm((T - 5.2) / 0.8);
+    // camera path (dashed) and the cameras seen so far, each a small frustum looking at the table
+    ctx.setLineDash([3, 4]); ctx.strokeStyle = white(0.35 * a); ctx.lineWidth = 1; ctx.beginPath();
+    for (q = 0; q <= 40; q++) { camPos(q / 40 * (CAMS - 1), cp); P(v, cp[0], cp[1], cp[2]); if (q) ctx.lineTo(PXv, PYv); else ctx.moveTo(PXv, PYv); }
+    ctx.stroke(); ctx.setLineDash([]);
+    for (q = 0; q < CAMS; q++) {
+      if (q / (CAMS - 1) > prog + 1e-6) break;
+      camPos(q, cp); var tx = 0.0 + (cp[0] - 0) * 0.3 - cp[0], ty = 0.1 - cp[1], tz = 0.35 - cp[2], tl = Math.hypot(tx, ty, tz), s = 0.1;
+      var bx = cp[0] + tx / tl * s, by = cp[1] + ty / tl * s, bz = cp[2] + tz / tl * s;
+      P(v, cp[0], cp[1], cp[2]); var ax = PXv, ay = PYv;
+      ctx.strokeStyle = white((q === Math.round(prog * (CAMS - 1)) && prog < 1 ? 1 : 0.55) * a); ctx.lineWidth = 1; ctx.beginPath();
+      var cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]], first = null;
+      for (var m = 0; m < 4; m++) { P(v, bx + cs[m][0] * 0.03, by + cs[m][1] * 0.02, bz); ctx.moveTo(ax, ay); ctx.lineTo(PXv, PYv); }
+      for (m = 0; m <= 4; m++) { P(v, bx + cs[m % 4][0] * 0.03, by + cs[m % 4][1] * 0.02, bz); if (m) ctx.lineTo(PXv, PYv); else ctx.moveTo(PXv, PYv); }
+      ctx.stroke();
+    }
+    // the points: noisy as they first appear, then settling; then grown into overlapping splats so the scene fills in
+    var shown = 0, d = pt.d, rad = 1.2 + (0.02 * v.S - 1.2) * fill;
+    for (i = 0; i < pt.n; i++) {
+      var age = T - pt.rev[i]; if (age < 0) continue; shown++;
+      var nz = 0.05 * (1 - sm(age / 1.4)), x = d[i * 4] + pt.nx[i] * nz, y = d[i * 4 + 1] + pt.ny[i] * nz, z = d[i * 4 + 2];
+      P(v, x, y, z);
+      var depth = Math.max(0, Math.min(1, z / 1.4)), g = OBJ_GREY[d[i * 4 + 3]] * (1 - 0.35 * depth);
+      ctx.fillStyle = white((0.9 - 0.45 * fill) * g * a * Math.min(1, age * 3));
+      if (rad < 2.5) ctx.fillRect(PXv - rad / 2, PYv - rad / 2, rad, rad);
+      else { ctx.beginPath(); ctx.arc(PXv, PYv, rad, 0, 6.283); ctx.fill(); }
+    }
+    // each object separated with its own physical model
+    if (lab > 0) {
+      var w = rest(), narrow = W < 520;
+      var tags = [[CX0 + 0.08, CH + 0.03, CZ0, narrow ? 'cloth' : 'cloth · cloth model', -0.1, 0.26], [CX1, CH * 0.35, CZ0 + 0.1, narrow ? 'crate' : 'crate · rigid', 0.18, -0.2],
+        [SX0 + SPW * 0.5, SPH, SZ0 + 0.1, narrow ? 'sponge' : 'sponge · soft body', 0.05, 0.3], [w.bx[6], BR * 2, w.bz[6], narrow ? 'beads' : 'beads · particles', 0.22, 0.24], [TL + 0.3, 0, 0.02, narrow ? 'table' : 'table · static', 0.0, -0.2]];
+      ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px ' + FONT; ctx.textAlign = 'left';
+      tags.forEach(function (tg) {
+        P(v, tg[0], tg[1], tg[2]); var x0 = PXv, y0 = PYv, x1 = x0 + tg[4] * v.S, y1 = y0 - tg[5] * v.S;
+        ctx.strokeStyle = white(0.7 * a * lab); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.fillStyle = white(a * lab); ctx.beginPath(); ctx.arc(x0, y0, 2.2, 0, 6.283); ctx.fill();
+        ctx.fillText(tg[3], x1 + 4, y1 + (tg[5] > 0 ? -3 : 12));
+      });
+    }
+    var narrow2 = W < 520, x = 16, y = statsTop() + 12, lh = narrow2 ? 14 : 16;
+    ctx.font = '500 ' + (narrow2 ? 10.5 : 12) + 'px ' + FONT; ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
+    ctx.fillText('camera path · ' + Math.min(CAMS, 1 + Math.floor(prog * (CAMS - 1) + 1e-6)) + ' of ' + CAMS + ' views', x, y);
+    ctx.fillText(shown + ' points' + (fill > 0.5 ? ', grown into splats' : ''), x, y + lh);
+    if (lab > 0.5) ctx.fillText('5 objects, each with a physical model', x, y + lh * 2);
+  }
+
+  /* --- Simulate --- */
+  var simW = makeWorld(), simStat = { c: 0, s: 0, cm: 0, sm: 0, off: 0, tt: 1 };
+  var PHASES = ['lift the cloth off the crate', 'pick up the sponge', 'wipe the beads off the table'];
+  function drawSim(a) {
+    var v = fitView(sceneRect()), w = simW;
+    a *= Math.min(1, w.t / 0.35, Math.max(0, SIMLEN - w.t) / 0.35);
+    var g1 = window.KLG1 && KLG1.ensure(), fb = !g1 && !(window.KLG1 && !KLG1.failed()); // fb: no model (no WebGL2 or the files failed): the line-drawn robot
+    if (g1) { KLG1.pose([{ key: 'sim', walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closed: w.closedA || w.closedB, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
+    else if (fb) drawRobotBody(v, a, w.base);
+    drawTable(v, 'sim', a);
+    drawWorld(w, v, 'sim', a);
+    var spread = w.spHeld ? SPW / 2 * w.sq + 0.006 : 0;
+    if (g1) KLG1.draw(ctx, W, H, dpr, 'front');
+    else if (fb) { drawArm(v, shoulder(w, -1), w.gA, w.closedA, 0, a, -1); drawArm(v, shoulder(w, 1), w.gB, w.closedB, spread, a, 1); }
+    // readouts refresh a few times a second so they can be read
+    simStat.tt += 1 / 60;
+    if (simStat.tt > 0.25) { simStat.tt = 0; simStat.c = w.cMax; simStat.s = w.sMax; simStat.off = w.off; }
+    drawLegend(v, a);
+    drawSimText(a);
+  }
+  function drawLegend(v, a) {
+    var R = sceneRect(), narrow = W < 520, bw = narrow ? 64 : 110, x1 = R.x + R.w - 4, x0 = x1 - bw, y = R.y + 8, k;
+    ctx.font = '500 ' + (narrow ? 10 : 11) + 'px ' + FONT;
+    [['cloth ε', simStat.c, CMAX], ['sponge ε', simStat.s, SMAXS]].forEach(function (row, n) {
+      var yy = y + n * (narrow ? 30 : 34);
+      for (k = 0; k < bw; k++) { ctx.fillStyle = heat(k / bw, a); ctx.fillRect(x0 + k, yy, 1.2, 8); }
+      ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1; ctx.strokeRect(x0 - 0.5, yy - 0.5, bw + 1, 9);
+      ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'right'; ctx.fillText(row[0], x0 - 8, yy + 8);
+      ctx.textAlign = 'left'; ctx.fillStyle = white(0.7 * a); ctx.fillText('0', x0, yy + 21);
+      ctx.textAlign = 'right'; ctx.fillText(Math.round(row[2] * 100) + ' %', x1, yy + 21);
+      var mx = x0 + Math.min(1, row[1] / row[2]) * bw; // live maximum, marked on the scale
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(mx, yy - 1); ctx.lineTo(mx - 4, yy - 6); ctx.lineTo(mx + 4, yy - 6); ctx.closePath(); ctx.fill();
+    });
     ctx.textAlign = 'left';
   }
-  function drawClothStats(a) {
-    // stacked layouts name the four stages along the bottom of the frame (style.css): keep the stats above them
-    var railed = matchMedia('(max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1)').matches;
-    var narrow = W < 520, x = 16, y = H - (narrow ? 60 : 66) - (railed ? 30 : 0), lh = narrow ? 14 : 16;
-    ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px "Instrument Sans", system-ui, sans-serif';
-    ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
-    var springs = (COLS - 1) * ROWS + COLS * (ROWS - 1);
-    ctx.fillText('cloth ' + N + ' nodes · ' + springs + ' springs · sponge ' + SN + ' nodes · ' + NB + ' beads', x, y);
-    ctx.fillText('Verlet · Δt = 1/60 s · 4 constraint passes', x, y + lh);
+  function drawSimText(a) {
+    var R = sceneRect(), narrow = W < 520, ph = simPhase(simW.t), x = 16, y = statsTop() + 12, lh = narrow ? 14 : 16, k;
+    // the story, with the running step in white
+    ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px ' + FONT; ctx.textAlign = 'left';
+    var cx = R.x + 4, cy = R.y + 12;
+    if (narrow) { ctx.fillStyle = white(0.95 * a); ctx.fillText(ph < 0 ? 'the scene at rest' : ph > 2 ? 'done: beads off the table' : (ph + 1) + '/3 · ' + PHASES[ph], cx, cy); }
+    else for (k = 0; k < 3; k++) {
+      var s = (k + 1) + '  ' + PHASES[k];
+      ctx.fillStyle = k === ph ? '#fff' : white(0.45 * a); ctx.fillText(s, cx, cy + k * 16);
+    }
+    ctx.fillStyle = white(0.85 * a);
+    ctx.fillText('cloth ' + N + ' nodes · sponge ' + SN + ' nodes · ' + NB + ' beads · crate and table rigid', x, y);
+    ctx.fillText('Verlet · Δt = 1/120 s · ' + ITER + ' constraint passes', x, y + lh);
     ctx.fillStyle = '#fff';
-    ctx.fillText(strainMax ? 'ε max ' + (strainMax * 100).toFixed(1) + ' %   ·   ε mean ' + (strainMean * 100).toFixed(2) + ' %' : 'ε max —   ·   ε mean —', x, y + lh * 2);
+    ctx.fillText('cloth ε max ' + (simStat.c * 100).toFixed(2) + ' %  ·  sponge ε max ' + (simStat.s * 100).toFixed(1) + ' %  ·  beads off ' + simStat.off + '/' + NB, x, y + lh * 2);
     if (narrow) return;
     ctx.fillStyle = white(0.6 * a); ctx.textAlign = 'right';
     ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
     ctx.textAlign = 'left';
   }
 
+  /* --- Train: six copies of the same scene, same camera, framed on the robot and the crate --- */
+  function panelLayout() {
+    var cols = W > 520 ? 3 : 2, rows = cols === 3 ? 2 : 3;
+    var pad = W > 520 ? 18 : 10, top = Math.max(hudAbove() ? 16 : 52, hudBottom() + 10), bot = (railedNow() ? 30 : 0) + 30;
+    var pw = (W - pad * (cols + 1)) / cols, ph = (H - top - bot - pad * (rows - 1)) / rows;
+    return { cols: cols, rows: rows, pad: pad, top: top, pw: pw, ph: ph };
+  }
+  function panelRect(k, P2) {
+    var c = k % P2.cols, r = (k / P2.cols) | 0;
+    return { x: P2.pad + c * (P2.pw + P2.pad), y: P2.top + r * (P2.ph + P2.pad), w: P2.pw, h: P2.ph };
+  }
+  var VBT = { x0: -1.56, x1: 0.1, y0: -0.16, y1: 1.12 };
   function drawTrain(a) {
-    var P = panelLayout(), k, i;
+    var P2 = panelLayout(), k, save = { x0: VB.x0, x1: VB.x1, y0: VB.y0, y1: VB.y1 };
+    VB.x0 = VBT.x0; VB.x1 = VBT.x1; VB.y0 = VBT.y0; VB.y1 = VBT.y1;
+    var g1 = window.KLG1 && KLG1.ensure(), fb = !g1 && !(window.KLG1 && !KLG1.failed()), rb = [], vs = [];
     for (k = 0; k < NENV; k++) {
-      var L = panelRect(k, P), e = envs[k], asp = TASP, B = sceneBox(L);
-      if (!e.ep) envReset(e, k, asp);
-      var Lo = envLayout(e, asp), U = B.U;
-      var X = function (x) { return B.x + x * U; }, Y = function (y) { return B.y + y * U; };
-      ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
-      ctx.strokeRect(L.x, L.y, L.w, L.h);
+      var L0 = panelRect(k, P2), e0 = envs[k], fs0 = L0.w < 170 ? 10.5 : 12, top0 = fs0 + 12;
+      if (!e0.ep) envReset(e0, k);
+      vs.push(fitView({ x: L0.x + 2, y: L0.y + top0, w: L0.w - 4, h: L0.h - top0 - 2 }));
+      rb.push({ key: 'env' + k, walk: true, iters: 3, bx: e0.base, bz: BZ, floor: -FL, A: e0.gA, B: e0.gB, closed: e0.closedA || e0.closedB, v: vs[k], clip: { x: L0.x, y: L0.y + top0 - 2, w: L0.w, h: L0.h - top0 + 2 }, alpha: a, lod: true });
+    }
+    if (g1) { KLG1.pose(rb); KLG1.draw(ctx, W, H, dpr, 'back'); }
+    for (k = 0; k < NENV; k++) {
+      var L = panelRect(k, P2), e = envs[k], fs = L.w < 170 ? 10.5 : 12, top = fs + 12, v = vs[k];
+      ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1; ctx.strokeRect(L.x, L.y, L.w, L.h);
       ctx.save(); ctx.beginPath(); ctx.rect(L.x, L.y, L.w, L.h); ctx.clip();
-      // the tabletop from the video: table, crate, sponge, beads
-      ctx.fillStyle = white(0.05 * a); ctx.fillRect(L.x, Y(Lo.tableY), L.w, L.y + L.h - Y(Lo.tableY));
-      ctx.strokeStyle = white(0.5 * a); ctx.beginPath(); ctx.moveTo(L.x, Y(Lo.tableY)); ctx.lineTo(L.x + L.w, Y(Lo.tableY)); ctx.stroke();
+      if (fb) drawRobotBody(v, a, e.base);
+      drawTable(v, 'train', a);
       // place zone: the free table beside the crate
-      ctx.setLineDash([3, 4]); ctx.strokeStyle = white(0.35 * a);
-      ctx.beginPath(); ctx.moveTo(X(Lo.x1 + 0.01), Y(Lo.tableY) + 4); ctx.lineTo(X(0.97), Y(Lo.tableY) + 4); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#0b0b0b'; ctx.fillRect(X(Lo.x0), Y(Lo.top), 0.2 * U, (Lo.tableY - Lo.top) * U);
-      ctx.strokeStyle = white(0.45 * a); ctx.strokeRect(X(Lo.x0), Y(Lo.top), 0.2 * U, (Lo.tableY - Lo.top) * U);
-      ctx.fillStyle = white(0.55 * a); ctx.fillRect(X(0.06), Y(Lo.tableY - 0.07), 0.14 * U, 0.07 * U);
-      ctx.fillStyle = white(0.8 * a);
-      for (i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(X(0.25 + i * 0.045 + (i % 2) * 0.01), Y(Lo.tableY + 0.035 + (i % 3) * 0.02), Math.max(1.4, U * 0.008), 0, 6.283); ctx.fill(); }
-      // cloth
-      ctx.fillStyle = white(0.78 * a); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.6;
-      for (var r = 0; r < TR - 1; r++) for (var c = 0; c < TC - 1; c++) {
-        var j = r * TC + c;
-        ctx.beginPath(); ctx.moveTo(X(e.x[j]), Y(e.y[j])); ctx.lineTo(X(e.x[j + 1]), Y(e.y[j + 1]));
-        ctx.lineTo(X(e.x[j + TC + 1]), Y(e.y[j + TC + 1])); ctx.lineTo(X(e.x[j + TC]), Y(e.y[j + TC])); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-      // the cloth's first and last rows as light lines, so a cloth lying flat on the table (zero-height cells) still shows
-      ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 2; ctx.beginPath();
-      [0, TN - TC].forEach(function (r0) { ctx.moveTo(X(e.x[r0]), Y(e.y[r0])); for (var c2 = 1; c2 < TC; c2++) ctx.lineTo(X(e.x[r0 + c2]), Y(e.y[r0 + c2])); });
-      ctx.stroke();
-      // a two-arm robot standing behind the table: torso, shoulders, two arms
-      var s = Math.max(0, e.t) / EP, closed = s >= 0.18 && s < 0.8;
-      ctx.fillStyle = '#0b0b0b'; ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 1.2;
-      ctx.fillRect(X(0.43), Y(0.035), 0.14 * U, 0.12 * U); ctx.strokeRect(X(0.43), Y(0.035), 0.14 * U, 0.12 * U);
-      if (U > 130) { ctx.beginPath(); ctx.arc(X(0.5), Y(0.0), 0.03 * U, 0, 6.283); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(X(SHL), Y(SHY)); ctx.lineTo(X(SHR), Y(SHY)); ctx.lineWidth = Math.max(2, U * 0.02); ctx.stroke();
-      drawArm(X(SHL), Y(SHY), X(e.gl[0]), Y(e.gl[1]), U * 0.6, -1, closed, a, U);
-      drawArm(X(SHR), Y(SHY), X(e.gr[0]), Y(e.gr[1]), U * 0.6, 1, closed, a, U);
+      ctx.setLineDash([3, 4]); ctx.strokeStyle = white(0.35 * a); ctx.lineWidth = 1; ctx.beginPath();
+      P(v, TL + 0.04, 0, 0.02); ctx.moveTo(PXv, PYv); P(v, CX0 - 0.03, 0, 0.02); ctx.lineTo(PXv, PYv); ctx.stroke(); ctx.setLineDash([]);
+      drawWorld(e, v, 'train', a);
+      if (fb) { drawArm(v, shoulder(e, -1), e.gA, e.closedA, 0, a, -1); drawArm(v, shoulder(e, 1), e.gB, e.closedB, 0, a, 1); }
       ctx.restore();
       ctx.fillStyle = white(0.85); ctx.textAlign = 'left'; // labels at full strength from the first frame (AA on the dark panel)
-      var fs = L.w < 170 ? 10.5 : 12;
-      ctx.font = '500 ' + fs + 'px "Instrument Sans", system-ui, sans-serif';
+      ctx.font = '500 ' + fs + 'px ' + FONT;
       var tag = 'env ' + (k + 1) + ' · episode ' + e.ep;
       if (ctx.measureText(tag + ' · placed').width > L.w - 16) tag = 'env ' + (k + 1) + ' · ep ' + e.ep;
       ctx.fillText(tag, L.x + 8, L.y + fs + 5);
       if (e.res) {
         var w0 = ctx.measureText(tag).width;
-        ctx.font = (e.res === 'placed' ? '500 ' : '700 ') + fs + 'px "Instrument Sans", system-ui, sans-serif';
+        ctx.font = (e.res === 'placed' ? '500 ' : '700 ') + fs + 'px ' + FONT;
         ctx.fillStyle = white(e.res === 'placed' ? 0.7 : 1);
         ctx.fillText(' · ' + e.res, L.x + 8 + w0, L.y + fs + 5);
       }
     }
+    if (g1) KLG1.draw(ctx, W, H, dpr, 'front');
+    VB.x0 = save.x0; VB.x1 = save.x1; VB.y0 = save.y0; VB.y1 = save.y1;
   }
-  // two-link arm by inverse kinematics; the elbow points away from the body
-  function drawArm(bx, by, tx, ty, len, side, closed, a, U) {
-    var l = len / 2, dx = tx - bx, dy = ty - by, d = Math.min(Math.sqrt(dx * dx + dy * dy), 2 * l - 0.01);
-    var base = Math.atan2(dy, dx), off = Math.acos(Math.max(-1, Math.min(1, d / (2 * l))));
-    var e1 = base + off, e2 = base - off;
-    var ex1 = bx + Math.cos(e1) * l, ey1 = by + Math.sin(e1) * l, ex2 = bx + Math.cos(e2) * l, ey2 = by + Math.sin(e2) * l;
-    var pick1 = side < 0 ? ex1 < ex2 : ex1 > ex2;
-    var ex = pick1 ? ex1 : ex2, ey = pick1 ? ey1 : ey2;
-    var gx = bx + Math.cos(base) * d, gy = by + Math.sin(base) * d;
-    ctx.strokeStyle = white(0.92 * a); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, U * 0.018);
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.lineTo(gx, gy); ctx.stroke();
-    ctx.lineWidth = 1.4;
-    // gripper: two fingers pointing down, open while reaching, closed on the cloth
-    var o = (closed ? 0.006 : 0.018) * U, fh = 0.03 * U;
-    ctx.beginPath(); ctx.moveTo(gx - o, gy - fh); ctx.lineTo(gx - o, gy + 1); ctx.moveTo(gx + o, gy - fh); ctx.lineTo(gx + o, gy + 1); ctx.moveTo(gx - o, gy - fh); ctx.lineTo(gx + o, gy - fh); ctx.stroke();
-    ctx.lineCap = 'butt';
-    ctx.fillStyle = '#0b0b0b'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(2, U * 0.014), 0, 6.283); ctx.fill();
-    ctx.strokeStyle = white(0.92 * a); ctx.lineWidth = 1.2; ctx.stroke();
+
+  /* --- loop --- */
+  function update(dt) {
+    t += dt; stageT += dt;
+    if (stage === 2) stepSim(simW);
+    else if (stage === 3) for (var k = 0; k < NENV; k++) envStep(envs[k], k);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    var a = reduce ? 1 : Math.min(1, stageT / 0.6); // fade-in on a stage change
+    if (stage === 0) drawReal(a);
+    else if (stage === 1) drawRecon(a);
+    else if (stage === 2) drawSim(a);
+    else if (stage === 3) drawTrain(a);
   }
   function drawStatic() {
     if (!W) return;
-    if (stage === 2) {
-      // still frame: cloth hangs freely, sphere rests just below it
-      var saved = { x: pointer.x, y: pointer.y, active: pointer.active };
-      initCloth(true);
-      pointer.active = true; pointer.x = SX(0.63); pointer.y = SY(0.45);
-      ball.x = pointer.x; ball.y = pointer.y;
-      for (var s = 0; s < 240; s++) stepCloth(1 / 60);
-      pointer.x = saved.x; pointer.y = saved.y; pointer.active = saved.active;
+    if (stage === 2) { // still frame: part-way through the wipe
+      resetWorld(simW);
+      for (var s = 0; s < 640; s++) stepSim(simW);
+      simStat.tt = 1;
+    } else if (stage === 3) { // still frame: each copy part-way through an episode
+      for (var k = 0; k < NENV; k++) { var e = envs[k]; e.ep = 0; e.t = 0; e.res = ''; envStep(e, k); }
     }
-    else if (stage === 3) {
-      // still frame: each copy part-way through an episode
-      for (var k = 0; k < NENV; k++) {
-        var e = envs[k]; e.ep = 0; e.t = 0; e.res = '';
-        envReset(e, k, TASP);
-        for (var q = 0, n = Math.round((0.3 + 0.1 * k) * EP * 60); q < n; q++) envStep(e, k, 1 / 60, TASP);
-      }
-    }
-    else snap();
     stageT = 10; draw();
   }
-
   function setStage(s) {
     if (s === stage) return;
     var prev = stage;
     stage = s; stageT = 0;
+    if (s >= 1 && window.KLG1) KLG1.ensure(); // start fetching the robot model while Reconstruct is on screen
     labelEl.textContent = LABELS[s];
     hintEl.textContent = HINTS[s];
     railEls.forEach(function (el, i) { el.classList.toggle('on', i === s); });
     steps.forEach(function (el) { el.classList.toggle('active', +el.getAttribute('data-stage') === s); });
     idxEls.forEach(function (el) { var on = +el.getAttribute('data-go') === s; el.classList.toggle('on', on); el.setAttribute('aria-current', on ? 'step' : 'false'); });
-    if (s === 2) initCloth(prev === 2);
+    if (s === 2 && prev !== 2) { resetWorld(simW); simStat.tt = 1; }
     if (reduce || !running) drawStatic();
   }
-
-  /* --- loop --- */
+  if (window.KLG1) KLG1.onReady(function () { if (reduce || !running) drawStatic(); }); // still frames redraw once the robot model has loaded
   var last = 0, raf = 0;
   function frame(now) {
     raf = 0;
     if (!visible || document.hidden) { running = false; return; }
-    var dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
-    update(dt); draw();
+    last = now;
+    update(1 / 60); draw();
     raf = requestAnimationFrame(frame);
   }
   function start() {
@@ -900,17 +945,6 @@
     running = true; last = performance.now();
     raf = requestAnimationFrame(frame);
   }
-
-  /* --- pointer --- */
-  function setPointer(e) {
-    var r = canvas.getBoundingClientRect();
-    pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top;
-    pointer.active = pointer.x >= 0 && pointer.y >= 0 && pointer.x <= r.width && pointer.y <= r.height;
-  }
-  canvas.addEventListener('pointermove', setPointer);
-  canvas.addEventListener('pointerdown', setPointer);
-  canvas.addEventListener('pointerleave', function () { pointer.active = false; });
-  canvas.addEventListener('pointerup', function (e) { if (e.pointerType !== 'mouse') pointer.active = false; });
 
   /* --- stage selection by scroll / click --- */
   idxEls.forEach(function (b) {
@@ -956,7 +990,6 @@
   window.addEventListener('resize', resize);
   resize();
   setStage(0);
-  snap();
   start();
 })();
 
