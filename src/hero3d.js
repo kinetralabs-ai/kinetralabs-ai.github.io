@@ -297,8 +297,8 @@ function init() {
     }
     aim(d, look0);
     const [x0, y0, x1, y1] = bbox(pts);
-    // side by side, a third of any spare height goes above the scene, so it sits nearer its caption
-    const sink = safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.3 : 0;
+    // side by side, a little of any spare height goes above the scene, so it sits nearer its caption
+    const sink = safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.12 : 0;
     return { d, ox: (x0 + x1) / 2 - (safe.x + safe.w / 2), oy: (y0 + y1) / 2 - (safe.y + safe.h / 2) - sink };
   }
   function applyFit() {
@@ -343,7 +343,7 @@ function init() {
     fits[1] = fit(drapePts, safe, 0.86);
     // never push in so far that the drape is bigger on screen than the twin was by more than a third
     fits[1].d = Math.max(fits[1].d, fits[0].d * 0.75);
-    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2) - (safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.3 : 0); }
+    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2) - (safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.12 : 0); }
     applyFit();
   }
 
