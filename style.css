@@ -981,3 +981,17 @@ td, th { text-wrap: pretty; }
 .waffle-key span { display: inline-flex; align-items: center; gap: 8px; }
 .waffle-key i { width: 12px; }
 @media (max-width: 600px) { .waffle-grid { gap: 3px; } }
+
+/* Automation vs autonomy as a line figure: one unbroken run, then the same run with the five numbered gaps that
+   the list beside it names (the list carries the same numbers) */
+.gap-fig { display: block; width: 100%; max-width: 44ch; height: auto; margin-top: 28px; overflow: visible; }
+.gap-fig line, .gap-fig path { stroke: var(--black); stroke-width: 1.5; fill: none; }
+.gap-fig .gap-tick { stroke: #767674; stroke-width: 1; }
+.gap-fig circle { fill: var(--black); }
+.gap-fig text { font: 500 14.5px var(--font); fill: var(--grey); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.gap-fig .gap-fig-k { text-anchor: start; fill: var(--black); font-weight: 600; }
+.gap-list { counter-reset: gapn; }
+.gap-list > div { counter-increment: gapn; }
+.gap-list dt { display: flex; }
+.gap-list dt::before { content: counter(gapn); flex: none; min-width: 1.5em; color: var(--grey); font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .gap-fig text { font-size: 17px; } }
