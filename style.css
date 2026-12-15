@@ -288,11 +288,11 @@ section[id] { scroll-margin-top: 60px; }
 /* Side-by-side on portrait-ish screens (unfolded foldables): don't stretch the hero to the
    full height; keep the text and the cloth together in the upper part of the screen. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
-  .hero { min-height: min(100svh, max(600px, 72svh)); }
+  .hero { min-height: min(100svh, max(600px, 62svh)); }
 }
 /* HERO stacked: phones in portrait and tall portrait tablets. The cloth sits below the header
    with clear space, and the headline and buttons stay on the first screen. */
-@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
+@media (max-width: 559px), (max-width: 719px) and (max-aspect-ratio: 4/5) {
   .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; }
   .hero-sim { position: relative; top: auto; width: 100%; height: clamp(190px, 33svh, 440px); margin-top: clamp(12px, 2.5svh, 28px); }
   .sim-readout { display: none; }
@@ -307,12 +307,21 @@ section[id] { scroll-margin-top: 60px; }
   .meaning { gap: 32px; }
 }
 /* Tall portrait tablets: a bigger cloth, there is room for it above the fold */
-@media (min-width: 600px) and (max-width: 860px) and (max-aspect-ratio: 3/4) {
-  .hero-sim { height: clamp(300px, 38svh, 500px); }
+@media (min-width: 600px) and (max-width: 719px) and (max-aspect-ratio: 3/4) {
+  .hero-sim { height: clamp(280px, 34svh, 420px); }
 }
 /* Stacked on tablets: centre the cloth over the text column so they read as one block */
-@media (min-width: 600px) and (max-width: 860px) and (max-aspect-ratio: 4/5) {
-  .hero-sim { width: min(100%, calc(36rem + 56px)); }
+@media (min-width: 600px) and (max-width: 719px) and (max-aspect-ratio: 4/5) {
+  .hero-sim { width: 100%; margin-top: 8px; }
+  .hero > .hero-content { padding-top: 0; }
+  .hero-content > * { max-width: 40rem; }
+  .hero-content h1 { max-width: 16ch; }
+}
+/* Portrait tablets 720-860: side by side, the text column gets a little more of the width */
+@media (min-width: 720px) and (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .hero { --sim-w: 46%; }
+  .hero-content > * { max-width: calc(54vw - 40px); }
+  .hero-content h1 { font-size: clamp(2.2rem, 5.4vw, 3rem); }
 }
 /* Phones in portrait: a shorter cloth and tighter body copy so the buttons make the first screen. */
 @media (max-width: 559px) {
