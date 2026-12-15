@@ -996,3 +996,8 @@ td, th { text-wrap: pretty; }
 .unc-svg .unc-lead3, .unc-svg .unc-lead3-dot { display: none; }
 .unc-fig.s3d-on .unc-lead3 { display: inline; fill: none; stroke: rgba(255,255,255,.75); stroke-width: 1; }
 .unc-fig.s3d-on .unc-lead3-dot { display: inline; fill: none; stroke: #fff; stroke-width: 1.2; }
+/* phones: chart A's outer frame dissolves (no border, panel or side padding) so its white scene cards take the full
+   column width; the cards carry the frame, and the scenes are about a tenth larger */
+@media (max-width: 640px) {
+  .chart-wide:has(.solvers) { padding: 4px 0 0; border: 0; background: transparent; }
+}
