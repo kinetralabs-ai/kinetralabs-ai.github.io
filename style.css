@@ -1028,3 +1028,10 @@ td, th { text-wrap: pretty; }
   .gap-list dt::before { position: absolute; left: 0; top: 0; width: 28px; height: 28px; min-width: 0; padding: 0; display: grid; place-items: center; background: var(--black); color: var(--white); font-size: .86rem; font-weight: 600; }
   .gap-list dd { margin-top: 2px; }
 }
+/* numbers intro: the three charts named as a short ruled index under the lead (the same words the paragraph carried),
+   so a skimmer sees A, B, C before the first chart instead of reading them out of running text */
+.chart-index { list-style: none; margin: 24px 0 0; padding: 0; max-width: 60ch; border-top: 1px solid var(--black); counter-reset: none; }
+.chart-index li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--rule); color: var(--graphite); font-size: .98rem; line-height: 1.5; }
+.chart-index b { color: var(--black); font-weight: 600; }
+.chart-index .ci-k { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; background: var(--black); color: var(--white); font-size: .8rem; font-weight: 600; }
+@media (min-width: 1101px) { .band-head > .chart-index { grid-column: 2; grid-row: 2; max-width: none; } }
