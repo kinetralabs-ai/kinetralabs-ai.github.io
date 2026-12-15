@@ -789,7 +789,7 @@
   var row = document.querySelector('.solvers'), dots = [].slice.call(document.querySelectorAll('.pager i'));
   if (row && dots.length) {
     var sync = function () {
-      var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 14 : 1, k = Math.round(row.scrollLeft / stepW);
+      var card = row.querySelector('.solver'), stepW = card ? card.getBoundingClientRect().width + 12 : 1, k = Math.round(row.scrollLeft / stepW);
       dots.forEach(function (d, i) { d.classList.toggle('on', i === k); });
     };
     row.addEventListener('scroll', sync, { passive: true });

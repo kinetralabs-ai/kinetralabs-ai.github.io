@@ -872,7 +872,7 @@ td, th { text-wrap: pretty; }
 @media (min-width: 761px) { .team-lead .team-photo { position: sticky; top: 88px; } }
 /* phones: the six solver cards as a swipeable row (one card and the edge of the next), not 3.5 screens of stack */
 @media (max-width: 640px) {
-  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 100%; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 14px 12px; scroll-padding: 0 14px; scrollbar-width: thin; }
+  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(100% - 34px); gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 14px 12px; scroll-padding: 0 14px; scrollbar-width: thin; }
   .solver { scroll-snap-align: start; align-self: start; }
 }
 /* side by side: step marks and the strain scale share one row under the scene */
