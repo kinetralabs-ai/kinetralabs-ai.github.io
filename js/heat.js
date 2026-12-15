@@ -206,7 +206,7 @@
       }
       var P = 9;
       return {
-        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.24, yaw: 0.26, zoom: 1.2 }, still: 4.5, mirror: 1,
+        cam: { t: [0, 0.35, 0], d: 4.2, pitch: 0.24, yaw: 0.26, zoom: 1.2 }, still: 2.25, mirror: 1, // still frame mid-cut, at full penetration
         stat: function (out) {
           grid(out, 1, 1, function (a, b) { return [-1.8 + 3.6 * a, -0.002, -0.6 + 0.66 * b]; }, null, { col: [1.02, 1.02, 1.0] }); // ground under the bed (section)
           polyline(out, [[-1.8, 0, 0.06], [1.8, 0, 0.06]], [0, 0, 0, 0.35]);
@@ -427,7 +427,7 @@
           out.shadow.push({ c: [0, -0.46, 0], rx: 1.7, rz: 0.62, a: 0.06 });
         },
         build: function (t, ld, out) {
-          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.8 + 0.18 * osc), dl = 0.05 + ld * (0.52 + 0.1 * osc);
+          var osc = Math.sin(TAU * t / P), Tb = 0.95 * (0.88 + 0.1 * osc), dl = 0.05 + ld * (0.52 + 0.1 * osc);
           var kap = 0.02 + 0.46 * Tb * Math.min(dl, 0.6) * 0.886, top = [], bot = [];
           for (var i = 0; i <= n; i++) {
             var s = Ls * i / n, th = kap * s, cx = x0 + Math.sin(th) / kap, cy = (1 - Math.cos(th)) / kap - h / 2;
