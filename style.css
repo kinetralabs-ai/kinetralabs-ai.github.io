@@ -809,3 +809,32 @@ section[id] { scroll-margin-top: 60px; }
 }
 @media (prefers-reduced-motion: reduce) { .sim-marks ol { display: none; } .sim-marks { border-top: 0; } }
 
+/* tap targets on touch screens */
+@media (pointer: coarse) {
+  .for-list a, .nav nav a, .nav .brand { display: inline-flex; align-items: center; min-height: 44px; }
+  .nav-toggle, .js .nav-toggle { min-height: 44px; }
+  .step-head, .pipe-index button { min-height: 44px; }
+}
+/* nothing under 12px */
+.pipe-index .num { font-size: .75rem; }
+.sim-heat .heat-ticks { font-size: .75rem; }
+/* line breaks: balanced headings, no one-word last lines in tables */
+h2, h3 { text-wrap: balance; }
+td, th { text-wrap: pretty; }
+.pipe-hint { min-height: 1.4em; }
+
+/* PLATFORM stacked (phones, portrait tablets): the rail under the drawing names all four stages, so the next
+   step is always in view; on wide screens the pinned index beside the canvas does this and the rail stays dashes */
+.pipe-rail span { display: none; }
+@media (max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1) {
+  .pipe-rail { left: 18px; right: 18px; bottom: 12px; gap: 14px; }
+  .pipe-rail li, .pipe-rail li.on { width: auto; height: auto; background: none; display: flex; flex-direction: column; gap: 6px; }
+  .pipe-rail li::before { content: ""; display: block; width: 22px; height: 2px; background: rgba(255,255,255,.25); transition: background .3s, width .3s; }
+  .pipe-rail li.on::before { background: var(--white); width: 100%; min-width: 22px; }
+  .pipe-rail span { display: flex; gap: 5px; font-size: .75rem; line-height: 1.2; color: #8f8f8f; white-space: nowrap; transition: color .3s; }
+  .pipe-rail b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pipe-rail li.on span { color: var(--white); font-weight: 600; }
+}
+@media (max-width: 359px) { .pipe-rail li:not(.on) span { font-size: 0; gap: 0; } .pipe-rail li:not(.on) b { font-size: .75rem; } }
+/* landscape phones: the stage hint wraps before the video-frame inset on the right of the drawing */
+@media (max-height: 520px) and (min-width: 560px) and (orientation: landscape) { .pipe-hint { max-width: 54%; text-wrap: balance; } }
