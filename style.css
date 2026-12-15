@@ -1064,33 +1064,3 @@ td, th { text-wrap: pretty; }
   .cb-wide .t-s, .cb-wide .t-in { font-size: calc(13px * var(--svgk, 1)); }
   .cb-wide .t-m { font-size: calc(14.5px * var(--svgk, 1)); }
 }
-/* team: the lead's career as a ruled timeline (dates in a narrow column, the role, then its scope in grey); the
-   recognitions follow as a quieter, tighter list */
-.team-lead .team-career, .team-lead .team-cols .team-career { list-style: none; margin: 0 0 24px; padding: 0; border-bottom: 0; }
-@media (min-width: 1101px) { .team-lead .team-career, .team-lead .team-cols .team-career { border-bottom: 1px solid var(--rule); } }
-.team-lead .team-career li { padding: 12px 0; margin: 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: 8.4rem minmax(0, 1fr); column-gap: 20px; row-gap: 2px; }
-.team-lead .team-career li:first-child { border-top: 1px solid var(--black); }
-.team-lead .team-career li::before { content: none; }
-.tl-d { grid-column: 1; grid-row: 1 / span 2; font-size: .82rem; line-height: 1.6; color: var(--grey); font-variant-numeric: tabular-nums; letter-spacing: .01em; white-space: nowrap; }
-.tl-r { grid-column: 2; font-weight: 500; color: var(--black); line-height: 1.4; }
-.tl-s { grid-column: 2; font-size: .92rem; line-height: 1.45; color: var(--graphite); }
-.team-lead .team-list { margin: 0; border-bottom: 1px solid var(--rule); }
-.team-lead .team-list li { font-size: .92rem; line-height: 1.45; margin: 0; padding: 10px 0; border-top: 1px solid var(--rule); color: var(--graphite); }
-.team-lead .team-list li::before { content: none; }
-@media (max-width: 560px) {
-  .team-lead .team-career li { grid-template-columns: 1fr; }
-  .tl-d { grid-row: auto; line-height: 1.4; margin-bottom: 2px; }
-  .tl-r, .tl-s { grid-column: 1; }
-}
-/* wide screens: the lead's card on the section grid (6 : 5, like the head above it): the portrait and the summary
-   under it on the left; the name level with the portrait's top on the right, then the timeline and recognitions */
-@media (min-width: 1101px) {
-  .team-lead { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 64px; row-gap: 0; }
-  .team-lead .team-body, .team-lead .team-cols { display: contents; }
-  .team-lead .team-photo { position: static; grid-column: 1; grid-row: 1 / span 3; aspect-ratio: 16 / 10; }
-  .team-lead .team-career li { padding: 18px 0; }
-  .team-lead .team-list { grid-column: 1; grid-row: 4 / span 2; margin-top: 24px; }
-  .team-lead .team-id { grid-column: 2; grid-row: 1; margin: -4px 0 16px; }
-  .team-lead .team-text { grid-column: 2; grid-row: 2; margin: 0 0 20px; }
-  .team-lead .team-career, .team-lead .team-cols .team-career { grid-column: 2; grid-row: 3 / span 3; margin: 0; }
-}
