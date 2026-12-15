@@ -335,7 +335,7 @@
       <div class="wrap">
         <div class="band-head">
           <h2>From a video of the real world to a simulation you can touch.</h2>
-          <p class="lead">Scroll through the four stages. The view changes with each one, and in the simulation stage you can push the cloth around.</p>
+          <p class="lead">One tabletop, followed through four stages: filmed, reconstructed, simulated, then used to train a two-arm robot. Scroll through them; in the simulation stage you can push the objects around.</p>
         </div>
         <div class="pipe">
           <div class="pipe-stage">
@@ -353,41 +353,41 @@
               <li><button type="button" data-go="0"><span class="num">1</span>Real</button></li>
               <li><button type="button" data-go="1"><span class="num">2</span>Reconstruct</button></li>
               <li><button type="button" data-go="2"><span class="num">3</span>Simulate</button></li>
-              <li><button type="button" data-go="3"><span class="num">4</span>Train, validate, predict</button></li>
+              <li><button type="button" data-go="3"><span class="num">4</span>Train</button></li>
             </ol>
           </div>
           <ol class="pipe-steps">
             <li class="step" data-stage="0">
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">1</span>Real</button>
-                <h3>Capture the world as it is</h3>
-                <p>Start from ordinary video and images of a real scene: the objects, the layout, the way things move.</p>
+                <h3>Film one real scene</h3>
+                <p>Start from an ordinary handheld video of a real space. Here it is one tabletop: a cloth draped over a crate, a soft sponge and a few loose beads.</p>
               </div>
             </li>
             <li class="step" data-stage="1">
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">2</span>Reconstruct</button>
-                <h3>SLAM into an interactive scene</h3>
-                <p>Recover geometry and camera motion, then generate and select assets automatically, understanding how parts move, not only how they look.</p>
+                <h3>SLAM and Gaussian splatting</h3>
+                <p>SLAM recovers the camera path and the geometry of that same tabletop from the video. Gaussian splatting fills the points in to a 3D scene that looks like the footage, and each object is separated out with a physical model, so the scene knows how its parts move, not only how they look.</p>
               </div>
             </li>
             <li class="step" data-stage="2">
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">3</span>Simulate</button>
-                <h3>Physics that is accurate and fast</h3>
+                <h3>Touch the same objects</h3>
+                <p>The cloth, the sponge and the beads from the video become physical: the cloth stretches, the sponge squashes and springs back, the beads roll and scatter. Drag across the scene to push them.</p>
                 <ul class="ticks">
                   <li><strong>Accurate</strong> because physical knowledge is broken down into finer-grained equations.</li>
                   <li><strong>Fast</strong> because surrogate models and solvers are quantized and optimized.</li>
-                  <li><strong>Many at once</strong>: lots of simulations run side by side.</li>
                   <li><strong>Uncertainty included</strong>: every run also reports where its result is less certain.</li>
                 </ul>
               </div>
             </li>
             <li class="step" data-stage="3">
               <div class="step-in">
-                <button type="button" class="step-head"><span class="num">4</span>Train, validate, predict</button>
-                <h3>Put the twin to work</h3>
-                <p>Run many randomized rollouts side by side to generate robot-learning data, check behaviour against hazards before it reaches hardware, and predict where objects will go.</p>
+                <button type="button" class="step-head"><span class="num">4</span>Train</button>
+                <h3>Train a two-arm robot in that scene</h3>
+                <p>A two-arm robot learns to lift the cloth off the crate and lay it on the table beside it. Many randomized copies of the scene run side by side to generate training data, and every attempt is checked in the twin before anything runs on hardware.</p>
               </div>
             </li>
           </ol>

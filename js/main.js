@@ -75,12 +75,12 @@
   var railEls = document.querySelectorAll('.pipe-rail li');
   var steps = document.querySelectorAll('.step');
   var idxEls = document.querySelectorAll('.pipe-index button');
-  var LABELS = ['Real', 'Reconstruct', 'Simulate', 'Train, validate, predict'];
+  var LABELS = ['Real', 'Reconstruct', 'Simulate', 'Train'];
   var HINTS = [
-    'Video frames are the input',
-    'Point cloud and camera path from SLAM',
-    'Strain field on a deformable cloth. Drag across it to push the sphere',
-    'Parallel randomized rollouts'
+    'Handheld video of one tabletop: a cloth over a crate, a sponge, loose beads',
+    'SLAM camera path, then Gaussian splats of the same tabletop',
+    'The same objects, now physical. Drag to lift the cloth, press the sponge, scatter the beads',
+    'A two-arm robot learns to move the cloth, in parallel copies of the same scene'
   ];
 
   var COLS = 22, ROWS = 14, N = COLS * ROWS;
@@ -93,6 +93,9 @@
   var pointer = { x: -1e4, y: -1e4, px: -1e4, py: -1e4, active: false };
   var ball = { x: 0, y: 0, r: 0 };
 
+  function hudBottom() { // lowest edge of the caption when it is drawn over the canvas (it can wrap to two lines)
+    return hintEl.getBoundingClientRect().bottom - canvas.getBoundingClientRect().top;
+  }
   function hudAbove() { return canvas.offsetTop > 10; } // phones: the caption strip sits above the canvas
   function resize() {
     var r = canvas.getBoundingClientRect();
@@ -174,47 +177,58 @@
   }
   function panelLayout() {
     var cols = W > 520 ? 3 : 2, rows = cols === 3 ? 2 : 3;
-    var pad = 18, top = hudAbove() ? 16 : 52, bot = 44;
+    var pad = 18, top = Math.max(hudAbove() ? 16 : 52, hudBottom() + 10), bot = 44;
     var pw = (W - pad * (cols + 1)) / cols, ph = (H - top - bot - pad * (rows - 1)) / rows;
     return { cols: cols, rows: rows, pad: pad, top: top, pw: pw, ph: ph };
-  }
-  function trajParams(k) {
-    // deterministic per-environment variation (domain randomization)
-    var a = 0.9 + 0.12 * Math.sin(k * 2.3 + 1), v = 0.82 + 0.16 * Math.cos(k * 1.7);
-    return { a: a, v: v };
-  }
-  function trajPoint(k, s, L, out) {
-    var p = trajParams(k);
-    var x0 = L.x + L.w * 0.24, y0 = L.y + L.h * 0.62;
-    var vx = Math.cos(p.a) * p.v, vy = Math.sin(p.a) * p.v;
-    var g = 1.0;
-    var T = (vy + Math.sqrt(vy * vy + 2 * g * 0.23 / 1.1)) / g; // time of flight down to the floor
-    var tt = s * T;
-    out[0] = x0 + vx * tt * L.w * 0.6;
-    out[1] = Math.min(L.y + L.h * 0.85, y0 - (vy * tt - 0.5 * g * tt * tt) * L.h * 1.1);
   }
   function panelRect(k, P) {
     var c = k % P.cols, r = (k / P.cols) | 0;
     return { x: P.pad + c * (P.pw + P.pad), y: P.top + r * (P.ph + P.pad), w: P.pw, h: P.ph };
   }
-  function targetRollout(i, out) {
-    var P = panelLayout();
-    var per = Math.ceil(N / 6);
-    var k = (i / per) | 0, j = i - k * per;
-    trajPoint(k, j / (per - 1), panelRect(k, P), out);
+  /* --- simulate: the same tabletop as a physical scene (cloth, sponge, beads) --- */
+  // SIM maps the u,v coordinates of the video still to pixels, zoomed to the part of the frame with the objects
+  var SIM = { x: 0, y: 0, w: 1 };
+  function SX(u) { return SIM.x + u * SIM.w; }
+  function SY(v) { return SIM.y + v * SIM.w / 1.5; }
+  function railedNow() { return matchMedia('(max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1)').matches; }
+  function simGeom() {
+    var top = Math.max(hudAbove() ? 10 : 50, hudBottom() + 8), bot = (railedNow() ? 30 : 0) + (W < 520 ? 62 : 72);
+    var avail = Math.max(60, H - top - bot);
+    SIM.w = Math.min(W * 1.2, avail / 0.4267); // v 0.2 .. 0.84 of the still
+    var used = 0.4267 * SIM.w;
+    SIM.x = W / 2 - 0.5 * SIM.w;
+    SIM.y = top + (avail - used) / 2 - 0.2 * SIM.w / 1.5;
   }
-
-  /* --- cloth --- */
   var clothSpacing = 0, pinX = new Float32Array(COLS), pinY = 0;
+  // sponge: a soft block of nodes and springs; its bottom row rests on the table
+  var SC = 8, SR = 4, SN = SC * SR;
+  var sx = new Float32Array(SN), sy = new Float32Array(SN), sox = new Float32Array(SN), soy = new Float32Array(SN);
+  var srx = new Float32Array(SN), sry = new Float32Array(SN), sSpr = [];
+  // beads: loose particles on the table
+  var NB = 9, bpx = new Float32Array(NB), bpy = new Float32Array(NB), bpox = new Float32Array(NB), bpoy = new Float32Array(NB), bfl = new Float32Array(NB), brad = 3;
   function clothGeom() {
-    // clear of the caption, which wraps to two lines on narrow frames; on phones the caption sits above the canvas
-    pinY = hudAbove() ? Math.max(H * 0.1, 18) : Math.max(H * 0.2, W < 520 ? 94 : 56);
-    clothSpacing = Math.min(W * 0.7 / (COLS - 1), (H - pinY - 30) / (ROWS - 1) / (hudAbove() ? 1.32 : 1.12));
-    var cw = clothSpacing * (COLS - 1);
-    var x0 = (W - cw) / 2;
-    for (var c = 0; c < COLS; c++) pinX[c] = x0 + c * clothSpacing;
-    ball.r = Math.min(W, H) * 0.1;
-    if (!pointer.active) { ball.x = W / 2; ball.y = pinY + clothSpacing * (ROWS - 1) + ball.r * 0.7; }
+    simGeom();
+    pinY = SY(0.25);
+    clothSpacing = (SX(0.77) - SX(0.49)) / (COLS - 1);
+    for (var c = 0; c < COLS; c++) pinX[c] = SX(0.49) + c * clothSpacing;
+    ball.r = Math.max(9, SIM.w * 0.034);
+    brad = Math.max(2.6, SIM.w * 0.0085);
+    for (var r = 0; r < SR; r++) for (c = 0; c < SC; c++) {
+      var k = r * SC + c;
+      srx[k] = SX(0.17 + 0.2 * c / (SC - 1)); sry[k] = SY(0.5 + 0.11 * r / (SR - 1));
+    }
+    sSpr = [];
+    for (r = 0; r < SR; r++) for (c = 0; c < SC; c++) {
+      k = r * SC + c;
+      if (c < SC - 1) sSpr.push(k, k + 1);
+      if (r < SR - 1) { sSpr.push(k, k + SC); if (c < SC - 1) { sSpr.push(k, k + SC + 1); sSpr.push(k + 1, k + SC); } }
+    }
+  }
+  function resetProps() {
+    for (var k = 0; k < SN; k++) { sx[k] = sox[k] = srx[k]; sy[k] = soy[k] = sry[k]; }
+    for (k = 0; k < NB; k++) {
+      bpx[k] = bpox[k] = SX(BEADS[k][0]); bfl[k] = SY(BEADS[k][1]); bpy[k] = bpoy[k] = bfl[k];
+    }
   }
   function initCloth(hard) {
     clothGeom();
@@ -222,39 +236,82 @@
       if (hard) { var c = i % COLS, r = (i / COLS) | 0; px[i] = pinX[c]; py[i] = pinY + r * clothSpacing; }
       ox[i] = px[i]; oy[i] = py[i];
     }
+    resetProps();
+    if (!pointer.active) { idlePos(t, out); ball.x = out[0]; ball.y = out[1]; }
   }
-  function isPinned(i) { return i < COLS && (i % 3 === 0 || i === COLS - 1); }
+  function isPinned(i) { return i < COLS; } // the top edge lies on the crate
+  // when nobody is touching, the probe goes round the scene: presses the sponge, lifts the cloth, sweeps the beads
+  var IDLE = [[0.27, 0.40], [0.27, 0.515], [0.27, 0.40], [0.43, 0.40], [0.43, 0.625], [0.63, 0.625], [0.63, 0.43], [0.63, 0.625], [0.86, 0.625], [0.86, 0.75], [0.12, 0.75], [0.12, 0.40]];
+  var idleLen = [], idleTot = 0;
+  (function () { for (var q = 0; q < IDLE.length; q++) { var a1 = IDLE[q], b1 = IDLE[(q + 1) % IDLE.length]; var d = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]); idleLen.push(d); idleTot += d; } })();
+  function idlePos(tt, o) {
+    var dist = tt * 0.16, cyc = Math.floor(dist / idleTot), s = dist - cyc * idleTot, q = 0;
+    if (cyc % 2) s = idleTot - s; // every other round runs backwards, so the beads are swept back again
+    while (q < idleLen.length - 1 && s > idleLen[q]) { s -= idleLen[q]; q++; }
+    var e = s / idleLen[q]; e = e * e * (3 - 2 * e);
+    var a1 = IDLE[q], b1 = IDLE[(q + 1) % IDLE.length];
+    var u = a1[0] + (b1[0] - a1[0]) * e, v = a1[1] + (b1[1] - a1[1]) * e;
+    o[0] = SX(u); o[1] = SY(v);
+  }
+  function pushOut(xa, ya, i, R) {
+    var dx = xa[i] - ball.x, dy = ya[i] - ball.y, d2 = dx * dx + dy * dy;
+    if (d2 < R * R && d2 > 1e-6) { var d = Math.sqrt(d2); xa[i] = ball.x + dx / d * R; ya[i] = ball.y + dy / d * R; }
+  }
   function stepCloth(dt) {
-    var g = 900, damp = 0.985, i;
+    var g = clothSpacing * 45, gb = SIM.w * 1.3, damp = 0.985, i, k; // cloth gravity per spacing, as before
     for (i = 0; i < N; i++) {
       if (isPinned(i)) continue;
       var vx = (px[i] - ox[i]) * damp, vy = (py[i] - oy[i]) * damp;
       ox[i] = px[i]; oy[i] = py[i];
       px[i] += vx; py[i] += vy + g * dt * dt;
     }
-    // ball follows the pointer (spring), acts as collider
+    for (k = 0; k < SN; k++) {
+      if (k >= SN - SC) continue;
+      var svx = (sx[k] - sox[k]) * 0.9, svy = (sy[k] - soy[k]) * 0.9;
+      sox[k] = sx[k]; soy[k] = sy[k]; sx[k] += svx; sy[k] += svy;
+    }
+    for (k = 0; k < NB; k++) {
+      var bvx = (bpx[k] - bpox[k]) * 0.995, bvy = (bpy[k] - bpoy[k]) * 0.995;
+      if (bpy[k] >= bfl[k] - 0.5) bvx *= 0.97; // rolling friction on the table
+      bpox[k] = bpx[k]; bpoy[k] = bpy[k]; bpx[k] += bvx; bpy[k] += bvy + gb * dt * dt;
+    }
+    // the probe follows the pointer (spring) or its idle round, and acts as a collider
     if (pointer.active) { ball.x += (pointer.x - ball.x) * 0.25; ball.y += (pointer.y - ball.y) * 0.25; }
-    else { ball.x += (W / 2 + Math.sin(t * 0.7) * W * 0.12 - ball.x) * 0.03; ball.y += (pinY + clothSpacing * (ROWS - 1) + ball.r * 0.9 - ball.y) * 0.03; }
+    else { idlePos(t, out); ball.x += (out[0] - ball.x) * 0.08; ball.y += (out[1] - ball.y) * 0.08; }
+    var floorC = SY(0.64);
     for (var it = 0; it < 4; it++) {
       for (i = 0; i < N; i++) {
         var c = i % COLS;
         if (c < COLS - 1) constrain(i, i + 1);
         if (i + COLS < N) constrain(i, i + COLS);
       }
-      for (i = 0; i < COLS; i++) if (isPinned(i)) {
-        px[i] += (pinX[i] - px[i]) * 0.5; py[i] += (pinY - py[i]) * 0.5;
+      for (i = 0; i < COLS; i++) { px[i] += (pinX[i] - px[i]) * 0.5; py[i] += (pinY - py[i]) * 0.5; }
+      for (k = 0; k < sSpr.length; k += 2) springS(sSpr[k], sSpr[k + 1]);
+      for (i = 0; i < N; i++) pushOut(px, py, i, ball.r + 4);
+      for (k = 0; k < SN - SC; k++) pushOut(sx, sy, k, ball.r + 2);
+      for (k = 0; k < NB; k++) pushOut(bpx, bpy, k, ball.r + brad);
+      for (k = 0; k < NB; k++) {
+        for (var m = k + 1; m < NB; m++) {
+          var dx = bpx[m] - bpx[k], dy = bpy[m] - bpy[k], d2 = dx * dx + dy * dy, R2 = 2 * brad;
+          if (d2 < R2 * R2 && d2 > 1e-6) { var d = Math.sqrt(d2), f = (R2 - d) / d * 0.5; bpx[k] -= dx * f; bpy[k] -= dy * f; bpx[m] += dx * f; bpy[m] += dy * f; }
+        }
+        if (bpy[k] > bfl[k]) bpy[k] = bfl[k];
+        if (bpx[k] < SX(0.1)) bpx[k] = SX(0.1); else if (bpx[k] > SX(0.9)) bpx[k] = SX(0.9);
       }
-      for (i = 0; i < N; i++) {
-        var dx = px[i] - ball.x, dy = py[i] - ball.y, d2 = dx * dx + dy * dy, R = ball.r + 6;
-        if (d2 < R * R && d2 > 1e-6) { var d = Math.sqrt(d2); px[i] = ball.x + dx / d * R; py[i] = ball.y + dy / d * R; }
-      }
-      // keep the cloth inside the frame and below the caption row
-      var top = Math.min(pinY, 44);
       for (i = COLS; i < N; i++) {
-        if (py[i] < top) py[i] = top; else if (py[i] > H - 6) py[i] = H - 6;
+        if (py[i] > floorC) py[i] = floorC;
         if (px[i] < 6) px[i] = 6; else if (px[i] > W - 6) px[i] = W - 6;
       }
     }
+  }
+  function springS(a, b) {
+    var rx = srx[b] - srx[a], ry = sry[b] - sry[a], L0 = Math.sqrt(rx * rx + ry * ry);
+    var dx = sx[b] - sx[a], dy = sy[b] - sy[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+    var diff = (d - L0) / d * 0.3;
+    var fa = a < SN - SC, fb = b < SN - SC;
+    if (fa && fb) { sx[a] += dx * diff; sy[a] += dy * diff; sx[b] -= dx * diff; sy[b] -= dy * diff; }
+    else if (fa) { sx[a] += dx * diff * 2; sy[a] += dy * diff * 2; }
+    else if (fb) { sx[b] -= dx * diff * 2; sy[b] -= dy * diff * 2; }
   }
   function constrain(a, b) {
     var dx = px[b] - px[a], dy = py[b] - py[a];
@@ -265,6 +322,87 @@
     if (pa) { px[b] -= dx * diff * 2; py[b] -= dy * diff * 2; return; }
     if (pb) { px[a] += dx * diff * 2; py[a] += dy * diff * 2; return; }
     px[a] += dx * diff; py[a] += dy * diff; px[b] -= dx * diff; py[b] -= dy * diff;
+  }
+
+  /* --- train: a two-arm robot in parallel copies of the same tabletop ---
+     Each copy runs its own small cloth (Verlet) in units of the panel width. The arms take the two top corners of
+     the cloth, lift it off the crate and lay it on the table beside it. The carry distance is randomized per
+     episode and its spread narrows as episodes go on, as a picture of a policy improving; whether the cloth ended
+     up clear of the crate is read from the simulated cloth, not scripted. */
+  var TC = 8, TR = 6, TN = TC * TR, EP = 6.5, NENV = 6;
+  var envs = [];
+  for (var ek = 0; ek < NENV; ek++) envs.push({ x: new Float32Array(TN), y: new Float32Array(TN), ox: new Float32Array(TN), oy: new Float32Array(TN), t: -ek * 0.8, ep: 0, held: false, res: '', judged: false, cx: 0, lift: 0.15, dx: 0.28, gl: [0, 0], gr: [0, 0] });
+  function hash1(n) { var h = Math.sin(n * 127.1 + 311.7) * 43758.5453; return h - Math.floor(h); }
+  function envLayout(e, asp) {
+    var top = asp * 0.4, tableY = asp * 0.8, x0 = 0.34 + e.cx; // asp is TASP
+    return { asp: asp, top: top, tableY: tableY, x0: x0, x1: x0 + 0.2, cl: x0 - 0.02, sp: 0.24 / (TC - 1) };
+  }
+  function envReset(e, k, asp) {
+    e.ep++; e.held = false; e.judged = false;
+    var r1 = hash1(k * 31 + e.ep * 7), r2 = hash1(k * 17 + e.ep * 3 + 5), r3 = hash1(k * 11 + e.ep * 13 + 9);
+    e.cx = (r1 - 0.5) * 0.06; e.lift = 0.1 + 0.08 * r2;
+    var spread = Math.max(0.05, 0.26 / (1 + e.ep * 0.35));
+    e.dx = 0.31 + (r3 - 0.5) * spread;
+    var Lo = envLayout(e, asp);
+    for (var i = 0; i < TN; i++) { var c = i % TC, r = (i / TC) | 0; e.x[i] = e.ox[i] = Lo.cl + c * Lo.sp; e.y[i] = e.oy[i] = Lo.top + r * Lo.sp; }
+  }
+  function sm(e) { e = Math.max(0, Math.min(1, e)); return e * e * (3 - 2 * e); }
+  function armHome(side, Lo) { return [side ? 0.76 : 0.24, 0.3]; }
+  function envGrips(e, s, Lo) {
+    var cL = [Lo.cl, Lo.top], cR = [Lo.cl + 0.24, Lo.top], hL = armHome(0, Lo), hR = armHome(1, Lo);
+    var low = Lo.tableY - 0.035, oy = 0, ox = 0, w;
+    if (s < 0.18) { w = sm(s / 0.18); e.gl = [hL[0] + (cL[0] - hL[0]) * w, hL[1] + (cL[1] - hL[1]) * w]; e.gr = [hR[0] + (cR[0] - hR[0]) * w, hR[1] + (cR[1] - hR[1]) * w]; return; }
+    if (s < 0.22) oy = 0;
+    else if (s < 0.42) oy = -e.lift * sm((s - 0.22) / 0.2);
+    else if (s < 0.62) { oy = -e.lift; ox = e.dx * sm((s - 0.42) / 0.2); }
+    else { ox = e.dx; oy = -e.lift + (low - Lo.top + e.lift) * sm((s - 0.62) / 0.16); }
+    if (s < 0.8) { e.gl = [cL[0] + ox, cL[1] + oy]; e.gr = [cR[0] + ox, cR[1] + oy]; return; }
+    w = sm((s - 0.8) / 0.18);
+    var pl = [cL[0] + e.dx, low], pr = [cR[0] + e.dx, low];
+    e.gl = [pl[0] + (hL[0] - pl[0]) * w, pl[1] + (hL[1] - pl[1]) * w]; e.gr = [pr[0] + (hR[0] - pr[0]) * w, pr[1] + (hR[1] - pr[1]) * w];
+  }
+  function envStep(e, k, dt, asp) {
+    if (!e.ep) envReset(e, k, asp);
+    e.t += dt;
+    if (e.t >= EP) { e.t -= EP; envReset(e, k, asp); }
+    var s = Math.max(0, e.t) / EP, Lo = envLayout(e, asp), i;
+    envGrips(e, s, Lo);
+    e.held = s >= 0.2 && s < 0.79;
+    var g = 2.2, h = 1 / 60;
+    for (i = 0; i < TN; i++) {
+      var vx = (e.x[i] - e.ox[i]) * 0.985, vy = (e.y[i] - e.oy[i]) * 0.985;
+      e.ox[i] = e.x[i]; e.oy[i] = e.y[i]; e.x[i] += vx; e.y[i] += vy + g * h * h;
+    }
+    for (var it = 0; it < 6; it++) {
+      for (i = 0; i < TN; i++) {
+        var c = i % TC;
+        if (c < TC - 1) tCon(e, i, i + 1, Lo.sp);
+        if (i + TC < TN) tCon(e, i, i + TC, Lo.sp);
+      }
+      if (s < 0.2) { for (i = 0; i < TC; i++) { e.x[i] = Lo.cl + i * Lo.sp; e.y[i] = Lo.top; } }
+      else if (e.held) { e.x[0] = e.gl[0]; e.y[0] = e.gl[1]; e.x[TC - 1] = e.gr[0]; e.y[TC - 1] = e.gr[1]; }
+      for (i = 0; i < TN; i++) {
+        if (e.y[i] > Lo.tableY - 0.006) { e.y[i] = Lo.tableY - 0.006; e.ox[i] = e.x[i] - (e.x[i] - e.ox[i]) * 0.6; }
+        if (e.x[i] < 0.01) e.x[i] = 0.01; else if (e.x[i] > 0.99) e.x[i] = 0.99;
+      }
+    }
+    if (s > 0.9 && !e.judged) {
+      var minX = 9; for (i = 0; i < TN; i++) if (e.x[i] < minX) minX = e.x[i];
+      e.res = minX >= Lo.x1 ? 'placed' : 'missed'; e.judged = true;
+    }
+  }
+  function tCon(e, a, b, L0) {
+    var dx = e.x[b] - e.x[a], dy = e.y[b] - e.y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-6, f = (d - L0) / d * 0.5;
+    e.x[a] += dx * f; e.y[a] += dy * f; e.x[b] -= dx * f; e.y[b] -= dy * f;
+  }
+  var SHL = 0.38, SHR = 0.62, SHY = 0.07; // shoulders, in scene units
+  var TASP = 0.75; // every copy of the scene is a box 1 wide and 0.75 high, fitted into its panel
+  function sceneBox(L) {
+    var m = L.w < 170 ? 26 : 30, U = Math.min(L.w, (L.h - m - 4) / TASP);
+    return { U: U, x: L.x + (L.w - U) / 2, y: L.y + L.h - TASP * U - 4 };
+  }
+  function trainStep(dt) {
+    for (var k = 0; k < NENV; k++) envStep(envs[k], k, dt, TASP);
   }
 
   /* --- drawing --- */
@@ -284,6 +422,7 @@
       }
       stepCloth(1 / 60); return;
     }
+    if (stage === 3) { trainStep(dt); return; }
     var k = 1 - Math.pow(0.0015, dt); // frame-rate independent easing
     for (var i = 0; i < N; i++) {
       target(i, out);
@@ -293,7 +432,7 @@
   function target(i, o) {
     if (stage === 0) targetReal(i, o);
     else if (stage === 1) targetScene(i, o);
-    else targetRollout(i, o);
+    else { o[0] = px[i]; o[1] = py[i]; }
   }
   function snap() {
     for (var i = 0; i < N; i++) { target(i, out); px[i] = out[0]; py[i] = out[1]; }
@@ -305,7 +444,7 @@
     if (stage === 0) drawReal(a);
     else if (stage === 1) drawScene(a);
     else if (stage === 2) drawCloth(a);
-    else drawRollout(a);
+    else drawTrain(a);
   }
 
   var BEADS = [[0.40, 0.70], [0.425, 0.705], [0.412, 0.684], [0.45, 0.715], [0.62, 0.745], [0.655, 0.725], [0.30, 0.78], [0.47, 0.765], [0.56, 0.80]];
@@ -386,8 +525,22 @@
     // rec dot
     ctx.fillStyle = 'rgba(255,255,255,' + (0.4 + 0.6 * Math.sin(t * 4)) * a + ')';
     ctx.beginPath(); ctx.arc(f.x + f.w - 12, f.y + 14, 4, 0, 6.283); ctx.fill();
+    // timecode: this is a clip, not a single photo
+    var sec = Math.floor(t % 12), tc = 'REC 0:' + (sec < 10 ? '0' : '') + sec;
+    ctx.font = '500 11px "Instrument Sans", system-ui, sans-serif'; ctx.fillStyle = white(0.8 * a); ctx.textAlign = 'right';
+    ctx.fillText(tc, f.x + f.w - 22, f.y + 18); ctx.textAlign = 'left';
   }
 
+  var splatCv = null;
+  function splatSprite() {
+    if (splatCv) return splatCv;
+    splatCv = document.createElement('canvas'); splatCv.width = splatCv.height = 64;
+    var g = splatCv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return splatCv;
+  }
+  function splatScale() { return Math.min(W, H * 1.4) * 0.62 * 1.6; } // same scale as project()
   function drawScene(a) {
     var i;
     // camera path (SLAM trajectory)
@@ -425,11 +578,30 @@
       project(p0[0], H, p0[2], rot, out); ctx.moveTo(ax, ay); ctx.lineTo(out[0], out[1]);
     }
     ctx.stroke();
+    // Gaussian splats: once the SLAM points are in, each grows into a soft oriented ellipse, so the sparse
+    // points fill in to a surface that looks like the video
+    var sa = reduce ? 1 : Math.max(0, Math.min(1, (stageT - 0.6) / 1.6));
+    if (sa > 0) {
+      var spr = splatSprite(), kk = splatScale();
+      for (i = 0; i < N; i++) {
+        var sp3 = scenePoint(i), row = (i / COLS) | 0;
+        project(sp3[0], sp3[1], sp3[2], rot, out);
+        var kp = kk / (4.2 + out[2]);
+        var rad = (row >= 10 ? 0.19 : row >= 9 ? 0.045 : row >= 7 ? 0.085 : 0.1) * kp * (0.6 + 0.4 * sa);
+        var hs = Math.sin(i * 91.7) * 4375.5; hs -= Math.floor(hs);
+        var an = hs * 3.14 + rot * 0.5, ec = row >= 10 ? 0.45 : row >= 9 ? 1 : 0.55 + 0.35 * hs;
+        var cs = Math.cos(an), sn = Math.sin(an);
+        ctx.globalAlpha = sa * a * (row >= 10 ? 0.22 : row >= 9 ? 0.7 : row >= 7 ? 0.5 : 0.42);
+        ctx.setTransform(dpr * cs * rad, dpr * sn * rad, -dpr * sn * rad * ec, dpr * cs * rad * ec, dpr * px[i], dpr * py[i]);
+        ctx.drawImage(spr, -1, -1, 2, 2);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1;
+    }
     // points with depth shading
     for (i = 0; i < N; i++) {
       var p = scenePoint(i); project(p[0], p[1], p[2], rot, out);
       var depth = Math.max(0, Math.min(1, (out[2] + 2) / 4));
-      ctx.fillStyle = white(0.95 - depth * 0.6);
+      ctx.fillStyle = white((0.95 - depth * 0.6) * (1 - 0.55 * sa));
       var s = 2.6 - depth * 1.2;
       ctx.beginPath(); ctx.arc(px[i], py[i], s, 0, 6.283); ctx.fill();
     }
@@ -504,6 +676,7 @@
       nodeE[i] += e; nodeK[i]++; nodeE[i + 1] += e; nodeK[i + 1]++; nodeE[i + COLS] += e; nodeK[i + COLS]++; nodeE[i + COLS + 1] += e; nodeK[i + COLS + 1]++;
     }
     for (i = 0; i < N; i++) nodeE[i] = nodeK[i] ? nodeE[i] / nodeK[i] / SMAX : 0;
+    drawSimProps(a);
     var S = 3, al = 0.92 * a;
     ctx.lineWidth = 0.7; ctx.lineJoin = 'round';
     for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
@@ -542,11 +715,30 @@
     gr.addColorStop(0, '#d6d6d6');
     gr.addColorStop(1, '#8a8a8a');
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, 6.283); ctx.fill();
-    // pins
-    ctx.fillStyle = '#fff';
-    for (i = 0; i < COLS; i++) if (isPinned(i)) { ctx.beginPath(); ctx.arc(px[i], py[i], 2.6, 0, 6.283); ctx.fill(); }
     drawHeatLegend(a);
     drawClothStats(a);
+  }
+  // the tabletop behind the cloth: table, crate (under the cloth), the sponge as a soft block and the beads
+  function drawSimProps(a) {
+    var k, r, c;
+    ctx.fillStyle = white(0.045 * a); ctx.fillRect(0, SY(0.6), W, H - SY(0.6));
+    ctx.strokeStyle = white(0.5 * a); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, SY(0.6)); ctx.lineTo(W, SY(0.6)); ctx.stroke();
+    ctx.fillStyle = '#121212'; ctx.fillRect(SX(0.5), SY(0.25), SX(0.76) - SX(0.5), SY(0.64) - SY(0.25));
+    ctx.strokeStyle = white(0.35 * a); ctx.strokeRect(SX(0.5), SY(0.25), SX(0.76) - SX(0.5), SY(0.64) - SY(0.25));
+    // sponge: each cell shaded by how far it is squashed (darker = more compressed)
+    for (r = 0; r < SR - 1; r++) for (c = 0; c < SC - 1; c++) {
+      k = r * SC + c;
+      var area = Math.abs((sx[k + 1] - sx[k]) * (sy[k + SC] - sy[k]) - (sy[k + 1] - sy[k]) * (sx[k + SC] - sx[k]));
+      var rest = (srx[k + 1] - srx[k]) * (sry[k + SC] - sry[k]);
+      var q = Math.max(0, Math.min(1, area / rest));
+      ctx.fillStyle = white((0.35 + 0.5 * q) * a); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.moveTo(sx[k], sy[k]); ctx.lineTo(sx[k + 1], sy[k + 1]); ctx.lineTo(sx[k + SC + 1], sy[k + SC + 1]); ctx.lineTo(sx[k + SC], sy[k + SC]); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    for (k = 0; k < NB; k++) {
+      ctx.fillStyle = white(0.92 * a); ctx.beginPath(); ctx.arc(bpx[k], bpy[k], brad, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+    }
   }
   function drawHeatLegend(a) {
     var narrow = W < 520, bw = 10, bh = Math.min(H * 0.46, 180), bx = W - (narrow ? 34 : 54), by = (H - bh) / 2 + (narrow ? 10 : 0);
@@ -573,8 +765,8 @@
     ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px "Instrument Sans", system-ui, sans-serif';
     ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
     var springs = (COLS - 1) * ROWS + COLS * (ROWS - 1);
-    ctx.fillText(N + ' nodes · ' + springs + ' springs · ' + (COLS - 1) * (ROWS - 1) + ' cells', x, y);
-    ctx.fillText('Verlet · Δt = 1/60 s · 4 constraint passes · g = 900 px/s²', x, y + lh);
+    ctx.fillText('cloth ' + N + ' nodes · ' + springs + ' springs · sponge ' + SN + ' nodes · ' + NB + ' beads', x, y);
+    ctx.fillText('Verlet · Δt = 1/60 s · 4 constraint passes', x, y + lh);
     ctx.fillStyle = '#fff';
     ctx.fillText(strainMax ? 'ε max ' + (strainMax * 100).toFixed(1) + ' %   ·   ε mean ' + (strainMean * 100).toFixed(2) + ' %' : 'ε max —   ·   ε mean —', x, y + lh * 2);
     if (narrow) return;
@@ -583,72 +775,94 @@
     ctx.textAlign = 'left';
   }
 
-  function drawRollout(a) {
-    var P = panelLayout(), per = Math.ceil(N / 6), k, i;
-    ctx.font = '500 12px "Instrument Sans", system-ui, sans-serif';
-    for (k = 0; k < 6; k++) {
-      var L = panelRect(k, P);
-      // hazard zone: a wall on the right of each panel at a varied height
-      var hz = { x: L.x + L.w * (0.6 + 0.1 * ((k * 0.53) % 1)), y: L.y + L.h * (0.45 + 0.25 * ((k * 0.37) % 1)), w: L.w * 0.07 };
-      hz.h = L.y + L.h * 0.85 - hz.y;
-      // does the predicted path enter the hazard?
-      var hit = false, hx = 0, hy = 0;
-      for (var s = 0; s <= 1; s += 0.02) {
-        trajPoint(k, s, L, out);
-        if (out[0] > hz.x && out[0] < hz.x + hz.w && out[1] > hz.y) { hit = true; hx = out[0]; hy = out[1]; break; }
-      }
+  function drawTrain(a) {
+    var P = panelLayout(), k, i;
+    for (k = 0; k < NENV; k++) {
+      var L = panelRect(k, P), e = envs[k], asp = TASP, B = sceneBox(L);
+      if (!e.ep) envReset(e, k, asp);
+      var Lo = envLayout(e, asp), U = B.U;
+      var X = function (x) { return B.x + x * U; }, Y = function (y) { return B.y + y * U; };
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
-      roundRect(L.x, L.y, L.w, L.h, 0); ctx.stroke();
-      ctx.fillStyle = white((hit ? 0.55 : 0.12) * a);
-      ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
-      ctx.strokeStyle = white(0.25 * a);
-      ctx.beginPath(); ctx.moveTo(L.x + 8, L.y + L.h * 0.85); ctx.lineTo(L.x + L.w - 8, L.y + L.h * 0.85); ctx.stroke();
-      ctx.fillStyle = white((hit ? 1 : 0.72) * a);
-      ctx.font = (hit ? '700' : '500') + ' 12px "Instrument Sans", system-ui, sans-serif';
-      var tag = 'env ' + (k + 1) + (hit ? '  unsafe: hits the wall' : '  ok: misses the wall');
-      if (ctx.measureText(tag).width > L.w - 20) tag = 'env ' + (k + 1) + (hit ? '  unsafe' : '  ok'); // narrow panels: short label, no overflow
-      ctx.fillText(tag, L.x + 10, L.y + 18);
-      if (hit) { // mark the predicted impact
-        ctx.strokeStyle = white(a); ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(hx - 6, hy - 6); ctx.lineTo(hx + 6, hy + 6); ctx.moveTo(hx + 6, hy - 6); ctx.lineTo(hx - 6, hy + 6); ctx.stroke();
+      ctx.strokeRect(L.x, L.y, L.w, L.h);
+      ctx.save(); ctx.beginPath(); ctx.rect(L.x, L.y, L.w, L.h); ctx.clip();
+      // the tabletop from the video: table, crate, sponge, beads
+      ctx.fillStyle = white(0.05 * a); ctx.fillRect(L.x, Y(Lo.tableY), L.w, L.y + L.h - Y(Lo.tableY));
+      ctx.strokeStyle = white(0.5 * a); ctx.beginPath(); ctx.moveTo(L.x, Y(Lo.tableY)); ctx.lineTo(L.x + L.w, Y(Lo.tableY)); ctx.stroke();
+      // place zone: the free table beside the crate
+      ctx.setLineDash([3, 4]); ctx.strokeStyle = white(0.35 * a);
+      ctx.beginPath(); ctx.moveTo(X(Lo.x1 + 0.01), Y(Lo.tableY) + 4); ctx.lineTo(X(0.97), Y(Lo.tableY) + 4); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#0b0b0b'; ctx.fillRect(X(Lo.x0), Y(Lo.top), 0.2 * U, (Lo.tableY - Lo.top) * U);
+      ctx.strokeStyle = white(0.45 * a); ctx.strokeRect(X(Lo.x0), Y(Lo.top), 0.2 * U, (Lo.tableY - Lo.top) * U);
+      ctx.fillStyle = white(0.55 * a); ctx.fillRect(X(0.06), Y(Lo.tableY - 0.07), 0.14 * U, 0.07 * U);
+      ctx.fillStyle = white(0.8 * a);
+      for (i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(X(0.25 + i * 0.045 + (i % 2) * 0.01), Y(Lo.tableY + 0.035 + (i % 3) * 0.02), Math.max(1.4, U * 0.008), 0, 6.283); ctx.fill(); }
+      // cloth
+      ctx.fillStyle = white(0.78 * a); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 0.6;
+      for (var r = 0; r < TR - 1; r++) for (var c = 0; c < TC - 1; c++) {
+        var j = r * TC + c;
+        ctx.beginPath(); ctx.moveTo(X(e.x[j]), Y(e.y[j])); ctx.lineTo(X(e.x[j + 1]), Y(e.y[j + 1]));
+        ctx.lineTo(X(e.x[j + TC + 1]), Y(e.y[j + TC + 1])); ctx.lineTo(X(e.x[j + TC]), Y(e.y[j + TC])); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
-      // a simple two-link arm releasing the object
-      trajPoint(k, 0, L, out);
-      var ax0 = out[0], ay0 = out[1] + 5;
-      var bx0 = L.x + L.w * 0.1, by0 = L.y + L.h * 0.85;
-      var ex = L.x + L.w * 0.08, ey = L.y + L.h * 0.5;
-      ctx.strokeStyle = white(0.85 * a); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(bx0, by0); ctx.lineTo(ex, ey); ctx.lineTo(ax0, ay0); ctx.stroke();
-      ctx.lineWidth = 1; ctx.lineCap = 'butt';
-      ctx.fillStyle = white(0.9 * a);
-      ctx.beginPath(); ctx.arc(ex, ey, 2.6, 0, 6.283); ctx.fill();
-      ctx.fillRect(bx0 - 7, by0 - 3, 14, 3);
-      // moving object along predicted path
-      var phase = ((t * 0.45 + k * 0.17) % 1.25);
-      trajPoint(k, Math.min(1, phase), L, out);
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(out[0], out[1], 4.5, 0, 6.283); ctx.fill();
-    }
-    // prediction dots (the morphing points)
-    for (i = 0; i < N; i++) {
-      ctx.fillStyle = white(0.55);
-      ctx.beginPath(); ctx.arc(px[i], py[i], 1.4, 0, 6.283); ctx.fill();
+      // a two-arm robot standing behind the table: torso, shoulders, two arms
+      var s = Math.max(0, e.t) / EP, closed = s >= 0.18 && s < 0.8;
+      ctx.fillStyle = '#0b0b0b'; ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 1.2;
+      ctx.fillRect(X(0.43), Y(0.035), 0.14 * U, 0.12 * U); ctx.strokeRect(X(0.43), Y(0.035), 0.14 * U, 0.12 * U);
+      if (U > 130) { ctx.beginPath(); ctx.arc(X(0.5), Y(0.0), 0.03 * U, 0, 6.283); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(X(SHL), Y(SHY)); ctx.lineTo(X(SHR), Y(SHY)); ctx.lineWidth = Math.max(2, U * 0.02); ctx.stroke();
+      drawArm(X(SHL), Y(SHY), X(e.gl[0]), Y(e.gl[1]), U * 0.6, -1, closed, a, U);
+      drawArm(X(SHR), Y(SHY), X(e.gr[0]), Y(e.gr[1]), U * 0.6, 1, closed, a, U);
+      ctx.restore();
+      ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
+      var fs = L.w < 170 ? 10.5 : 12;
+      ctx.font = '500 ' + fs + 'px "Instrument Sans", system-ui, sans-serif';
+      var tag = 'env ' + (k + 1) + ' · episode ' + e.ep;
+      if (ctx.measureText(tag + ' · placed').width > L.w - 16) tag = 'env ' + (k + 1) + ' · ep ' + e.ep;
+      ctx.fillText(tag, L.x + 8, L.y + fs + 5);
+      if (e.res) {
+        var w0 = ctx.measureText(tag).width;
+        ctx.font = (e.res === 'placed' ? '500 ' : '700 ') + fs + 'px "Instrument Sans", system-ui, sans-serif';
+        ctx.fillStyle = white((e.res === 'placed' ? 0.6 : 1) * a);
+        ctx.fillText(' · ' + e.res, L.x + 8 + w0, L.y + fs + 5);
+      }
     }
   }
-  function roundRect(x, y, w, h, r) {
-    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  // two-link arm by inverse kinematics; the elbow points away from the body
+  function drawArm(bx, by, tx, ty, len, side, closed, a, U) {
+    var l = len / 2, dx = tx - bx, dy = ty - by, d = Math.min(Math.sqrt(dx * dx + dy * dy), 2 * l - 0.01);
+    var base = Math.atan2(dy, dx), off = Math.acos(Math.max(-1, Math.min(1, d / (2 * l))));
+    var e1 = base + off, e2 = base - off;
+    var ex1 = bx + Math.cos(e1) * l, ey1 = by + Math.sin(e1) * l, ex2 = bx + Math.cos(e2) * l, ey2 = by + Math.sin(e2) * l;
+    var pick1 = side < 0 ? ex1 < ex2 : ex1 > ex2;
+    var ex = pick1 ? ex1 : ex2, ey = pick1 ? ey1 : ey2;
+    var gx = bx + Math.cos(base) * d, gy = by + Math.sin(base) * d;
+    ctx.strokeStyle = white(0.92 * a); ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, U * 0.018);
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.lineTo(gx, gy); ctx.stroke();
+    ctx.lineWidth = 1.4;
+    // gripper: two fingers pointing down, open while reaching, closed on the cloth
+    var o = (closed ? 0.006 : 0.018) * U, fh = 0.03 * U;
+    ctx.beginPath(); ctx.moveTo(gx - o, gy - fh); ctx.lineTo(gx - o, gy + 1); ctx.moveTo(gx + o, gy - fh); ctx.lineTo(gx + o, gy + 1); ctx.moveTo(gx - o, gy - fh); ctx.lineTo(gx + o, gy - fh); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#0b0b0b'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(2, U * 0.014), 0, 6.283); ctx.fill();
+    ctx.strokeStyle = white(0.92 * a); ctx.lineWidth = 1.2; ctx.stroke();
   }
-
   function drawStatic() {
     if (!W) return;
     if (stage === 2) {
       // still frame: cloth hangs freely, sphere rests just below it
       var saved = { x: pointer.x, y: pointer.y, active: pointer.active };
       initCloth(true);
-      pointer.active = true; pointer.x = W * 0.58; pointer.y = pinY + clothSpacing * (ROWS - 1) + ball.r * 1.15;
+      pointer.active = true; pointer.x = SX(0.63); pointer.y = SY(0.45);
       ball.x = pointer.x; ball.y = pointer.y;
       for (var s = 0; s < 240; s++) stepCloth(1 / 60);
       pointer.x = saved.x; pointer.y = saved.y; pointer.active = saved.active;
+    }
+    else if (stage === 3) {
+      // still frame: each copy part-way through an episode
+      for (var k = 0; k < NENV; k++) {
+        var e = envs[k]; e.ep = 0; e.t = 0; e.res = '';
+        envReset(e, k, TASP);
+        for (var q = 0, n = Math.round((0.3 + 0.1 * k) * EP * 60); q < n; q++) envStep(e, k, 1 / 60, TASP);
+      }
     }
     else snap();
     stageT = 10; draw();
