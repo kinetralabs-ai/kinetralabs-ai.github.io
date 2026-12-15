@@ -862,3 +862,5 @@ td, th { text-wrap: pretty; }
   .for-list li:not(:last-child)::after { content: none; }
   .for-list a { display: flex; align-items: center; min-height: 46px; border-top: 1px solid var(--rule); }
 }
+/* bands that end on a boxed figure or a card row need less air under them than bands that end on text */
+.numbers-band, #example { padding-bottom: clamp(56px, 6vw, 84px); }
