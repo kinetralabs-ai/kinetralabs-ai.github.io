@@ -227,7 +227,9 @@ function init() {
     const pts = new Points(g, mat); pts.frustumCulled = false; scene.add(pts);
     return { n, off, delay, out, g, mat };
   }
-  const cc = makeCloud(NC, 1.1), bc = makeCloud(NB, 0.9), fc = makeCloud(NF, 0.7);
+  // phones: a tighter initial scatter, so the raw scan reads as an object inside the band, not as haze
+  const SP = small ? 0.62 : 1;
+  const cc = makeCloud(NC, 1.1 * SP), bc = makeCloud(NB, 0.9 * SP), fc = makeCloud(NF, 0.7 * SP);
   const TOTAL = NC + NB + NF;
 
   function place(cloud, target, c, getTarget) {
@@ -295,7 +297,9 @@ function init() {
     }
     aim(d, look0);
     const [x0, y0, x1, y1] = bbox(pts);
-    return { d, ox: (x0 + x1) / 2 - (safe.x + safe.w / 2), oy: (y0 + y1) / 2 - (safe.y + safe.h / 2) };
+    // side by side, a third of any spare height goes above the scene, so it sits nearer its caption
+    const sink = safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.3 : 0;
+    return { d, ox: (x0 + x1) / 2 - (safe.x + safe.w / 2), oy: (y0 + y1) / 2 - (safe.y + safe.h / 2) - sink };
   }
   function applyFit() {
     const a = fits[0], b = fits[1], k = fitMix;
@@ -328,17 +332,18 @@ function init() {
       let bottom = H - 8;
       if (capR && capR.height && capR.top > cr.top && capR.top < cr.bottom) bottom = capR.top - cr.top - 12;
       const top = Math.max(12, H * 0.06);
-      safe = { x: left, y: top, w: Math.max(120, W - left - 24), h: Math.max(120, bottom - top) };
+      safe = { x: left, y: top, w: Math.max(120, W - left - 24), h: Math.max(120, bottom - top), bottom: Math.max(132, bottom) };
       // the caption sits under the scene, not under the text
       host.style.setProperty('--sim-safe-l', `${Math.max(0, Math.round(left - (cr.width - host.getBoundingClientRect().width)))}px`);
       host.style.setProperty('--sim-fade', `${Math.round(left)}px`);
+      host.style.setProperty('--sim-cap-top', `${Math.round(bottom + 12)}px`);
     }
-    if (stacked) { host.style.removeProperty('--sim-safe-l'); host.style.removeProperty('--sim-fade'); }
+    if (stacked) { host.style.removeProperty('--sim-safe-l'); host.style.removeProperty('--sim-fade'); host.style.removeProperty('--sim-cap-top'); }
     fits[0] = fit(twinPts, safe, 0.9);
     fits[1] = fit(drapePts, safe, 0.86);
     // never push in so far that the drape is bigger on screen than the twin was by more than a third
     fits[1].d = Math.max(fits[1].d, fits[0].d * 0.75);
-    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2); }
+    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2) - (safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.3 : 0); }
     applyFit();
   }
 

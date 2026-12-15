@@ -745,7 +745,7 @@ section[id] { scroll-margin-top: 60px; }
    SIDE BY SIDE: src/hero3d.js fits the scene into the part of the canvas right of the text column
    (--sim-fade) and the caption is centred under the scene (--sim-safe-l). */
 @media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
-  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 48px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 48px), transparent 100%); }
+  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 48px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 48px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); mask-composite: intersect; }
   .sim-cap { left: var(--sim-safe-l, 0px); }
 }
 @media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
@@ -864,3 +864,5 @@ td, th { text-wrap: pretty; }
 }
 /* bands that end on a boxed figure or a card row need less air under them than bands that end on text */
 .numbers-band, #example { padding-bottom: clamp(56px, 6vw, 84px); }
+/* team: the lead's photo stays in view while the longer career list beside it scrolls */
+@media (min-width: 761px) { .team-lead .team-photo { position: sticky; top: 88px; } }
