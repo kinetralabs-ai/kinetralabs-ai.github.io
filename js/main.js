@@ -340,7 +340,7 @@
     o[0] = ax + (bxx - ax) * e; o[1] = a[2] + (b[2] - a[2]) * e; o[2] = a[3] + (b[3] - a[3]) * e;
     o[3] = a[4] + (b[4] - a[4]) * e; // 1: the hand is resting (a pose relative to the robot), 0: working
   }
-  var CORA = 10 * COLS + 6, CORB = 10 * COLS + 10, GOFF = 6 * CDX; // where the hands take the cloth: on the crate top, the left hand at the fold over the left edge and the right hand a hand's width along; side by side, in view, each on its own side of the body. GOFF: the left grip is this far in from the cloth's left edge
+  var CORA = 7 * COLS + 6, CORB = 7 * COLS + 10, GOFF = 6 * CDX; // where the hands take the cloth: on the crate top, the left hand at the fold over the left edge and the right hand a hand's width along; side by side, in view, each on its own side of the body. GOFF: the left grip is this far in from the cloth's left edge
   function tw(t) { return t <= 2.4 ? t : t <= 4.6 ? 2.4 + (t - 2.4) * 2 : t <= 6.6 ? t + 2.2 : t + 5.6; } // the carry (cloth off the crate) runs at half speed so the cloth can follow; the robot gets a second more to step to the sponge
   var SIMLEN = tw(15), SIMK = null;
   function simKeys() {
@@ -352,8 +352,8 @@
     
     SIMK = {
       base: [[0, BASE0, 0, 0], [tw(2.0), BASE0, 0, 0], [tw(3.8), BASEP, 0, 0], [tw(6.0), BASEP, 0, 0], [tw(6.0) + 4.6, BASE1, 0, 0], [tw(9.4), BASE1, 0, 0], [tw(12.2), BASE2, 0, 0], [SIMLEN, BASE2, 0, 0]], // side-steps with the cloth to where it is laid, then across to the sponge and the beads
-      A: [K(0, HRA, 1), K(0.9, HRA, 1), K(1.6, up(ga, 0.08)), K(2.0, ga), K(2.3, ga), K(2.5, up(ga, 0.05)), K(3.5, [-0.8, 0.48, ga[2]]), K(4.6, [PLX + GOFF, 0.42, ga[2]]), K(5.45, [PLX + GOFF, 0.03, ga[2]]), K(5.75, [PLX + GOFF, 0.03, ga[2]]), K(5.95, [PLX + GOFF, 0.1, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
-      B: [K(0, HRB, 1), K(0.9, HRB, 1), K(1.6, up(gb, 0.08)), K(2.0, gb), K(2.3, gb), K(2.5, up(gb, 0.05)), K(3.5, [-0.8 + dB, 0.48, gb[2]]), K(4.6, [PLX + GOFF + dB, 0.42, gb[2]]), K(5.45, [PLX + GOFF + dB, 0.03, gb[2]]), K(5.75, [PLX + GOFF + dB, 0.03, gb[2]]), K(5.95, [PLX + GOFF + dB, 0.1, gb[2]]), K(6.6, HRB, 1), K(7.0, HRB, 1),
+      A: [K(0, HRA, 1), K(0.9, HRA, 1), K(1.6, up(ga, 0.08)), K(2.0, ga), K(2.3, ga), K(2.5, up(ga, 0.05)), K(3.5, [-0.8, 0.4, ga[2] - 0.08]), K(4.6, [PLX + GOFF, 0.36, ga[2] - 0.08]), K(5.45, [PLX + GOFF, 0.03, ga[2]]), K(5.75, [PLX + GOFF, 0.03, ga[2]]), K(5.95, [PLX + GOFF, 0.1, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
+      B: [K(0, HRB, 1), K(0.9, HRB, 1), K(1.6, up(gb, 0.08)), K(2.0, gb), K(2.3, gb), K(2.5, up(gb, 0.05)), K(3.5, [-0.8 + dB, 0.4, gb[2] - 0.08]), K(4.6, [PLX + GOFF + dB, 0.36, gb[2] - 0.08]), K(5.45, [PLX + GOFF + dB, 0.03, gb[2]]), K(5.75, [PLX + GOFF + dB, 0.03, gb[2]]), K(5.95, [PLX + GOFF + dB, 0.1, gb[2]]), K(6.6, HRB, 1), K(7.0, HRB, 1),
         K(7.6, [spx, 0.3, spz]), K(8.0, [spx, SPH, spz]), K(8.4, [spx, SPH, spz]), K(8.9, [spx, SPH + 0.09, spz]), K(9.4, [spx + 0.05, press, spz]),
         K(12.2, [0.84, press, spz]), K(12.6, [0.84, 0.3, spz]), K(13.6, HRB, 1), K(15, HRB, 1)]
     };
