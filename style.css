@@ -72,7 +72,7 @@ section[id] { scroll-margin-top: 60px; }
 
 /* BUTTONS */
 .btn {
-  display: inline-block; padding: 12px 22px; border-radius: 4px; font-weight: 600; font-size: .98rem; white-space: nowrap;
+  display: inline-block; padding: 12px 22px; border-radius: 0; font-weight: 600; font-size: .98rem; white-space: nowrap;
   text-decoration: none; color: var(--white); background: var(--black); border: 1px solid var(--black);
   transition: background .2s, color .2s;
 }
@@ -82,11 +82,11 @@ section[id] { scroll-margin-top: 60px; }
 
 /* HERO */
 .hero { --sim-w: 56%; position: relative; min-height: 100vh; min-height: 100svh; padding-top: 60px; display: flex; align-items: center; overflow: hidden; }
-.hero-sim { position: absolute; top: 60px; right: 0; bottom: 0; width: var(--sim-w); max-height: calc(100vh - 60px); max-height: calc(100svh - 60px); }
+.hero-sim { position: absolute; top: 60px; right: clamp(0px, calc((100vw - var(--max)) / 2 - 96px), 400px); bottom: 0; width: var(--sim-w); max-height: calc(100vh - 60px); max-height: calc(100svh - 60px); }
 #hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
 .hero-fallback { position: absolute; left: 8%; top: 16%; width: 80%; height: auto; fill: none; stroke: var(--black); stroke-width: .8; opacity: .7; }
 .webgl .hero-fallback { display: none; }
-.sim-readout { position: absolute; right: max(28px, calc((100vw - var(--max)) / 2 + 28px)); bottom: 15%; margin: 0; font-size: .82rem; color: var(--grey); font-variant-numeric: tabular-nums; max-width: calc(100% - 56px); text-align: right; }
+.sim-readout { position: absolute; right: calc(max(28px, (100vw - var(--max)) / 2 + 28px) - clamp(0px, (100vw - var(--max)) / 2 - 96px, 400px)); bottom: 15%; margin: 0; font-size: .82rem; color: var(--grey); font-variant-numeric: tabular-nums; max-width: calc(100% - 56px); text-align: right; }
 .hero-content { position: relative; z-index: 2; width: 100%; pointer-events: none; padding-top: 56px; padding-bottom: 72px; }
 .hero-content > * { max-width: 34rem; }
 .hero-content h1 { max-width: 13ch; }
@@ -119,7 +119,7 @@ section[id] { scroll-margin-top: 60px; }
 .etym-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 560px; }
 .etym-part {
   font: inherit; text-align: left; cursor: pointer; color: inherit; background: transparent;
-  border: 1px solid var(--rule); border-radius: 4px; padding: 14px 16px;
+  border: 1px solid var(--rule); border-radius: 0; padding: 14px 16px;
   display: flex; flex-direction: column; gap: 2px; transition: border-color .2s, background .2s;
 }
 .etym-part:hover, .etym-part[aria-pressed="true"] { border-color: var(--black); background: var(--white); }
@@ -148,6 +148,11 @@ section[id] { scroll-margin-top: 60px; }
 .js .step:not(.active) { opacity: 0; }
 .step:first-child { min-height: 46vh; }
 .step:last-child { min-height: 56vh; }
+/* the active step's text holds level with the centre of the sticky canvas while its step scrolls by */
+.js .step { display: block; min-height: 72vh; padding: 0; }
+.js .step:first-child { min-height: 60vh; }
+.js .step:last-child { min-height: 64vh; }
+.js .step-in { position: sticky; top: calc(50vh + 30px); transform: translateY(-50%); padding: 28px 0; }
 .step-head { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--white); font-weight: 600; margin-bottom: 12px; display: inline-flex; align-items: center; gap: 12px; }
 .step-head .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--white); font-size: .85rem; }
 .step.active .step-head .num { background: var(--white); color: var(--black); }
@@ -366,6 +371,10 @@ section[id] { scroll-margin-top: 60px; }
   .pipe-frame { height: min(40vh, 66vw); }
   .step { min-height: 50vh; padding-top: 24vh; }
   .step:first-child { min-height: 40vh; padding-top: 28px; }
+  /* stacked: the step text sits right under the sticky canvas, no black gap */
+  .pipe { --frame-h: min(40vh, 66vw); }
+  .js .step, .js .step:first-child, .js .step:last-child { min-height: 58vh; padding: 0; }
+  .js .step-in { top: calc(60px + 12px + var(--frame-h) + 28px); transform: none; padding: 0 0 24px; }
 }
 @media (max-width: 359px) {
   .nav .brand .wordmark { height: 16px; }
@@ -382,6 +391,7 @@ section[id] { scroll-margin-top: 60px; }
   .pipe-hint { text-align: left; font-size: .78rem; }
   /* the stage label and hint get their own strip above the drawing, so they never sit on it */
   .pipe-frame { height: calc(min(40vh, 66vw) + 48px); }
+  .pipe { --frame-h: calc(min(40vh, 66vw) + 48px); }
   #pipe-canvas { inset: 52px 0 0; height: calc(100% - 52px); }
 }
 
@@ -431,7 +441,7 @@ section[id] { scroll-margin-top: 60px; }
 .ex-ico .ex-mesh { fill: none; stroke: var(--grey); stroke-width: .8; }
 .ex-ico .ex-pore { fill: none; stroke: var(--grey); stroke-width: 1; }
 .ex-ico text { font: 500 12px var(--font); fill: var(--graphite); stroke: none; }
-.ex-num { font-weight: 600; font-size: .92rem; width: 26px; height: 26px; border-radius: 50%; background: var(--black); color: var(--white); display: inline-grid; place-items: center; margin-top: 1px; }
+.ex-num { font-weight: 600; font-size: .92rem; width: 26px; height: 26px; border-radius: 0; background: var(--black); color: var(--white); display: inline-grid; place-items: center; margin-top: 1px; }
 .ex-step h3 { margin: 0; align-self: center; font-size: 1.15rem; }
 .ex-step p { grid-column: 1 / -1; margin: 10px 0 0; color: var(--graphite); font-size: .98rem; }
 

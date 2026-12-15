@@ -449,7 +449,7 @@
         if (out[0] > hz.x && out[0] < hz.x + hz.w && out[1] > hz.y) { hit = true; hx = out[0]; hy = out[1]; break; }
       }
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
-      roundRect(L.x, L.y, L.w, L.h, 10); ctx.stroke();
+      roundRect(L.x, L.y, L.w, L.h, 0); ctx.stroke();
       ctx.fillStyle = white((hit ? 0.55 : 0.12) * a);
       ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
       ctx.strokeStyle = white(0.25 * a);
