@@ -70,7 +70,11 @@ function init() {
   bottleLines.position.copy(bottle.position); scene.add(bottleLines);
   // once the cloth lies on it, the bottle's grid is also drawn through the cloth as faint white hidden lines (as in a
   // solver's hidden-line view), so the object under the drape still reads
-  const bottleHidden = new LineSegments(bgeo, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+  // hidden lines: the rings and every second meridian only, so the strain colours stay the main read
+  const hl = [];
+  for (let i = 0; i < bl.length; i += 6) { const seg = i / 6, rings = 8 * 48; if (seg < rings || Math.floor((seg - rings) / 40) % 2 === 0) for (let q = 0; q < 6; q++) hl.push(bl[i + q]); }
+  const hgeo = new BufferGeometry(); hgeo.setAttribute('position', new Float32BufferAttribute(hl, 3));
+  const bottleHidden = new LineSegments(hgeo, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
   bottleHidden.position.copy(bottle.position); bottleHidden.renderOrder = 2; bottleHidden.visible = false; scene.add(bottleHidden);
 
   /* ---------- cloth (the site's model, square and held flat above the bottle) ---------- */
@@ -398,7 +402,7 @@ function init() {
     clothMat.opacity = mesh; clothMat.transparent = mesh < 1; clothMat.depthWrite = mesh > 0.5;
     gridMat.opacity = mesh * 0.42;
     bottleMat.opacity = mesh * 0.32; bottleLines.material.opacity = mesh * 0.3;
-    bottleHidden.material.opacity = 0.34 * mesh * (released ? (reduce ? 1 : smooth(0.6, 2.2, time - relAt)) : 0);
+    bottleHidden.material.opacity = 0.24 * mesh * (released ? (reduce ? 1 : smooth(0.6, 2.2, time - relAt)) : 0);
     bottleHidden.visible = bottleHidden.material.opacity > 0.004;
     cloth.visible = grid.visible = mesh > 0.001;
     posAttr.needsUpdate = true; geo.computeVertexNormals();

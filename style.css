@@ -791,7 +791,7 @@ section[id] { scroll-margin-top: 60px; }
 }
 /* phones: the scene band, then headline and buttons; the longer copy follows */
 @media (max-width: 559px) {
-  .hero-sim { --sim-h: clamp(240px, 42svh, 380px); }
+  .hero-sim { --sim-h: clamp(240px, 36svh, 330px); }
   .hero > .hero-content { display: flex; flex-direction: column; padding-top: 18px; padding-bottom: 40px; }
   .hero-content h1 { font-size: clamp(1.75rem, 8.4vw, 2.25rem); line-height: 1.06; margin-bottom: .55em; max-width: 14ch; text-wrap: balance; }
   .hero-content .cta { order: 1; margin-bottom: 1.6rem; }
