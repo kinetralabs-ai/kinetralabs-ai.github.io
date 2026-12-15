@@ -1,13 +1,13 @@
 /* Kinetra Labs hero: a point cloud settles into a twin of a cloth and a bottle, then the cloth drops. Source file.
    The site loads the bundled build at js/hero.js (see README "Rebuild the 3D hero").
 
-   - Scrolling drives the first part: grey points (a rough scan) condense onto the surfaces of a cloth and a bottle,
-     and the solid twin fades in. The hero and the strip under it stay pinned for a short run of scroll meanwhile.
+   - It plays on its own once the hero is in view (no scrolling needed): grey points (a rough scan) condense onto
+     the surfaces of a cloth and a bottle, and the solid twin fades in. "Replay" runs it again.
    - Then the cloth is released and falls onto the bottle under real cloth physics: mass-spring (structural, shear,
      bend), Verlet integration at 120 Hz, 8 constraint passes, collision with the bottle and the floor.
    - The points ride on the live cloth (barycentric samples of its triangles), so they fall with it.
    - No pointer interaction. Phones get fewer nodes and points.
-   prefers-reduced-motion: no pinned run; the settled twin is drawn once as a still.
+   prefers-reduced-motion: no playback; the settled twin is drawn once as a still.
    No WebGL: the static SVG drawing in the page stays.
 */
 import {
@@ -18,13 +18,11 @@ import {
 
 const canvas = document.getElementById('hero-canvas');
 const host = canvas && canvas.parentElement;
-const track = document.querySelector('.hero-track');
-const pin = document.querySelector('.hero-pin');
-const runway = document.querySelector('.hero-runway');
 const readout = document.getElementById('sim-readout');
 const meter = [...document.querySelectorAll('#sim-meter li')];
 const heatKey = document.getElementById('sim-heat');
 const heatMaxEl = document.getElementById('sim-heat-max');
+const replayBtn = document.getElementById('sim-replay');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = matchMedia('(max-width: 800px), (pointer: coarse)').matches;
 
@@ -275,24 +273,15 @@ function init() {
     camera.lookAt(look); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
 
-  /* ---------- progress: the scroll run under the pinned hero ---------- */
+  /* ---------- progress: timed playback ---------- */
   let p = 0;
-  // A pin taller than the screen sticks as low as it can (its bottom edge at the bottom of the screen), but never
-  // so high that the canvas slides under the header: the canvas must stay in view while the points settle.
-  let pinTop = 0;
-  function placePin() {
-    if (!pin) return;
-    const simTop = host.getBoundingClientRect().top - pin.getBoundingClientRect().top;
-    const nav = 60;
-    pinTop = Math.round(Math.min(0, Math.max(innerHeight - pin.offsetHeight, nav - simTop)));
-    pin.style.top = pinTop + 'px';
-  }
+  // Playback on a clock that only runs while the hero is on screen: a short look at the raw points, then the
+  // points settle into the twin, and the cloth is released at p = 0.74 (about 4 s in).
+  const WAIT = 0.9, RUN = 4.2;
+  let played = 0;
   function progress() {
-    if (reduce || !track || !runway) return 1;
-    const run = runway.offsetHeight;
-    if (run < 1) return 1;
-    const scrolled = -track.getBoundingClientRect().top + pinTop;
-    return Math.min(1, Math.max(0, scrolled / (run * 0.85)));
+    if (reduce) return 1;
+    return Math.min(1, Math.max(0, (played - WAIT) / RUN));
   }
   const fmt = (n) => n.toLocaleString('en-US');
   let lastState = -1;
@@ -340,6 +329,7 @@ function init() {
     raf = 0;
     if (!visible || document.hidden) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    played += dt;
     p = progress();
     acc += dt; let n = 0;
     while (acc >= DT && n < 4) { step(DT); acc -= DT; n++; }
@@ -350,16 +340,19 @@ function init() {
   function wake() { if (!raf && !reduce) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   new IntersectionObserver((es) => { visible = es[0].isIntersecting; if (visible) wake(); }).observe(host);
   document.addEventListener('visibilitychange', wake);
-  // redraw at the new size whenever the canvas box or the pinned block changes
+  if (replayBtn) {
+    if (reduce) replayBtn.hidden = true;
+    else replayBtn.addEventListener('click', () => { played = 0; heatMix = 0; hold(); wake(); });
+  }
+  // redraw at the new size whenever the canvas box changes
   let pend = 0;
-  const relayout = () => { pend = 0; placePin(); layout(); draw(); };
+  const relayout = () => { pend = 0; layout(); draw(); };
   const queue = () => { if (!pend) pend = requestAnimationFrame(relayout); };
-  if ('ResizeObserver' in window) { new ResizeObserver(queue).observe(host); if (pin) new ResizeObserver(queue).observe(pin); }
+  if ('ResizeObserver' in window) new ResizeObserver(queue).observe(host);
   addEventListener('resize', queue);
   addEventListener('orientationchange', queue);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.documentElement.classList.remove('webgl'); });
 
-  placePin();
   layout();
   if (reduce) {
     // static fallback: the settled twin, drawn once

@@ -61,9 +61,9 @@
   </header>
 
   <main id="main">
-    <!-- HERO: a point cloud settles into a twin of a cloth and a bottle as you scroll, then the cloth drops under live
-         physics (src/hero3d.js → js/hero.js). The hero and the strip below stay pinned for a short scroll run while
-         the points settle. Static drawing when WebGL is unavailable; a still of the settled twin with reduced motion. -->
+    <!-- HERO: a point cloud settles into a twin of a cloth and a bottle on its own once in view, then the cloth drops
+         under live physics (src/hero3d.js → js/hero.js); "Replay" runs it again. Static drawing when WebGL is
+         unavailable; a still of the settled twin with reduced motion. -->
     <div class="hero-track">
     <div class="hero-pin">
     <section class="hero" id="top">
@@ -72,8 +72,9 @@
         <canvas id="hero-canvas" aria-label="Grey points settle into a cloth held over a bottle, then the cloth drops and drapes over it" role="img"></canvas>
         <div class="sim-cap">
           <p class="sim-readout" id="sim-readout" aria-live="off">Points, scattered the way a rough scan leaves them.</p>
-          <div class="sim-marks" aria-hidden="true">
-            <ol id="sim-meter"><li class="on">Point cloud</li><li>Twin</li><li>Simulation</li></ol>
+          <div class="sim-marks">
+            <ol id="sim-meter" aria-hidden="true"><li class="on">Point cloud</li><li>Twin</li><li>Simulation</li></ol>
+            <button type="button" class="sim-replay" id="sim-replay" aria-label="Replay the simulation">↻ Replay</button>
           </div>
           <div class="sim-heat" id="sim-heat" aria-hidden="true">
             <span class="heat-name">Strain ε</span>
@@ -91,7 +92,7 @@
           <a class="btn" href="#platform">See how it works</a>
           <a class="btn ghost" href="#contact">Contact us</a>
         </div>
-        <p class="hero-hint" id="hero-hint">As you scroll, a rough point cloud settles into a twin of a cloth and a bottle, and then the cloth drops onto the bottle, simulated live in your browser. It shows the kind of physics we work with.</p>
+        <p class="hero-hint" id="hero-hint">A rough point cloud settles into a twin of a cloth and a bottle, and then the cloth drops onto the bottle, simulated live in your browser. It shows the kind of physics we work with.</p>
       </div>
     </section>
 
@@ -109,7 +110,6 @@
       </div>
     </section>
     </div>
-    <div class="hero-runway" aria-hidden="true"></div>
     </div>
 
     <!-- NUMBERS: three charts right after the hero. Owner asked (Discord) not to show "no figures" wording;

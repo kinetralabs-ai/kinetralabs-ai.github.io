@@ -34,7 +34,7 @@ npx esbuild@0.28.2 src/hero3d.js --bundle --minify --format=esm --target=es2020 
   --alias:three=./package/build/three.module.js --legal-comments=eof --outfile=js/hero.js
 ```
 
-Behaviour: the hero and the strip under it stay pinned for a short scroll run (`.hero-runway`) while the points settle. No WebGL → a static line drawing of the cloth stays and there is no run. `prefers-reduced-motion` → no run; the cloth settles over the bottle once and one still frame is drawn; the pipeline shows still images per stage.
+Behaviour: once the hero is in view it plays on its own (about 5 s: points settle into the twin, then the cloth drops); the "Replay" button runs it again. No WebGL → a static line drawing of the cloth stays. `prefers-reduced-motion` → no playback; the cloth settles over the bottle once and one still frame is drawn; the pipeline shows still images per stage.
 
 ## Preview locally
 

@@ -568,13 +568,8 @@ section[id] { scroll-margin-top: 60px; }
 /* phones: the headline follows the cloth closely */
 @media (max-width: 559px) { .hero > .hero-content { padding-top: 0; } .hero-sim { margin-bottom: -8px; } }
 
-/* HERO RUN: the hero and the strip under it stay pinned for a short run of scroll while the point cloud
-   settles into the twin (js/hero.js). The run is reserved from the first paint and sits below the first
-   screen, so nothing visible moves when the script starts. No run without WebGL or with reduced motion. */
-.hero-pin { position: sticky; top: 0; z-index: 1; background: var(--paper); }
-.hero-runway { height: 0; }
-.js .hero-runway { height: 85vh; height: 85svh; }
-.no-webgl .hero-runway { height: 0; }
+/* HERO: the point cloud settles into the twin on its own once the hero is in view (js/hero.js); no scroll run. */
+.hero-pin { position: relative; z-index: 1; background: var(--paper); }
 #hero-canvas { touch-action: auto; cursor: default; }
 /* caption under the cloth: what the hero shows now, and the three step marks */
 .sim-cap { position: absolute; left: 0; right: 0; bottom: clamp(6px, 4%, 40px); padding: 0 16px; text-align: center; visibility: hidden; pointer-events: none; }
@@ -587,7 +582,9 @@ section[id] { scroll-margin-top: 60px; }
 .sim-marks li.on { color: var(--black); font-weight: 600; }
 .sim-marks li.on::before { content: "\25CF"; }
 @media (max-width: 559px) { .sim-marks { font-size: .76rem; gap: 2px 10px; } .sim-marks ol { gap: 2px 10px; } }
-@media (prefers-reduced-motion: reduce) { .js .hero-runway { height: 0; } }
+.sim-replay { pointer-events: auto; font: inherit; font-size: inherit; color: var(--graphite); background: none; border: 0; border-left: 1px solid var(--rule); padding: 2px 0 2px 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.sim-replay:hover { color: var(--black); }
+@media (max-width: 559px) { .sim-replay { padding-left: 10px; } }
 
 /* NUMBERS: charts right after the hero. Colour appears only in heatmaps and their scales. */
 .numbers-band { background: var(--white); border-top: 1px solid var(--black); }
