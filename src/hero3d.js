@@ -371,7 +371,7 @@ function init() {
     if (readout) readout.textContent = [
       `${fmt(TOTAL)} points, scattered the way a rough scan leaves them.`,
       `The points settle into surfaces: a cloth of ${fmt(N)} nodes and a bottle.`,
-      `Cloth: ${fmt(N)} nodes, ${fmt(SPRINGS)} springs, Verlet integration at 120 Hz, 8 constraint passes.`
+      `Cloth: ${fmt(N)} nodes, ${fmt(SPRINGS)} springs, Verlet integration at 120\u00a0Hz, 8\u00a0constraint\u00a0passes.`
     ][s];
   }
 

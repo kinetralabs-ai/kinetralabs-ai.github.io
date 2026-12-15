@@ -1,5 +1,5 @@
 /* Kinetra Labs: the one heat colour scale used by every heatmap on the site (matplotlib "plasma").
-   Shared by js/main.js (Simulate stage), js/scenes3d.js (uncertainty figure), js/heat.js (chart A) and
+   Shared by js/main.js (Simulate stage), js/heat.js (chart A and the uncertainty figure) and
    src/hero3d.js (hero cloth). The same nine stops are the CSS variable --heat in style.css and the SVG
    gradients in index.html; change all of them together. */
 (function () {
