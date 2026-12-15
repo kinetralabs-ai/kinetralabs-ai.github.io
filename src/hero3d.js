@@ -37,7 +37,6 @@ function init() {
   renderer.outputColorSpace = SRGBColorSpace;
   const scene = new Scene();
   const camera = new PerspectiveCamera(32, 1, 0.1, 60);
-  const look = new Vector3(0.05, 0.55, 0);
   scene.add(new HemisphereLight(0xffffff, 0x6f6f6f, 1.25));
   const sun = new DirectionalLight(0xffffff, 2.1); sun.position.set(-4, 5, 3); scene.add(sun);
   const R = rand(7);
@@ -99,7 +98,7 @@ function init() {
   const SMAX = 0.06; // top of the colour scale (6 % strain); same scale as the legend in index.html
   const HEAT = [[43, 58, 143], [47, 143, 196], [95, 192, 160], [232, 197, 71], [214, 69, 47]].map((c) => c.map((v) => Math.pow(v / 255, 2.2)));
   let strainMax = 0;
-  let released = false, time = 0;
+  let released = false, time = 0, relAt = 0;
   function hold() { pos.set(flat); prev.set(flat); released = false; }
   hold();
 
@@ -210,7 +209,7 @@ function init() {
   }
   const ft = new Float32Array(NF * 3);
   for (let p = 0; p < NF; p++) {
-    const r = 2.5 * Math.sqrt(R()) * (0.5 + 0.5 * R()), t = R() * Math.PI * 2;
+    const r = 1.9 * Math.sqrt(R()) * (0.5 + 0.5 * R()), t = R() * Math.PI * 2;
     ft[p * 3] = Math.cos(t) * r; ft[p * 3 + 1] = 0; ft[p * 3 + 2] = Math.sin(t) * r * 0.9;
   }
   // scatter offsets and per-point delays: points start loose, like a noisy scan, and settle in waves
@@ -255,22 +254,91 @@ function init() {
     return tmp;
   };
 
-  /* ---------- layout ---------- */
+  /* ---------- layout: fit the scene into the free part of the canvas ---------- */
+  // The camera is fitted to the scene, not to the box: the twin (sheet held over the bottle) and the settled
+  // drape are projected and the view is scaled and shifted so they fill the "safe" rect. Side by side, that is
+  // the part of the canvas right of the text column and above the caption; stacked (phones, portrait
+  // tablets), it is the canvas minus its faded edges. After the drop the camera eases to the drape's framing.
+  const DIR = new Vector3(0.42, 0.42, 0.8).normalize();
+  const look0 = new Vector3(BX + 0.06, 0.62, 0.1);
+  const ring = (cx, cy, cz, rx, rz, n, out) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; out.push(new Vector3(cx + Math.cos(a) * rx, cy, cz + Math.sin(a) * rz)); } return out; };
+  const fx0 = flat[0], fx1 = flat[(CX - 1) * 3], fz0 = flat[2], fz1 = flat[(N - 1) * 3 + 2];
+  const twinPts = [[fx0, fz0], [fx1, fz0], [fx0, fz1], [fx1, fz1]].map(([x, z]) => new Vector3(x, HOLD, z));
+  ring(BX, 0, BZ, 0.32, 0.32, 8, twinPts);
+  // settled drape (measured offline from this simulation): x -1.34..0.92, y 0..1.2, z -1.28..1.49
+  const drapePts = ring(-0.21, 0.02, 0.1, 1.08, 1.32, 16, []);
+  drapePts.push(new Vector3(BX, 1.22, BZ));
+  ring(-0.21, 0.6, 0.1, 0.8, 0.95, 8, drapePts);
+  const fits = [null, null];
+  const v3 = new Vector3();
+  let W = 1, H = 1, fitMix = 0;
+  function bbox(pts) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const q of pts) {
+      v3.copy(q).project(camera);
+      const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    return [x0, y0, x1, y1];
+  }
+  function aim(d, look) {
+    camera.position.copy(look).addScaledVector(DIR, d); camera.lookAt(look);
+    camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  }
+  function fit(pts, safe, fill) {
+    camera.clearViewOffset();
+    let d = 8;
+    for (let it = 0; it < 4; it++) {
+      aim(d, look0);
+      const [x0, y0, x1, y1] = bbox(pts);
+      d *= Math.max((x1 - x0) / (safe.w * fill), (y1 - y0) / (safe.h * fill));
+    }
+    aim(d, look0);
+    const [x0, y0, x1, y1] = bbox(pts);
+    return { d, ox: (x0 + x1) / 2 - (safe.x + safe.w / 2), oy: (y0 + y1) / 2 - (safe.y + safe.h / 2) };
+  }
+  function applyFit() {
+    const a = fits[0], b = fits[1], k = fitMix;
+    const d = a.d + (b.d - a.d) * k, ox = a.ox + (b.ox - a.ox) * k, oy = a.oy + (b.oy - a.oy) * k;
+    aim(d, look0);
+    camera.setViewOffset(W, H, ox, oy, W, H);
+    camera.updateProjectionMatrix();
+  }
   function layout() {
-    const r = host.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
-    // side by side, the canvas reaches --sim-bleed-left px past the left edge of the box (style.css);
-    // the camera keeps framing the box and the extra strip just shows more of the scene to the left
-    const bleed = Math.max(0, Math.round(canvas.getBoundingClientRect().width - w));
+    const cr = canvas.getBoundingClientRect();
+    W = Math.max(1, Math.round(cr.width)); H = Math.max(1, Math.round(cr.height));
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
-    renderer.setSize(w + bleed, h, false);
-    camera.aspect = w / h;
-    if (bleed) camera.setViewOffset(w, h, -bleed, 0, w + bleed, h); else camera.clearViewOffset();
-    const t = Math.tan((camera.fov * Math.PI / 180) / 2);
-    const dist = Math.max(1.55 / t, 2.0 / (t * camera.aspect)) * (small ? 1.02 : 1.1);
-    // side by side with the text: aim a little left of the scene so it sits towards the right, clear of the headline
-    look.x = camera.aspect > 0.9 && !small ? -0.22 : 0.05;
-    camera.position.set(look.x + dist * 0.42, look.y + dist * 0.42, dist * 0.8);
-    camera.lookAt(look); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    // where the text column ends, if it runs beside the canvas
+    let textR = -1;
+    for (const el of document.querySelectorAll('.hero-content > *')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.bottom > cr.top && r.top < cr.bottom && r.right > textR) textR = r.right;
+    }
+    const cap = document.querySelector('.sim-cap'), capR = cap ? cap.getBoundingClientRect() : null;
+    const stacked = textR < cr.left + 8;
+    let safe;
+    if (stacked) {
+      const ins = Math.min(28, W * 0.05);
+      safe = { x: ins, y: H * 0.1, w: W - ins * 2, h: H * 0.8 };
+    } else {
+      const left = Math.min(W * 0.55, Math.max(0, textR - cr.left + Math.max(32, W * 0.04)));
+      let bottom = H - 8;
+      if (capR && capR.height && capR.top > cr.top && capR.top < cr.bottom) bottom = capR.top - cr.top - 12;
+      const top = Math.max(12, H * 0.06);
+      safe = { x: left, y: top, w: Math.max(120, W - left - 24), h: Math.max(120, bottom - top) };
+      // the caption sits under the scene, not under the text
+      host.style.setProperty('--sim-safe-l', `${Math.max(0, Math.round(left - (cr.width - host.getBoundingClientRect().width)))}px`);
+      host.style.setProperty('--sim-fade', `${Math.round(left)}px`);
+    }
+    if (stacked) { host.style.removeProperty('--sim-safe-l'); host.style.removeProperty('--sim-fade'); }
+    fits[0] = fit(twinPts, safe, 0.9);
+    fits[1] = fit(drapePts, safe, 0.86);
+    // never push in so far that the drape is bigger on screen than the twin was by more than a third
+    fits[1].d = Math.max(fits[1].d, fits[0].d * 0.75);
+    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2); }
+    applyFit();
   }
 
   /* ---------- progress: timed playback ---------- */
@@ -288,6 +356,7 @@ function init() {
   function setState(s) {
     if (s === lastState) return; lastState = s;
     meter.forEach((li, i) => li.classList.toggle('on', i === s));
+    if (meter[0]) meter[0].parentElement.dataset.stage = s;
     if (readout) readout.textContent = [
       `${fmt(TOTAL)} points, scattered the way a rough scan leaves them.`,
       `The points settle into surfaces: a cloth of ${fmt(N)} nodes and a bottle.`,
@@ -298,7 +367,7 @@ function init() {
   function draw() {
     const c = smooth(0, 0.62, p);
     const mesh = smooth(0.5, 0.7, p);
-    if (!released && p >= 0.74) released = true;
+    if (!released && p >= 0.74) { released = true; relAt = time; }
     if (released && p < 0.5 && !reduce) hold();
     place(cc, null, c, clothTarget); place(bc, bt, c); place(fc, ft, c);
     cc.mat.opacity = 1 - mesh * (released ? 1 : 0.7);
@@ -320,6 +389,8 @@ function init() {
     }
     if (heatKey) heatKey.classList.toggle('on', released);
     setState(released ? 2 : mesh > 0.5 ? 1 : 0);
+    const fm = reduce ? 1 : released ? smooth(0.2, 2.2, time - relAt) : 0;
+    if (fm !== fitMix) { fitMix = fm; applyFit(); }
     renderer.render(scene, camera);
   }
 
@@ -359,6 +430,8 @@ function init() {
     p = 1; released = true;
     for (let s = 0; s < 1400; s++) step(DT);
     draw();
+    cc.mat.visible = bc.mat.visible = fc.mat.visible = false;
+    renderer.render(scene, camera);
   } else { p = progress(); draw(); wake(); }
 }
 

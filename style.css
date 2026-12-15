@@ -738,3 +738,74 @@ section[id] { scroll-margin-top: 60px; }
   .hero-sim { --sim-bleed-left: clamp(48px, 9vw, 160px); }
   #hero-canvas { left: calc(-1 * var(--sim-bleed-left)); width: calc(100% + var(--sim-bleed-left)); -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--sim-bleed-left)); mask-image: linear-gradient(to right, transparent 0, #000 var(--sim-bleed-left)); }
 }
+
+/* HERO, device pass (Dec 2026). One place for the hero's two layouts.
+   STACKED (phones, portrait tablets up to 860px): the scene gets a real band of its own, the caption is an
+   instrument row in normal flow under it (step bars, the current stage and its number, Replay), then the text.
+   SIDE BY SIDE: src/hero3d.js fits the scene into the part of the canvas right of the text column
+   (--sim-fade) and the caption is centred under the scene (--sim-safe-l). */
+@media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
+  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px)); mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px)); }
+  .sim-cap { left: var(--sim-safe-l, 0px); }
+}
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .hero { flex-direction: column; align-items: stretch; justify-content: flex-start; min-height: 0; }
+  .hero-sim { --sim-h: clamp(300px, 40svh, 460px); position: relative; inset: auto; width: 100%; height: auto; max-height: none; margin: 0; padding-top: var(--sim-h); }
+  #hero-canvas { left: 0; top: 0; bottom: auto; width: 100%; height: var(--sim-h);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%), linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+    mask-composite: intersect; }
+  .hero-fallback { top: 4%; left: 50%; width: auto; height: calc(var(--sim-h) * .84); transform: translateX(-50%); }
+  .sim-cap { position: static; inset: auto; height: auto; max-width: var(--max); margin: 0 auto; padding: 0 28px; text-align: left; display: block; }
+  .sim-cap .sim-readout { display: none; }
+  .sim-heat { display: grid; justify-content: start; margin: 2px 0 0; }
+  .hero > .hero-content { padding-top: 22px; padding-bottom: 44px; }
+  .hero-content > * { max-width: 40rem; }
+}
+@media (max-width: 640px) { .sim-cap { padding: 0 20px; } }
+/* compact caption: three short bars for the steps, then only the current one by name */
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5), (max-height: 520px) and (orientation: landscape) {
+  .sim-marks { justify-content: space-between; flex-wrap: nowrap; gap: 12px; font-size: .8rem; }
+  .sim-marks ol { flex-wrap: nowrap; align-items: center; gap: 12px; }
+  .sim-marks ol::before { content: ""; flex: none; width: 62px; height: 2px; background: linear-gradient(to right, var(--s1, #000) 0 18px, transparent 18px 22px, var(--s2, #c4c4c2) 22px 40px, transparent 40px 44px, var(--s3, #c4c4c2) 44px 62px); }
+  .sim-marks ol[data-stage="1"] { --s1: #c4c4c2; --s2: #000; }
+  .sim-marks ol[data-stage="2"] { --s1: #c4c4c2; --s3: #000; }
+  .sim-marks li { display: none; }
+  .sim-marks li.on { display: flex; gap: 8px; letter-spacing: .01em; }
+  .sim-marks li.on::before { content: none; }
+  .sim-marks li.on::after { content: "1/3"; color: var(--grey); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .sim-marks li:nth-child(2).on::after { content: "2/3"; }
+  .sim-marks li:nth-child(3).on::after { content: "3/3"; }
+  .sim-replay { border-left: 0; min-height: 44px; padding: 0 0 0 12px; white-space: nowrap; }
+}
+@media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  .sim-marks { border-top: 1px solid var(--rule); }
+}
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 560px) {
+  .sim-marks { justify-content: center; gap: 18px; }
+  .sim-heat { display: none; }
+}
+/* phones: the scene band, then headline and buttons; the longer copy follows */
+@media (max-width: 559px) {
+  .hero-sim { --sim-h: clamp(240px, 42svh, 380px); }
+  .hero > .hero-content { display: flex; flex-direction: column; padding-top: 18px; padding-bottom: 40px; }
+  .hero-content h1 { font-size: clamp(1.75rem, 8.4vw, 2.25rem); line-height: 1.06; margin-bottom: .55em; max-width: 14ch; text-wrap: balance; }
+  .hero-content .cta { order: 1; margin-bottom: 1.6rem; }
+  .hero-sub, .hero-sub.ko { order: 2; }
+  .hero-hint { order: 3; margin-top: 4px; }
+}
+/* stacked tablets on shorter screens: buttons right under the headline too */
+@media (min-width: 560px) and (max-width: 860px) and (max-aspect-ratio: 4/5) and (max-height: 960px) {
+  .hero > .hero-content { display: flex; flex-direction: column; }
+  .hero-content .cta { order: 1; margin-bottom: 1.6rem; }
+  .hero-sub, .hero-sub.ko { order: 2; }
+  .hero-hint { order: 3; margin-top: 4px; }
+}
+.sim-cap .sim-readout { text-wrap: balance; }
+@media (max-width: 559px) and (max-height: 640px) {
+  .hero-sim { --sim-h: clamp(220px, 40svh, 260px); }
+  .hero > .hero-content { padding-top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .sim-marks ol { display: none; } .sim-marks { border-top: 0; } }
+
