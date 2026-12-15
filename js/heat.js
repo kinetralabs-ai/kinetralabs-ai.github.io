@@ -258,9 +258,9 @@
     },
 
     /* Grain pile on a plate held at both ends: the load cycles, the plate deflects and the
-       bending stress spreads from mid-span; zero on the neutral axis through the thickness. */
+       bending stress is a parabola along the span (highest at mid-span, zero at the supports); zero on the neutral axis through the thickness. */
     plate: function () {
-      var L = 1.45, h = 0.07, W = 0.5, n = 36, r = 0.075, sp = 0.16, K = 5, grains = [], P = 9;
+      var L = 1.45, h = 0.095, W = 0.5, n = 36, r = 0.075, sp = 0.16, K = 5, grains = [], P = 9;
       for (var k = 0; k < K; k++) {
         var half = 0.95 - k * 0.17, zh = Math.max(0, Math.min(W - r, 0.42 - k * 0.07));
         for (var gx = -half + (k % 2) * sp / 2; gx <= half + 1e-6; gx += sp) for (var gz = -zh + (k % 2) * sp / 2; gz <= zh + 1e-6; gz += sp)
@@ -277,10 +277,10 @@
         build: function (t, ld, out) {
           var q = ld * (0.62 + 0.38 * Math.sin(TAU * t / P));
           function defl(x) { return -0.14 * q * Math.cos(Math.PI * x / (2 * L)); }
-          function sig(x) { var w = 0.1 + 0.32 * q; return q * Math.exp(-(x / L) * (x / L) / w); }
+          function sig(x) { var u = x / L; return q * (1 - u * u); } // simply supported, spread load: the moment is a parabola, zero at the supports
           var top = [], bot = [], sg = [];
           for (var i = 0; i <= n; i++) { var x = -L + 2 * L * i / n, y = defl(x); top.push([x, y + h]); bot.push([x, y]); sg.push(sig(x)); }
-          strip(out, top, bot, function (i, d) { return clamp(0.05 + 0.92 * sg[i] * Math.pow(Math.abs(2 * d - 1), 0.85), 0, 1); }, -W, W, 8, 6);
+          strip(out, top, bot, function (i, d) { return clamp(0.05 + 0.92 * sg[i] * Math.pow(Math.abs(2 * d - 1), 0.6), 0, 1); }, -W, W, 8, 6);
           out.peak = 0.05 + 0.92 * q;
           [-L + 0.08, L - 0.08].forEach(function (x) {
             var y = defl(x), A = [x, y - 0.005, W], Bp = [x - 0.11, -0.25, W], Cp = [x + 0.11, -0.25, W];
