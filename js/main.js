@@ -362,7 +362,8 @@
     e.gl = [pl[0] + (hL[0] - pl[0]) * w, pl[1] + (hL[1] - pl[1]) * w]; e.gr = [pr[0] + (hR[0] - pr[0]) * w, pr[1] + (hR[1] - pr[1]) * w];
   }
   function envStep(e, k, dt, asp) {
-    if (!e.ep) envReset(e, k, asp);
+    // first step: each copy is run ahead to its own point in the episode, so the six differ from the start
+    if (!e.ep) { envReset(e, k, asp); for (var q = 0, n = Math.round(k / NENV * EP * 60); q < n; q++) envStep(e, k, 1 / 60, asp); }
     e.t += dt;
     if (e.t >= EP) { e.t -= EP; envReset(e, k, asp); }
     var s = Math.max(0, e.t) / EP, Lo = envLayout(e, asp), i;
@@ -779,8 +780,7 @@
     var P = panelLayout(), k, i;
     for (k = 0; k < NENV; k++) {
       var L = panelRect(k, P), e = envs[k], asp = TASP, B = sceneBox(L);
-      // first draw: each copy is run ahead to its own point in the episode, so the six differ from the start
-      if (!e.ep) { envReset(e, k, asp); for (var q = 0, n = Math.round(k / NENV * EP * 60); q < n; q++) envStep(e, k, 1 / 60, asp); }
+      if (!e.ep) envReset(e, k, asp);
       var Lo = envLayout(e, asp), U = B.U;
       var X = function (x) { return B.x + x * U; }, Y = function (y) { return B.y + y * U; };
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1;
@@ -804,6 +804,10 @@
         ctx.beginPath(); ctx.moveTo(X(e.x[j]), Y(e.y[j])); ctx.lineTo(X(e.x[j + 1]), Y(e.y[j + 1]));
         ctx.lineTo(X(e.x[j + TC + 1]), Y(e.y[j + TC + 1])); ctx.lineTo(X(e.x[j + TC]), Y(e.y[j + TC])); ctx.closePath(); ctx.fill(); ctx.stroke();
       }
+      // the cloth's first and last rows as light lines, so a cloth lying flat on the table (zero-height cells) still shows
+      ctx.strokeStyle = white(0.78 * a); ctx.lineWidth = 1.5; ctx.beginPath();
+      [0, TN - TC].forEach(function (r0) { ctx.moveTo(X(e.x[r0]), Y(e.y[r0])); for (var c2 = 1; c2 < TC; c2++) ctx.lineTo(X(e.x[r0 + c2]), Y(e.y[r0 + c2])); });
+      ctx.stroke();
       // a two-arm robot standing behind the table: torso, shoulders, two arms
       var s = Math.max(0, e.t) / EP, closed = s >= 0.18 && s < 0.8;
       ctx.fillStyle = '#0b0b0b'; ctx.strokeStyle = white(0.9 * a); ctx.lineWidth = 1.2;
