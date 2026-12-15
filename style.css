@@ -688,3 +688,33 @@ section[id] { scroll-margin-top: 60px; }
   .unc-svg .unc-t { font-size: 17px; }
   .unc-svg .unc-t.dim { font-size: 14px; }
 }
+
+/* TEAM */
+.team { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.team-card { border-top: 1px solid var(--black); padding-top: 28px; }
+.team-card:first-child { grid-column: 1 / -1; }
+.team { row-gap: 56px; align-items: start; }
+.team-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.team-cols .team-career { border-bottom: 0; padding-bottom: 0; }
+.team-id { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
+.team-avatar { flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--black); }
+.team-lead { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 40px; align-items: start; }
+.team-photo { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 2px; filter: grayscale(1); background: var(--graphite); }
+.team-lead .team-cols { grid-template-columns: 1fr; gap: 0; }
+.team-lead .team-cols .team-career { padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.team-card h3 { font-size: clamp(1.3rem, 2vw, 1.6rem); font-weight: 600; margin: 0; line-height: 1.25; }
+.team-card h3 span { font-weight: 500; color: var(--graphite); }
+.team-role { margin: 4px 0 0; font-weight: 500; color: var(--grey); }
+.team-text { color: var(--graphite); margin: 0 0 16px; max-width: 56ch; }
+.team-career, .team-list { list-style: none; margin: 0 0 16px; padding: 0; }
+.team-career li, .team-list li { position: relative; padding-left: 18px; margin-bottom: 8px; color: var(--graphite); font-size: .98rem; }
+.team-career li::before, .team-list li::before { content: ""; position: absolute; left: 0; top: .78em; width: 8px; height: 1px; background: var(--black); }
+.team-career { padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.team-career li { color: var(--black); }
+@media (max-width: 760px) {
+  .team { grid-template-columns: 1fr; gap: 40px; }
+  .team-lead { grid-template-columns: 1fr; gap: 24px; }
+  .team-cols { grid-template-columns: 1fr; gap: 0; }
+  .team-cols .team-career { padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  .team-avatar { width: 52px; height: 52px; }
+}
