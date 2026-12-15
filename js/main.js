@@ -29,6 +29,16 @@
     });
   }
 
+  /* ---------- Compact menu (below 1000px) ---------- */
+  var header = document.querySelector('.nav'), toggle = document.querySelector('.nav-toggle');
+  if (header && toggle) {
+    var setOpen = function (o) { header.classList.toggle('open', o); toggle.setAttribute('aria-expanded', String(o)); toggle.textContent = o ? 'Close' : 'Menu'; };
+    toggle.addEventListener('click', function () { setOpen(!header.classList.contains('open')); });
+    header.querySelectorAll('nav a').forEach(function (a) { a.addEventListener('click', function () { setOpen(false); }); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && header.classList.contains('open')) { setOpen(false); toggle.focus(); } });
+    window.matchMedia('(min-width: 1001px)').addEventListener('change', function (e) { if (e.matches) setOpen(false); });
+  }
+
   /* ---------- Header turns black while the black pipeline band is under it ---------- */
   var nav = document.querySelector('.nav'), dark = document.getElementById('platform');
   if (nav && dark) {
@@ -547,25 +557,29 @@
   steps.forEach(function (el) {
     el.querySelector('.step-head').addEventListener('click', function () {
       setStage(+el.getAttribute('data-stage'));
-      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      // bring the step to the line where its text is pinned (see pickStep)
+      var line = parseFloat(getComputedStyle(el.firstElementChild).top) || window.innerHeight * 0.5;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - line + 4, behavior: reduce ? 'auto' : 'smooth' });
     });
   });
   if ('IntersectionObserver' in window) {
-    // the trigger band depends on whether the pipeline is stacked (one column) or side by side;
-    // rebuild it when that changes (rotation, folding, resizing)
-    var pipeEl = document.querySelector('.pipe'), sio = null, stacked = null;
-    var watchSteps = function () {
-      var st = getComputedStyle(pipeEl).gridTemplateColumns.trim().split(/\s+/).length === 1;
-      if (st === stacked) return;
-      stacked = st;
-      if (sio) sio.disconnect();
-      sio = new IntersectionObserver(function (es) {
-        es.forEach(function (e) { if (e.isIntersecting) setStage(+e.target.getAttribute('data-stage')); });
-      }, { rootMargin: stacked ? '-62% 0px -33% 0px' : '-45% 0px -45% 0px' });
-      steps.forEach(function (el) { sio.observe(el); });
+    // The active step is the last one whose top has reached the line where its text is pinned
+    // (the sticky top of .step-in). Steps overlap (CSS), so the incoming text starts out already
+    // pinned and the outgoing one is still pinned when it fades: the text never drifts.
+    var pickTick = false;
+    var pickStep = function () {
+      pickTick = false;
+      var best = 0;
+      steps.forEach(function (el, i) {
+        var line = parseFloat(getComputedStyle(el.firstElementChild).top);
+        if (isNaN(line)) line = window.innerHeight * 0.5;
+        if (el.getBoundingClientRect().top <= line + 2) best = i;
+      });
+      setStage(+steps[best].getAttribute('data-stage'));
     };
-    watchSteps();
-    window.addEventListener('resize', watchSteps);
+    window.addEventListener('scroll', function () { if (!pickTick) { pickTick = true; requestAnimationFrame(pickStep); } }, { passive: true });
+    window.addEventListener('resize', pickStep);
+    pickStep();
     var vio = new IntersectionObserver(function (es) {
       visible = es[0].isIntersecting;
       if (visible) start();

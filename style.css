@@ -98,7 +98,7 @@ section[id] { scroll-margin-top: 60px; }
 .webgl .hero-hint { visibility: visible; } /* space kept from the start: no layout shift when WebGL starts */
 
 /* BANDS */
-.band { padding: clamp(80px, 11vw, 140px) 0; }
+.band { padding: clamp(72px, 9vw, 120px) 0; }
 .band.rule-top { border-top: 1px solid var(--rule); padding-top: clamp(80px, 10vw, 120px); }
 .band-head { margin-bottom: 56px; max-width: 760px; }
 
@@ -149,9 +149,10 @@ section[id] { scroll-margin-top: 60px; }
 .step:first-child { min-height: 46vh; }
 .step:last-child { min-height: 56vh; }
 /* the active step's text holds level with the centre of the sticky canvas while its step scrolls by */
-.js .step { display: block; min-height: 72vh; padding: 0; }
-.js .step:first-child { min-height: 60vh; }
-.js .step:last-child { min-height: 64vh; }
+.js .step { display: block; min-height: 110vh; padding: 0; }
+.js .step + .step { margin-top: -40vh; } /* overlap: see pickStep in main.js */
+.js .step:first-child { min-height: 116vh; }
+.js .step:last-child { min-height: 96vh; }
 .js .step-in { position: sticky; top: calc(50vh + 30px); transform: translateY(-50%); padding: 28px 0; }
 .step-head { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: var(--white); font-weight: 600; margin-bottom: 12px; display: inline-flex; align-items: center; gap: 12px; }
 .step-head .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--white); font-size: .85rem; }
@@ -179,7 +180,8 @@ section[id] { scroll-margin-top: 60px; }
 .wordmark.small { color: var(--black); height: 16px; }
 
 /* PROBLEM */
-.problem-body { margin: 0; max-width: 68ch; font-size: 1.12rem; color: var(--graphite); }
+.problem-body { margin: 0; max-width: 68ch; font-size: 1.0625rem; color: var(--graphite); }
+#problem .band-head { margin-bottom: 28px; }
 .problem-body strong { color: var(--black); }
 
 .gap { margin-top: clamp(72px, 9vw, 112px); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px 64px; align-items: start; }
@@ -228,7 +230,8 @@ section[id] { scroll-margin-top: 60px; }
 .apply li { border-top: 2px solid var(--black); padding-top: 18px; display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
 .apply h3 { font-size: clamp(1.4rem, 2.2vw, 1.8rem); font-weight: 600; margin-bottom: .35em; }
 .apply-kinds { font-weight: 500; color: var(--black); margin-bottom: .8em; }
-.apply p:last-child { color: var(--graphite); margin: 0; font-size: .98rem; }
+.apply p:last-child { color: var(--graphite); margin: 0; font-size: .98rem; display: flex; flex-direction: column; }
+.apply p:last-child em { margin-top: auto; padding-top: 8px; } /* the Use: line shares a baseline across the row */
 
 @media (max-width: 1100px) {
   .apply { grid-template-columns: 1fr 1fr; gap: 40px 32px; }
@@ -367,14 +370,14 @@ section[id] { scroll-margin-top: 60px; }
 /* Pipeline stacked: portrait phones and tablets, and portrait-ish unfolded foldables */
 @media (max-width: 860px), (max-width: 1100px) and (max-aspect-ratio: 1/1) {
   .pipe { grid-template-columns: 1fr; gap: 0; }
-  .pipe-stage { top: 60px; z-index: 3; padding: 12px 0 28px; background: linear-gradient(180deg, var(--black) 82%, rgba(0,0,0,0)); }
+  .pipe-stage { top: 60px; z-index: 3; padding: 12px 0 16px; background: var(--black); }
   .pipe-frame { height: min(40vh, 66vw); }
   .step { min-height: 50vh; padding-top: 24vh; }
   .step:first-child { min-height: 40vh; padding-top: 28px; }
   /* stacked: the step text sits right under the sticky canvas, no black gap */
   .pipe { --frame-h: min(40vh, 66vw); }
-  .js .step, .js .step:first-child, .js .step:last-child { min-height: 58vh; padding: 0; }
-  .js .step-in { top: calc(60px + 12px + var(--frame-h) + 28px); transform: none; padding: 0 0 24px; }
+  .js .step, .js .step:first-child, .js .step:last-child { min-height: 90vh; padding: 0; }
+  .js .step-in { top: calc(60px + 12px + var(--frame-h) + 32px); transform: none; padding: 0 0 24px; }
 }
 @media (max-width: 359px) {
   .nav .brand .wordmark { height: 16px; }
@@ -390,8 +393,8 @@ section[id] { scroll-margin-top: 60px; }
   .pipe-hud { flex-direction: column; gap: 2px; }
   .pipe-hint { text-align: left; font-size: .78rem; }
   /* the stage label and hint get their own strip above the drawing, so they never sit on it */
-  .pipe-frame { height: calc(min(40vh, 66vw) + 48px); }
-  .pipe { --frame-h: calc(min(40vh, 66vw) + 48px); }
+  .pipe-frame { height: calc(min(50vh, 92vw) + 48px); }
+  .pipe { --frame-h: calc(min(50vh, 92vw) + 48px); }
   #pipe-canvas { inset: 52px 0 0; height: calc(100% - 52px); }
 }
 
@@ -419,7 +422,7 @@ section[id] { scroll-margin-top: 60px; }
 @media (max-width: 359px) { .nav nav a { font-size: .88rem; padding: 10px 6px; } }
 
 /* PROBLEM: why now, one line */
-.why-now { margin: 20px 0 0; max-width: 68ch; font-size: 1.05rem; color: var(--graphite); }
+.why-now { margin: 16px 0 0; max-width: 68ch; font-size: 1.0625rem; color: var(--graphite); }
 .why-now strong { color: var(--black); }
 
 /* EXAMPLE: one illustrative walkthrough (inline SVG step drawings) */
@@ -448,7 +451,7 @@ section[id] { scroll-margin-top: 60px; }
 /* APPLICATIONS: example task per card */
 .apply-task { margin: 0 0 .8em; padding: 10px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-weight: 600; color: var(--black); }
 .apply-task span { display: block; font-size: .85rem; font-weight: 500; color: var(--grey); margin-bottom: 2px; }
-.apply em { font-style: normal; display: block; margin-top: 8px; color: var(--black); font-weight: 500; font-size: .92rem; }
+.apply em { font-style: normal; display: block; color: var(--black); font-weight: 500; font-size: .92rem; }
 
 /* NAME: small block above the footer */
 .meaning-band { border-top: 1px solid var(--rule); padding: 40px 0; }
@@ -472,4 +475,36 @@ section[id] { scroll-margin-top: 60px; }
 @media (max-width: 560px) {
   .ex-steps { grid-template-columns: 1fr; gap: 36px; }
   .ex-ico { max-width: 420px; }
+}
+
+/* CONTACT: pitch on the left, the action on the right */
+.contact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 64px; align-items: end; }
+.contact-copy .lead { margin-bottom: 0; }
+.contact-act { display: flex; flex-direction: column; align-items: flex-start; }
+.contact-act p { margin: 0; }
+.contact-band { padding-bottom: clamp(56px, 7vw, 88px); }
+.meaning-band { padding: clamp(48px, 6vw, 72px) 0; }
+@media (max-width: 760px) { .contact { grid-template-columns: 1fr; align-items: start; } }
+
+/* COMPACT MENU below 1000px (with JS; without it the short link row above stays) */
+.nav-toggle { display: none; font: inherit; font-size: .95rem; font-weight: 600; color: inherit; background: none; border: 1px solid currentColor; padding: 7px 14px; cursor: pointer; }
+@media (max-width: 1000px) {
+  .js .nav-toggle { display: inline-block; }
+  .js .nav nav { display: none; position: absolute; top: 60px; left: 0; right: 0; flex-direction: column; gap: 0; margin: 0; padding: 8px 0 16px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .js .nav.inv nav { background: var(--black); border-bottom-color: var(--rule-inv); }
+  .js .nav.open nav { display: flex; }
+  .js .nav nav a[href] { display: block; font-size: 1.15rem; padding: 12px max(20px, calc((100vw - var(--max)) / 2 + 28px)); border-top: 1px solid var(--rule); }
+  .js .nav.inv nav a[href] { border-top-color: var(--rule-inv); }
+  .js .nav nav a[href]:first-child { border-top: 0; }
+}
+@media (max-width: 640px) { .js .nav nav a[href] { padding-left: 20px; padding-right: 20px; } }
+
+/* SECTION HEADS on wide screens: headline left, lead right, so the right half of each
+   section opens with content; side headings of the two-column blocks stay in view */
+@media (min-width: 1101px) {
+  .band-head { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 64px; align-items: end; max-width: none; }
+  .band-head > * { grid-column: 1; }
+  .band-head > .lead { grid-column: 2; margin-bottom: .55em; max-width: 46ch; }
+  .band-head h2 { margin-bottom: 0; }
+  .gap-head, .barriers-head { position: sticky; top: 96px; }
 }
