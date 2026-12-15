@@ -160,7 +160,7 @@ section[id] { scroll-margin-top: 60px; }
 
 .explore { margin-top: 56px; }
 .explore h3 { font-size: 1rem; color: var(--graphite); font-weight: 500; margin-bottom: 18px; }
-.scen { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 24px; }
+.scen { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 32px; } /* same tracks as the cards above */
 .scen li { padding: 14px 0 0; border-top: 1px solid var(--black); background: transparent; font-weight: 500; }
 
 /* CONTACT */
@@ -219,13 +219,15 @@ section[id] { scroll-margin-top: 60px; }
 
 /* APPLICATIONS */
 .apply { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
-.apply li { border-top: 2px solid var(--black); padding-top: 18px; }
+/* each card is a subgrid: titles, subtitles, example tasks and bodies line up across the row */
+.apply li { border-top: 2px solid var(--black); padding-top: 18px; display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
 .apply h3 { font-size: clamp(1.4rem, 2.2vw, 1.8rem); font-weight: 600; margin-bottom: .35em; }
 .apply-kinds { font-weight: 500; color: var(--black); margin-bottom: .8em; }
 .apply p:last-child { color: var(--graphite); margin: 0; font-size: .98rem; }
 
 @media (max-width: 1100px) {
   .apply { grid-template-columns: 1fr 1fr; gap: 40px 32px; }
+  .scen { grid-template-columns: 1fr 1fr; }
   .gap, .barriers { grid-template-columns: 1fr; }
   .gap-head p, .barriers-head p { max-width: 62ch; }
 }
@@ -402,9 +404,9 @@ section[id] { scroll-margin-top: 60px; }
 .why-now strong { color: var(--black); }
 
 /* EXAMPLE: one illustrative walkthrough (inline SVG step drawings) */
-.ex-label { display: inline-block; margin: 0 0 18px; padding: 4px 10px; border: 1px solid var(--black); font-size: .82rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.ex-label { display: inline-block; margin: 0 0 18px; padding: 3px 10px; border: 1px solid var(--black); font-size: .88rem; font-weight: 600; }
 .ex-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 32px; counter-reset: ex; }
-.ex-step { border-top: 2px solid var(--black); padding-top: 16px; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: start; }
+.ex-step { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: start; }
 .ex-ico { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 240 / 140; margin-bottom: 14px; background: var(--white); border: 1px solid var(--rule); overflow: visible; }
 .ex-ico * { vector-effect: non-scaling-stroke; }
 .ex-ico rect, .ex-ico circle, .ex-ico line, .ex-ico path, .ex-ico use { fill: var(--white); stroke: var(--black); stroke-width: 1.5; stroke-linejoin: round; }
@@ -417,6 +419,8 @@ section[id] { scroll-margin-top: 60px; }
 .ex-ico .ex-ghost { opacity: .28; }
 .ex-ico .ex-x { fill: none; stroke-width: 2.4; }
 .ex-ico .ex-shine { fill: none; stroke: var(--grey); stroke-width: 1; }
+.ex-ico .ex-mesh { fill: none; stroke: var(--grey); stroke-width: .8; }
+.ex-ico .ex-pore { fill: none; stroke: var(--grey); stroke-width: 1; }
 .ex-ico text { font: 500 12px var(--font); fill: var(--graphite); stroke: none; }
 .ex-num { font-weight: 600; font-size: .92rem; width: 26px; height: 26px; border-radius: 50%; background: var(--black); color: var(--white); display: inline-grid; place-items: center; margin-top: 1px; }
 .ex-step h3 { margin: 0; align-self: center; font-size: 1.15rem; }
@@ -424,7 +428,7 @@ section[id] { scroll-margin-top: 60px; }
 
 /* APPLICATIONS: example task per card */
 .apply-task { margin: 0 0 .8em; padding: 10px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-weight: 600; color: var(--black); }
-.apply-task span { display: block; font-size: .8rem; font-weight: 600; color: var(--grey); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 2px; }
+.apply-task span { display: block; font-size: .85rem; font-weight: 500; color: var(--grey); margin-bottom: 2px; }
 .apply em { font-style: normal; display: block; margin-top: 8px; color: var(--black); font-weight: 500; font-size: .92rem; }
 
 /* NAME: small block above the footer */
