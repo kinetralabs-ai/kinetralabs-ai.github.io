@@ -910,7 +910,7 @@ td, th { text-wrap: pretty; }
 .sp-row { display: flex; align-items: center; gap: 0; margin-top: 5px !important; height: 14px; }
 .sp-row i { display: block; height: 14px; flex: none; }
 .sp-full { width: var(--u); background: var(--black); }
-.sp-solid { width: calc(var(--u) * .01); min-width: 2px; background: var(--black); }
+.sp-solid { width: calc(var(--u) * .01); min-width: 4px; background: var(--black); }
 .sp-hatch { width: calc(var(--u) * .09); min-width: 26px; box-sizing: border-box; border: 1px solid var(--black); border-left: 0; background: repeating-linear-gradient(135deg, var(--black) 0 1.2px, var(--white) 1.2px 4.5px); }
 .sp-v { padding-left: 8px; color: var(--grey); white-space: nowrap; }
 .sp-axis { margin-top: 12px !important; padding-top: 6px; border-top: 1px solid var(--black); text-align: right; color: var(--grey); font-size: .8rem; }
@@ -970,14 +970,14 @@ td, th { text-wrap: pretty; }
 .speed.sp-off h4, .speed.sp-off .sp-l { color: var(--graphite); }
 @media (prefers-reduced-motion: reduce) { .speed, .speed .sp-row i { transition: none; } }
 
-/* the barrier figure as a unit chart: 100 squares, 6.3 filled (the 6.3 % already in the text), so the left column
+/* the barrier figure as a unit chart: 100 squares (20 x 5), 6.3 filled (the 6.3 % already in the text), so the left column
    carries the fact visually beside the table */
-.waffle { margin: 28px 0 0; max-width: 240px; }
-.waffle-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
-.waffle-grid i, .waffle-key i { display: block; aspect-ratio: 1; border: 1px solid #8a8a88; background: transparent; }
+.waffle { margin: 28px 0 0; max-width: 44ch; }
+.waffle-grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 4px; } /* 20 x 5: as wide as the paragraph, about as tall as the table */
+.waffle-grid i, .waffle-key i { display: block; aspect-ratio: 1; border: 1px solid #767674; background: transparent; } /* 4.5:1 on white */
 .waffle-grid i.on, .waffle-key i.on { background: var(--black); border-color: var(--black); }
 .waffle-grid i.part { border-color: var(--black); background: linear-gradient(90deg, var(--black) 30%, transparent 30%); }
 .waffle-key { display: flex; gap: 20px; margin-top: 12px; font-size: .86rem; color: var(--grey); }
 .waffle-key span { display: inline-flex; align-items: center; gap: 8px; }
 .waffle-key i { width: 12px; }
-@media (max-width: 600px) { .waffle { max-width: 260px; } }
+@media (max-width: 600px) { .waffle-grid { gap: 3px; } }
