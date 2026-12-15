@@ -260,9 +260,13 @@ function init() {
   /* ---------- layout ---------- */
   function layout() {
     const r = host.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
+    // side by side, the canvas reaches --sim-bleed-left px past the left edge of the box (style.css);
+    // the camera keeps framing the box and the extra strip just shows more of the scene to the left
+    const bleed = Math.max(0, Math.round(canvas.getBoundingClientRect().width - w));
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
-    renderer.setSize(w, h, false);
+    renderer.setSize(w + bleed, h, false);
     camera.aspect = w / h;
+    if (bleed) camera.setViewOffset(w, h, -bleed, 0, w + bleed, h); else camera.clearViewOffset();
     const t = Math.tan((camera.fov * Math.PI / 180) / 2);
     const dist = Math.max(1.55 / t, 2.0 / (t * camera.aspect)) * (small ? 1.02 : 1.1);
     // side by side with the text: aim a little left of the scene so it sits towards the right, clear of the headline

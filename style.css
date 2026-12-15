@@ -733,3 +733,11 @@ section[id] { scroll-margin-top: 60px; }
   .hero-sim { --cap-h: 52px; height: clamp(200px, 40svh, 260px); margin-top: 8px; }
   .hero-content h1 { font-size: 1.6rem; }
 }
+
+/* SIDE-BY-SIDE HERO: the canvas runs past the left edge of its column, under the text, so the cloth's left
+   corner is never cut off. The framing stays the same (src/hero3d.js widens the view to the left by exactly
+   --sim-bleed-left) and the extra strip fades out towards the text. */
+@media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
+  .hero-sim { --sim-bleed-left: clamp(48px, 9vw, 160px); }
+  #hero-canvas { left: calc(-1 * var(--sim-bleed-left)); width: calc(100% + var(--sim-bleed-left)); -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--sim-bleed-left)); mask-image: linear-gradient(to right, transparent 0, #000 var(--sim-bleed-left)); }
+}
