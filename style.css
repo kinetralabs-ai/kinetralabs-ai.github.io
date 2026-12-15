@@ -1038,3 +1038,29 @@ td, th { text-wrap: pretty; }
   .band-head > .chart-index { grid-column: 1 / -1; grid-row: 2; max-width: none; margin-top: 48px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 40px; border-top: 1px solid var(--black); }
   .band-head > .chart-index li { border-bottom: 0; padding: 16px 0 0; align-content: start; }
 }
+/* phones: each barrier as one two-column row under its name (today in grey | the aim in black, a hairline between),
+   with "Today" and "What we aim for" said once at the top, so the before -> after contrast reads at a glance */
+@media (max-width: 640px) {
+  .barrier-table thead { display: block; }
+  .barrier-table thead tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 25px; padding: 10px 0 8px; border-bottom: 1px solid var(--rule); }
+  .barrier-table thead th { display: block; padding: 0; border: 0; font-size: .82rem; }
+  .barrier-table thead th:first-child { display: none; }
+  .barrier-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 25px; padding: 14px 0 16px; }
+  .barrier-table tbody th { grid-column: 1 / -1; margin-bottom: 6px; }
+  .barrier-table td { position: relative; padding: 0; font-size: .98rem; line-height: 1.45; text-wrap: pretty; }
+  .barrier-table td::before { content: none !important; }
+  .barrier-table td:nth-of-type(2) { margin: 0; }
+  .barrier-table td:nth-of-type(2)::after { content: ""; position: absolute; left: -13px; top: 3px; bottom: 3px; width: 1px; background: var(--rule); }
+}
+/* chart B on wider screens: the sentence opens the card under its heading and both bars run across the full card on
+   one time axis; the Physics SLAM parts are named in one key row beside the bar instead of three stepped leaders */
+.cb-wide { display: none; }
+@media (min-width: 861px) {
+  .chart-split { display: flex; flex-direction: column; }
+  .chart-split > .chart-svg:not(.cb-wide) { display: none; }
+  .chart-split > .cb-wide { display: block; order: 4; margin-top: 8px; }
+  .chart-split > .chart-k { order: 1; } .chart-split > h3 { order: 2; }
+  .chart-split > figcaption { order: 3; align-self: auto; margin: 2px 0 24px; max-width: 72ch; font-size: .98rem; }
+  .cb-wide .t-s, .cb-wide .t-in { font-size: calc(13px * var(--svgk, 1)); }
+  .cb-wide .t-m { font-size: calc(14.5px * var(--svgk, 1)); }
+}
