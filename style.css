@@ -1034,4 +1034,7 @@ td, th { text-wrap: pretty; }
 .chart-index li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--rule); color: var(--graphite); font-size: .98rem; line-height: 1.5; }
 .chart-index b { color: var(--black); font-weight: 600; }
 .chart-index .ci-k { display: grid; place-items: center; width: 24px; height: 24px; margin-top: 1px; background: var(--black); color: var(--white); font-size: .8rem; font-weight: 600; }
-@media (min-width: 1101px) { .band-head > .chart-index { grid-column: 2; grid-row: 2; max-width: none; } }
+@media (min-width: 1101px) { /* wide: the index runs under both columns as three cells, so neither column ends in an empty block */
+  .band-head > .chart-index { grid-column: 1 / -1; grid-row: 2; max-width: none; margin-top: 48px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 40px; border-top: 1px solid var(--black); }
+  .band-head > .chart-index li { border-bottom: 0; padding: 16px 0 0; align-content: start; }
+}
