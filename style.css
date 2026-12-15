@@ -685,8 +685,8 @@ section[id] { scroll-margin-top: 60px; }
 }
 @media (max-width: 640px) {
   .unc-fig { padding: 12px; }
-  .unc-svg .unc-t { font-size: 17px; }
-  .unc-svg .unc-t.dim { font-size: 14px; }
+  .unc-svg .unc-t { font-size: 19px; }
+  .unc-svg .unc-t.dim { font-size: 17px; }
 }
 
 /* TEAM */
@@ -992,3 +992,7 @@ td, th { text-wrap: pretty; }
   .gap-list dt { position: relative; }
   .gap-list dt::before { position: absolute; right: 100%; min-width: 0; padding-right: .9em; }
 }
+/* uncertainty figure over the 3D view: a leader from the callout to the fold and contact ring at the cloth's foot */
+.unc-svg .unc-lead3, .unc-svg .unc-lead3-dot { display: none; }
+.unc-fig.s3d-on .unc-lead3 { display: inline; fill: none; stroke: rgba(255,255,255,.75); stroke-width: 1; }
+.unc-fig.s3d-on .unc-lead3-dot { display: inline; fill: none; stroke: #fff; stroke-width: 1.2; }
