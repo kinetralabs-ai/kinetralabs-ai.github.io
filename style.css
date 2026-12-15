@@ -948,3 +948,8 @@ td, th { text-wrap: pretty; }
   .hk { flex-direction: column; align-items: stretch; gap: 6px; }
   .hk-scale { flex: none; max-width: none; min-width: 0; width: 100%; }
 }
+/* wide screens: the two-column blocks (Automation vs autonomy, the barriers) split where every section head splits
+   (6 : 5), so each right column starts on the same line as the leads above it */
+@media (min-width: 1101px) {
+  .gap, .barriers { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+}
