@@ -124,8 +124,9 @@
     G.leg = { left: mkChain('pelvis', 'left_ankle_roll_link'), right: mkChain('pelvis', 'right_ankle_roll_link') };
   }
   // working ranges that keep the arms human: elbow 0 is a right angle, 1.55 straight, upper arms away from the torso, little shoulder twist
-  var LIM = { left_elbow_joint: [-1.0, 1.55], right_elbow_joint: [-1.0, 1.55], left_shoulder_roll_joint: [0.0, 1.6], right_shoulder_roll_joint: [-1.6, 0.0],
-    left_shoulder_yaw_joint: [-0.9, 0.9], right_shoulder_yaw_joint: [-0.9, 0.9] };
+  var LIM = { left_elbow_joint: [-1.0, 1.55], right_elbow_joint: [-1.0, 1.55], left_shoulder_roll_joint: [-0.25, 1.6], right_shoulder_roll_joint: [-1.6, 0.25],
+    left_shoulder_yaw_joint: [-0.9, 0.9], right_shoulder_yaw_joint: [-0.9, 0.9],
+    left_shoulder_pitch_joint: [-1.65, 0.9], right_shoulder_pitch_joint: [-1.65, 0.9] }; // pitch: the elbow stays about level with the shoulder at most
   var TIP = [0.07, 0, 0], SOLE = [0, 0, -0.035];
   function pt(M, p) { return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]]; }
   // cyclic coordinate descent over the first n joints of a chain, the point `off` of the last link going to `target` (root frame)
@@ -159,7 +160,7 @@
   function toRoot(R, w) { return [-(w[2] - R[14]) / S, (w[0] - R[12]) / S, (w[1] - R[13]) / S]; }
   var POSE = { left_hip_pitch_joint: -0.22, right_hip_pitch_joint: -0.22, left_knee_joint: 0.44, right_knee_joint: 0.44, left_ankle_pitch_joint: -0.22, right_ankle_pitch_joint: -0.22,
     left_shoulder_roll_joint: 0.2, right_shoulder_roll_joint: -0.2, left_elbow_joint: 0.9, right_elbow_joint: 0.9 };
-  var state = {}, list = [], STEP_T = 0.5, STEP_LEN = 0.55, STEP_LIFT = 0.06, TRIG = 0.2;
+  var state = {}, list = [], STEP_T = 0.4, STEP_LEN = 0.24, STEP_LIFT = 0.06, TRIG = 0.2;
   function sm(e) { e = Math.max(0, Math.min(1, e)); return e * e * (3 - 2 * e); }
   /* robots: [{ key, bx, bz, floor (y of the floor, canvas units), walk (take steps to follow bx; else the feet stay planted),
      iters, A, B (hand targets, viewer's left / right), closed, v:{ox,oy,S}, clip:{x,y,w,h}, alpha, lod }] */
@@ -184,10 +185,10 @@
           else if (Math.abs(d) > TRIG) { // a stride of two steps that ends with the feet side by side, centred a little ahead of where the base is going
             var dir = d > 0 ? 1 : -1, w0 = st.a0.left[1] * S - st.a0.right[1] * S, tgt = cen + dir * Math.min(Math.abs(d) + 0.1, STEP_LEN);
             var lead = (st.fx.left - st.fx.right) * dir > 0 ? 'left' : 'right', trail = lead === 'left' ? 'right' : 'left', fin = { left: tgt + w0 / 2, right: tgt - w0 / 2 };
-            st.sw = { f: lead, x0: st.fx[lead], x1: fin[lead], s: 0 }; st.pend = { f: trail, x0: st.fx[trail], x1: fin[trail], s: 0 };
+            var fast = Math.abs(d) > 0.35; /* quicker steps while far behind */ st.sw = { f: lead, x0: st.fx[lead], x1: fin[lead], s: 0, fast: fast }; st.pend = { f: trail, x0: st.fx[trail], x1: fin[trail], s: 0, fast: fast };
           }
         } else {
-          st.sw.s += dt / STEP_T; var e = sm(sm(st.sw.s)); st.fx[st.sw.f] = st.sw.x0 + (st.sw.x1 - st.sw.x0) * e;
+          st.sw.s += dt / (STEP_T * (st.sw.fast ? 0.7 : 1)); var e = sm(sm(st.sw.s)); st.fx[st.sw.f] = st.sw.x0 + (st.sw.x1 - st.sw.x0) * e;
           if (st.sw.s >= 1) st.sw = null;
         }
         var cx = (st.fx.left + st.fx.right) / 2 - (st.a0.left[1] + st.a0.right[1]) * S / 2, sh = 0;
@@ -200,25 +201,30 @@
       for (var tr = 0; tr < mc; tr++) {
         q.waist_pitch_joint = st.lean; q.waist_roll_joint = r.walk ? -(st.sh || 0) * 0.9 : 0; ident(G.waist.F[0]); frames(G.waist, q, 0);
         var TM = G.waist.F[G.waist.joints.length], err = 0;
-        [['left', r.B], ['right', r.A]].forEach(function (sa) {
-          var ch = G.arm[sa[0]], tg = toRoot(R, sa[1]); q[sa[0] + '_shoulder_yaw_joint'] *= 0.97;
+        [['left', r.B, r.restB], ['right', r.A, r.restA]].forEach(function (sa) {
+          var ch = G.arm[sa[0]], tg = toRoot(R, sa[1]), rw = sa[2] || 0, sd = sa[0], sg = sd === 'left' ? 1 : -1; q[sd + '_shoulder_yaw_joint'] *= 0.97;
+          if (rw > 0) { // a resting hand: pulled toward an elbow-down pose first, so the solver keeps the upper arm hanging by the body
+            var kr = 0.25 * rw, RST = { shoulder_pitch_joint: -0.3, shoulder_roll_joint: 0.12 * sg, shoulder_yaw_joint: 0, elbow_joint: 0.45 };
+            for (var jn in RST) q[sd + '_' + jn] = (q[sd + '_' + jn] || 0) + (RST[jn] - (q[sd + '_' + jn] || 0)) * kr;
+          }
           ch.F[0].set(TM); frames(ch, q, 0);
           ccd(ch, q, [0, 1, 2, 3], TIP, tg, r.iters || 6);
-          var tp = pt(ch.F[ch.joints.length], TIP), ee = Math.hypot(tp[0] - tg[0], tp[1] - tg[1], tp[2] - tg[2]) * S; err = Math.max(err, ee);
+          var tp = pt(ch.F[ch.joints.length], TIP), ee = Math.hypot(tp[0] - tg[0], tp[1] - tg[1], tp[2] - tg[2]) * S; err = Math.max(err, ee * (1 - rw)); // a resting hand never makes the robot bend
         });
-        st.lean = Math.max(0, Math.min(0.52, st.lean + (err > 0.03 ? 0.025 : err < 0.012 ? -0.02 : 0)));
+        st.lean = Math.max(0, Math.min(0.32, st.lean + (err > 0.03 ? 0.025 : err < 0.02 ? -0.02 : 0)));
         if (r.walk) ['left', 'right'].forEach(function (sd) {
           var ch = G.leg[sd], lift = st.sw && st.sw.f === sd ? STEP_LIFT * Math.sin(Math.PI * Math.min(1, st.sw.s)) : 0;
           var a = st.a0[sd], tg = [a[0], (st.fx[sd] - st.px) / S, a[2] + lift / S];
           ident(ch.F[0]); frames(ch, q, 0);
-          ccd(ch, q, [0, 1, 3], SOLE, tg, 3);
+          ccd(ch, q, [0, 1, 3], SOLE, tg, 6);
           q[sd + '_ankle_pitch_joint'] = -(q[sd + '_hip_pitch_joint'] + q[sd + '_knee_joint']); q[sd + '_ankle_roll_joint'] = -q[sd + '_hip_roll_joint'];
         });
       }
-      var g = r.closed ? 0.004 : 0.02;
-      q.left_dex1_finger_joint_1 = q.left_dex1_finger_joint_2 = q.right_dex1_finger_joint_1 = q.right_dex1_finger_joint_2 = g;
+      // grippers: closed while holding and while the hand rests; open only on the way to a grasp
+      var gl_ = r.closedB || (r.restB || 0) > 0.5 ? 0.004 : 0.02, gr_ = r.closedA || (r.restA || 0) > 0.5 ? 0.004 : 0.02;
+      q.left_dex1_finger_joint_1 = q.left_dex1_finger_joint_2 = gl_; q.right_dex1_finger_joint_1 = q.right_dex1_finger_joint_2 = gr_;
       var qs = st.qs || (st.qs = Object.assign({}, q)), KS = st.warm2 ? 0.4 : 1; st.warm2 = true; // what is drawn follows the solved pose through a low-pass, so nothing snaps
-      for (var qn in q) qs[qn] = qs[qn] === undefined ? q[qn] : qs[qn] + (q[qn] - qs[qn]) * KS;
+      for (var qn in q) qs[qn] = qs[qn] === undefined || /hip|knee|ankle/.test(qn) ? q[qn] : qs[qn] + (q[qn] - qs[qn]) * KS; // legs unfiltered: a planted foot stays put under the moving pelvis
       var L = fk(qs), parts = [];
       Object.keys(G.man.links).forEach(function (n) { if (L[n] && n !== 'logo_link') parts.push({ n: n, l: G.man.links[n], M: mmul(R, mmul(L[n], G.man.links[n].V)) }); });
       list.push({ r: r, parts: parts, err: err });
@@ -253,5 +259,10 @@
     });
     if (any) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cv, 0, 0); ctx.restore(); }
   }
-  window.KLG1 = { px: function (k, d) { return state[k] ? state[k].px : d; }, failed: function () { return failed; }, onReady: function (f) { waiting.push(f); }, ensure: ensure, pose: pose, draw: draw, state: state, errors: function () { return list.map(function (e) { return e.err; }); }, S: S };
+  function probe() { // world positions (canvas units) of a few links per robot, for checking poses
+    return list.map(function (e) { var o = { key: e.r.key, err: e.err, A: e.r.A, B: e.r.B, closed: e.r.closed };
+      e.parts.forEach(function (p) { if (/^(head_link|torso_link|pelvis|left_dex1_base_link|right_dex1_base_link|left_ankle_roll_link|right_ankle_roll_link|left_elbow_link|right_elbow_link|left_wrist_yaw_link|right_wrist_yaw_link)$/.test(p.n)) o[p.n] = [p.M[12], p.M[13], p.M[14]]; });
+      var st = state[e.r.key]; if (st) { o.lean = st.lean; o.sw = st.sw ? st.sw.f : null; o.q = st.qs; } return o; });
+  }
+  window.KLG1 = { probe: probe, px: function (k, d) { return state[k] ? state[k].px : d; }, failed: function () { return failed; }, onReady: function (f) { waiting.push(f); }, ensure: ensure, pose: pose, draw: draw, state: state, errors: function () { return list.map(function (e) { return e.err; }); }, S: S };
 })();
