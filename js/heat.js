@@ -724,6 +724,12 @@
       var tgt = this.peak * sstep(0.15, 0.85, conv); // the marker rises with the reveal, from 0
       this.mk = this.mk === undefined ? tgt : this.mk + (tgt - this.mk) * 0.15;
       this.marker.style.left = (clamp(this.mk, 0, 1) * 100).toFixed(2) + '%';
+      if (this.live) { // the same value as a number, written only when it changes at two decimals
+        var txt = clamp(this.mk, 0, 1).toFixed(2);
+        if (txt !== this.liveT) { this.liveT = txt; this.live.textContent = txt; }
+        var ng = this.sp.n, nt = ng ? ' · ' + ng + ' grains' : '';
+        if (nt !== this.liveNT) { this.liveNT = nt; this.liveN.textContent = nt; }
+      }
     }
   };
 
@@ -736,6 +742,7 @@
     if (fig) {
       fig.classList.add('gl-on');
       sc.marker = fig.querySelector('.hk-peak');
+      sc.live = fig.querySelector('.hk-live b'); sc.liveN = fig.querySelector('.hk-n');
       var svg = fig.querySelector('.heat-2d');
       if (svg) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', svg.getAttribute('aria-label')); cv.removeAttribute('aria-hidden'); }
     }
