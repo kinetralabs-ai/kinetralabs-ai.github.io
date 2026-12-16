@@ -872,7 +872,7 @@ td, th { text-wrap: pretty; }
 @media (min-width: 761px) { .team-lead .team-photo { position: sticky; top: 88px; } }
 /* phones: the six solver cards as a swipeable row (one card and the edge of the next), not 3.5 screens of stack */
 @media (max-width: 640px) {
-  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc(100% - 34px); gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 14px 12px; scroll-padding: 0 14px; scrollbar-width: thin; }
+  .solvers { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 100%; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin: 0 -14px; padding: 0 62px 12px 14px; scroll-padding: 0 14px; scrollbar-width: thin; }
   .solver { scroll-snap-align: start; align-self: start; }
 }
 /* side by side: step marks and the strain scale share one row under the scene */
@@ -922,7 +922,7 @@ td, th { text-wrap: pretty; }
   .solvers { padding-bottom: 4px; scrollbar-width: none; }
   .solvers::-webkit-scrollbar { display: none; }
   .solver { align-self: stretch; }
-  .solver.gl-on .heat-cv { aspect-ratio: 16 / 10; flex: 1 1 auto; min-height: 0; } /* fills the card's free height: no dead band above the legend */
+  .solver.gl-on .heat-cv { aspect-ratio: 16 / 10; flex: 1 1 auto; min-height: 0; width: calc(100% + 24px); margin: 0 -12px 8px; } /* the scene runs to the card's inner edges, so the next card's peek shows its scene */ /* fills the card's free height: no dead band above the legend */
   .pager { display: flex; gap: 8px; justify-content: center; margin: 12px 0 0; }
   .pager i { display: block; width: 18px; height: 3px; background: #b4b4b2; }
   .pager i.on { background: var(--black); }
