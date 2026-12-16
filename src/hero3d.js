@@ -1,19 +1,23 @@
-/* Kinetra Labs hero: a point cloud settles into a twin of a cloth and a bottle, then the cloth drops. Source file.
-   The site loads the bundled build at js/hero.js (see README "Rebuild the 3D hero").
+/* Kinetra Labs hero: a point cloud settles into a twin of a cloth lying on a bottle; then a hand pinches the cloth
+   and lifts it off the bottle. Source file. The site loads the bundled build at js/hero.js (see README "Rebuild the 3D hero").
 
    - It plays on its own once the hero is in view (no scrolling needed): grey points (a rough scan) condense onto
      the surfaces of a cloth and a bottle, and the solid twin fades in. "Replay" runs it again.
-   - Then the cloth is released and falls onto the bottle under real cloth physics: mass-spring (structural, shear,
-     bend), Verlet integration at 120 Hz, 8 constraint passes, collision with the bottle and the floor.
-   - The points ride on the live cloth (barycentric samples of its triangles), so they fall with it.
-   - No pointer interaction. Phones get fewer nodes and points.
-   prefers-reduced-motion: no playback; the settled twin is drawn once as a still.
+   - Cloth physics throughout: mass-spring (structural, shear, bend), Verlet integration at 120 Hz, 8 constraint
+     passes, collision with the bottle and the floor. The drape on the bottle is computed in the first seconds,
+     hidden (fewer passes, more damping), while the points are still loose.
+   - Then a hand (21 tracked points and the forearm, as motion capture gives them) comes in along a dotted path,
+     pinches the cloth on the bottle's top, lifts it off and lays it down beside the bottle. The pinched nodes follow
+     the hand; the cloth's strain is shown in colour from the pinch on.
+   - The points ride on the live cloth (barycentric samples of its triangles), so they move with it.
+   - No pointer interaction. Phones get fewer points.
+   prefers-reduced-motion: no playback; one still of the cloth being lifted is drawn.
    No WebGL: the static SVG drawing in the page stays.
 */
 import {
   WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Float32BufferAttribute, Mesh, Points,
   PointsMaterial, MeshStandardMaterial, LineSegments, LineBasicMaterial, DirectionalLight, HemisphereLight,
-  DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace
+  DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace, InstancedMesh, SphereGeometry, MeshBasicMaterial, Object3D
 } from 'three';
 
 const canvas = document.getElementById('hero-canvas');
@@ -111,8 +115,9 @@ function init() {
   // the site's shared heat scale (js/plasma.js, loaded before this module), in linear colour for three.js
   const HEAT = (window.KLHeat ? window.KLHeat.stops : [[128, 128, 128], [128, 128, 128]]).map((c) => c.map((v) => Math.pow(v / 255, 2.2)));
   let strainMax = 0;
-  let released = false, time = 0, relAt = 0;
-  function hold() { pos.set(flat); prev.set(flat); released = false; }
+  let time = 0;
+  let drapeN = 0, pinOn = false; const DRAPE_N = 560;
+  function hold() { pos.set(flat); prev.set(flat); drapeN = 0; pinOn = false; }
   hold();
 
   // Collision by projection. During the constraint passes only positions move; at the end of the step the
@@ -146,15 +151,16 @@ function init() {
   }
   function step(dt) {
     time += dt;
-    if (!released) return;
-    const g = -9.8 * dt * dt, damp = 0.991;
+    // the drape before the twin shows is computed fast (fewer passes, more damping); nobody sees it fall
+    const fast = drapeN < DRAPE_N; if (fast) drapeN++;
+    const g = -9.8 * dt * dt, damp = fast ? 0.975 : 0.991;
     for (let n = 0; n < N; n++) {
       const k = n * 3, x = pos[k], y = pos[k + 1], z = pos[k + 2];
       const vx = (x - prev[k]) * damp, vy = (y - prev[k + 1]) * damp, vz = (z - prev[k + 2]) * damp;
       prev[k] = x; prev[k + 1] = y; prev[k + 2] = z;
       pos[k] = x + vx; pos[k + 1] = y + vy + g; pos[k + 2] = z + vz;
     }
-    for (let it = 0; it < 8; it++) {
+    for (let it = 0, IT = fast ? 4 : 8; it < IT; it++) {
       for (let s = 0; s < SPRINGS; s++) {
         const a = S[s * 3] * 3, b = S[s * 3 + 1] * 3, L = S[s * 3 + 2];
         const dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2];
@@ -163,8 +169,10 @@ function init() {
         pos[b] -= dx * f; pos[b + 1] -= dy * f; pos[b + 2] -= dz * f;
       }
       collide(false);
+      if (pinOn) pin();
     }
     collide(true);
+    if (pinOn) pin();
   }
 
   const posAttr = new BufferAttribute(pos, 3);
@@ -203,6 +211,67 @@ function init() {
   lgeo.setIndex(lines);
   const gridMat = new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 });
   const grid = new LineSegments(lgeo, gridMat); grid.frustumCulled = false; scene.add(grid);
+
+  /* ---------- the hand: it pinches the cloth on the bottle top and lifts it off ---------- */
+  // the hand's path (the pinch point over time): in from the right, down to the bottle's top, up, across to the right, down
+  const HS = 4.2; // the hand's size against this scene (the bottle is about a hand and a half tall)
+  const LP = [[0, BX + 1.05, BH + 0.85, BZ + 0.4], [1.3, BX, BH + 0.05, BZ], [1.65, BX, BH + 0.05, BZ], [2.9, BX + 0.2, BH + 0.95, BZ + 0.05],
+    [4.5, BX + 1.45, BH + 0.9, BZ + 0.1], [5.6, BX + 1.6, 0.5, BZ + 0.1], [5.9, BX + 1.6, 0.5, BZ + 0.1], [6.9, BX + 1.85, 1.2, BZ + 0.3]];
+  const PINCH0 = 1.45, PINCH1 = 5.75, LIFTEND = LP[LP.length - 1][0];
+  const easeIO = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (10 - 15 * x + 6 * x * x));
+  function liftAt(m, out) {
+    let i = 0; while (i < LP.length - 2 && m > LP[i + 1][0]) i++;
+    const a = LP[i], b = LP[i + 1], f = easeIO((m - a[0]) / (b[0] - a[0]));
+    out[0] = a[1] + (b[1] - a[1]) * f; out[1] = a[2] + (b[2] - a[2]) * f; out[2] = a[3] + (b[3] - a[3]) * f; return out;
+  }
+  const hand = [BX + 1.5, BH + 1.25, BZ + 0.5], pinIdx = [], pinOff = [];
+  function grab() {
+    let best = 0, bd = 1e9;
+    for (let n = 0; n < N; n++) { const k = n * 3, d = (pos[k] - BX) ** 2 + (pos[k + 1] - BH - 0.2) ** 2 + (pos[k + 2] - BZ) ** 2; if (d < bd) { bd = d; best = n; } }
+    pinIdx.length = 0; pinOff.length = 0;
+    const bk = best * 3;
+    for (let n = 0; n < N; n++) { const k = n * 3, d = Math.hypot(pos[k] - pos[bk], pos[k + 1] - pos[bk + 1], pos[k + 2] - pos[bk + 2]); if (d < rest * 1.6) { pinIdx.push(n); pinOff.push(pos[k] - hand[0], pos[k + 1] - hand[1], pos[k + 2] - hand[2]); } }
+    pinOn = true;
+  }
+  function pin() { for (let q = 0; q < pinIdx.length; q++) { const k = pinIdx[q] * 3; pos[k] = hand[0] + pinOff[q * 3]; pos[k + 1] = hand[1] + pinOff[q * 3 + 1]; pos[k + 2] = hand[2] + pinOff[q * 3 + 2]; } }
+  // the hand as motion capture gives it: 21 tracked points and the forearm, a right hand pinching (thumb and index tips meet)
+  const PK = [[-0.11, 0, 0.09], [-0.085, 0.022, 0.075], [-0.055, 0.04, 0.05], [-0.025, 0.03, 0.022], [0, 0.008, 0.002],
+    [-0.03, 0.022, 0.085], [0.005, 0.02, 0.06], [0.012, 0.014, 0.03], [0.004, 0.006, 0.004],
+    [-0.027, 0.003, 0.09], [0.012, 0, 0.07], [0.02, -0.002, 0.045], [0.012, -0.004, 0.025],
+    [-0.03, -0.015, 0.088], [0.006, -0.02, 0.07], [0.012, -0.022, 0.048], [0.004, -0.022, 0.032],
+    [-0.036, -0.03, 0.083], [-0.006, -0.036, 0.068], [0, -0.038, 0.052], [-0.006, -0.038, 0.04], [-0.3, 0, 0.22]];
+  const PB = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20], [0, 21]];
+  const hu = new Vector3(-1, 0, -0.35).normalize(), hn = new Vector3(0, 1, 0), hlv = new Vector3().crossVectors(hn, hu);
+  const hpts = new Float32Array(PK.length * 3);
+  const boneArr = new Float32Array(PB.length * 6), boneGeo = new BufferGeometry(); boneGeo.setAttribute('position', new BufferAttribute(boneArr, 3));
+  const bones = new LineSegments(boneGeo, new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 })); bones.frustumCulled = false; bones.renderOrder = 3;
+  const marks = new InstancedMesh(new SphereGeometry(0.019, 8, 6), new MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0 }), PK.length); marks.frustumCulled = false; marks.renderOrder = 3;
+  const PN = 140, pathArr = new Float32Array(PN * 3), pathCol = new Float32Array(PN * 3);
+  { const o = [0, 0, 0]; for (let i = 0; i < PN; i++) { liftAt(i / (PN - 1) * (LIFTEND - 0.4), o); pathArr.set(o, i * 3); } }
+  const pathGeo = new BufferGeometry(); pathGeo.setAttribute('position', new BufferAttribute(pathArr, 3)); pathGeo.setAttribute('color', new BufferAttribute(pathCol, 3));
+  const pathDots = new Points(pathGeo, new PointsMaterial({ size: small ? 3 : 3.4, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthTest: false })); pathDots.frustumCulled = false;
+  const dmy = new Object3D();
+  scene.add(bones); scene.add(marks); scene.add(pathDots);
+  function drawHand(a, m) {
+    bones.material.opacity = 0.85 * a; marks.material.opacity = a; bones.visible = marks.visible = a > 0.01;
+    // the fingers open as the hand comes in and close on the cloth at the pinch; they open again to let go
+    const open = 1 - Math.min(1, Math.max(0, (m - 1.0) / 0.45)) + Math.min(1, Math.max(0, (m - PINCH1) / 0.3));
+    for (let q = 0; q < PK.length; q++) {
+      let [u, l, n] = PK[q];
+      if (q >= 1 && q <= 8) { const sp = Math.min(1, open) * 0.035 * (q === 4 || q === 8 ? 1 : q === 3 || q === 7 ? 0.6 : 0.25); l += q <= 4 ? sp : -sp * 0.4; n += q <= 4 ? 0 : sp * 0.6; }
+      const k = q * 3;
+      hpts[k] = hand[0] + (hu.x * u + hlv.x * l) * HS; hpts[k + 1] = hand[1] + n * HS; hpts[k + 2] = hand[2] + (hu.z * u + hlv.z * l) * HS;
+      dmy.position.set(hpts[k], hpts[k + 1], hpts[k + 2]); dmy.scale.setScalar(q === PK.length - 1 ? 1e-4 : 1); dmy.updateMatrix(); marks.setMatrixAt(q, dmy.matrix);
+    }
+    marks.instanceMatrix.needsUpdate = true;
+    PB.forEach(([i, j], b) => { for (let c = 0; c < 3; c++) { boneArr[b * 6 + c] = hpts[i * 3 + c]; boneArr[b * 6 + 3 + c] = hpts[j * 3 + c]; } });
+    boneGeo.attributes.position.needsUpdate = true;
+    // the path: dots, black where the hand has been, grey ahead
+    const done = m / (LIFTEND - 0.4) * (PN - 1);
+    for (let i = 0; i < PN; i++) { const g = i <= done ? 0.05 : 0.62; pathCol[i * 3] = pathCol[i * 3 + 1] = pathCol[i * 3 + 2] = g; }
+    pathGeo.attributes.color.needsUpdate = true;
+    pathDots.material.opacity = a; pathDots.visible = a > 0.01;
+  }
 
   /* ---------- points ---------- */
   const NC = small ? 8000 : 25000, NB = small ? 3200 : 9500, NF = small ? 3000 : 7000;
@@ -273,13 +342,10 @@ function init() {
   // The camera is fitted to the scene, not to the box: the twin (sheet held over the bottle) and the settled
   // drape are projected and the view is scaled and shifted so they fill the "safe" rect. Side by side, that is
   // the part of the canvas right of the text column and above the caption; stacked (phones, portrait
-  // tablets), it is the canvas minus its faded edges. After the drop the camera eases to the drape's framing.
+  // tablets), it is the canvas minus its faded edges. As the hand moves in, the camera eases out to take in its path.
   const DIR = new Vector3(0.42, 0.42, 0.8).normalize();
   const look0 = new Vector3(BX + 0.06, 0.62, 0.1);
   const ring = (cx, cy, cz, rx, rz, n, out) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; out.push(new Vector3(cx + Math.cos(a) * rx, cy, cz + Math.sin(a) * rz)); } return out; };
-  const fx0 = flat[0], fx1 = flat[(CX - 1) * 3], fz0 = flat[2], fz1 = flat[(N - 1) * 3 + 2];
-  const twinPts = [[fx0, fz0], [fx1, fz0], [fx0, fz1], [fx1, fz1]].map(([x, z]) => new Vector3(x, HOLD, z));
-  ring(BX, 0, BZ, 0.32, 0.32, 8, twinPts);
   // settled drape (measured offline from this simulation): x -1.34..0.92, y 0..1.2, z -1.28..1.49
   const drapePts = ring(-0.21, 0.02, 0.1, 1.08, 1.32, 16, []);
   drapePts.push(new Vector3(BX, 1.22, BZ));
@@ -356,18 +422,17 @@ function init() {
       host.style.setProperty('--sim-cap-top', `${Math.round(bottom + 12)}px`);
     }
     if (stacked) { host.style.removeProperty('--sim-safe-l'); host.style.removeProperty('--sim-fade'); host.style.removeProperty('--sim-cap-top'); }
-    fits[0] = fit(twinPts, safe, 0.9);
-    fits[1] = fit(drapePts, safe, 0.86);
-    // never push in so far that the drape is bigger on screen than the twin was by more than about a half
-    fits[1].d = Math.max(fits[1].d, fits[0].d * 0.68);
-    aim(fits[1].d, look0); { const [x0, y0, x1, y1] = bbox(drapePts); fits[1].ox = (x0 + x1) / 2 - (safe.x + safe.w / 2); fits[1].oy = (y0 + y1) / 2 - (safe.y + safe.h / 2) - (safe.bottom ? Math.max(0, safe.h - (y1 - y0)) * 0.04 : 0); } // side by side: centred in the free area, a touch toward the caption
+    // the twin is the cloth lying on the bottle; then the frame widens to take in the hand's path
+    const liftPts = drapePts.concat([...Array(12)].map((_, i) => { const o = liftAt(i / 11 * LIFTEND, [0, 0, 0]); return new Vector3(o[0], o[1] + 0.35, o[2]); }), [new Vector3(BX + 2.5, 0, BZ + 0.7), new Vector3(BX + 2.4, 0, BZ - 0.9)]);
+    fits[0] = fit(drapePts, safe, 0.86);
+    fits[1] = fit(liftPts, safe, 0.94);
     applyFit();
   }
 
   /* ---------- progress: timed playback ---------- */
   let p = 0;
   // Playback on a clock that only runs while the hero is on screen: a short look at the raw points, then the
-  // points settle into the twin, and the cloth is released at p = 0.74 (about 4 s in).
+  // points settle into the twin (the cloth lying on the bottle), and the hand comes in at p = 0.74 (about 4 s in).
   const WAIT = 0.9, RUN = 4.2;
   let played = 0;
   function progress() {
@@ -382,41 +447,48 @@ function init() {
     if (meter[0]) meter[0].parentElement.dataset.stage = s;
     if (readout) readout.textContent = [
       `${fmt(TOTAL)} points, scattered the way a rough scan leaves them.`,
-      `The points settle into surfaces: a cloth of ${fmt(N)} nodes and a bottle.`,
-      `Cloth: ${fmt(N)} nodes, ${fmt(SPRINGS)} springs, Verlet integration at 120\u00a0Hz, 8\u00a0constraint\u00a0passes.`
+      `The points settle into surfaces: a cloth of ${fmt(N)} nodes lying on a bottle.`,
+      'A hand pinches the cloth and lifts it off the bottle. The colour is the cloth\u2019s strain, where the motion pulls on it.'
     ][s];
   }
 
+  const LIFT0 = 0.74; // the hand comes in once the twin has settled (about 4 s in)
   function draw() {
     const c = smooth(0, 0.62, p);
     const mesh = smooth(0.5, 0.7, p);
-    if (!released && p >= 0.74) { released = true; relAt = time; }
-    if (released && p < 0.5 && !reduce) hold();
+    drawLift(c, mesh);
+  }
+
+  function drawLift(c, mesh) {
+    const m = reduce ? LIFTEND : Math.max(0, played - (WAIT + LIFT0 * RUN));
+    const going = p >= LIFT0;
+    liftAt(Math.min(m, LIFTEND), hand);
+    if (going && m >= PINCH0 && m < PINCH1 && !pinOn) grab();
+    if (pinOn && m >= PINCH1) pinOn = false;
     place(cc, null, c, clothTarget); place(bc, bt, c); place(fc, ft, c);
-    cc.mat.opacity = 1 - mesh * (released ? 1 : 0.7);
-    // once the cloth is simulating, the raw scan has done its job: the floor points fade to a faint trace
-    const gone = released ? (reduce ? 1 : smooth(0.4, 2.4, time - relAt)) : 0;
+    cc.mat.opacity = 1 - mesh * (going ? 1 : 0.7);
+    const gone = going ? smooth(0.2, 1.6, m) : 0;
     bc.mat.opacity = (1 - mesh * 0.75) * (1 - gone);
     fc.mat.opacity = (1 - mesh * 0.45) * (1 - 0.9 * gone);
     cc.mat.visible = cc.mat.opacity > 0.01;
     clothMat.opacity = mesh; clothMat.transparent = mesh < 1; clothMat.depthWrite = mesh > 0.5;
     gridMat.opacity = mesh * 0.42;
     bottleMat.opacity = mesh * 0.32; bottleLines.material.opacity = mesh * 0.3;
-    bottleHidden.material.opacity = 0.24 * mesh * (released ? (reduce ? 1 : smooth(0.6, 2.2, time - relAt)) : 0);
-    bottleHidden.visible = bottleHidden.material.opacity > 0.004;
+    bottleHidden.material.opacity = 0.24 * mesh * (1 - (going ? smooth(2.0, 3.6, m) : 0)); bottleHidden.visible = bottleHidden.material.opacity > 0.004;
     cloth.visible = grid.visible = mesh > 0.001;
     posAttr.needsUpdate = true; geo.computeVertexNormals();
-    const want = released ? 1 : 0;
+    drawHand(going ? smooth(0, 0.5, m) * (1 - smooth(LIFTEND - 0.3, LIFTEND, m) * 0.7) : 0, m);
+    const want = going && m >= PINCH0 - 0.1 ? 1 : 0;
     if (want || heatMix) {
-      heatMix = reduce ? want : heatMix + (want - heatMix) * 0.06;
+      heatMix = reduce ? want : heatMix + (want - heatMix) * 0.08;
       if (Math.abs(heatMix - want) < 0.01) heatMix = want;
       const mx = paintStrain(heatMix);
       heatT++;
       if (heatT % 8 === 0 || reduce) { strainMax = mx; if (heatMaxEl) heatMaxEl.textContent = (mx * 100).toFixed(1); }
     }
-    if (heatKey) heatKey.classList.toggle('on', released);
-    setState(released ? 2 : mesh > 0.5 ? 1 : 0);
-    const fm = reduce ? 1 : released ? smooth(0.2, 2.2, time - relAt) : 0;
+    if (heatKey) heatKey.classList.toggle('on', !!want);
+    setState(going ? 2 : mesh > 0.5 ? 1 : 0);
+    const fm = reduce ? 1 : going ? smooth(-0.2, 1.6, m) : 0;
     if (fm !== fitMix) { fitMix = fm; applyFit(); }
     renderer.render(scene, camera);
   }
@@ -432,6 +504,7 @@ function init() {
     acc += dt; let n = 0;
     while (acc >= DT && n < 4) { step(DT); acc -= DT; n++; }
     if (n === 4) acc = 0;
+    if (drapeN < DRAPE_N) for (let i = 0; i < 3; i++) step(DT);
     draw();
     raf = requestAnimationFrame(frame);
   }
@@ -454,8 +527,9 @@ function init() {
   layout();
   if (reduce) {
     // static fallback: the settled twin, drawn once
-    p = 1; released = true;
+    p = 1;
     for (let s = 0; s < 1400; s++) step(DT);
+    { played = 99; const o = hand; for (let mm = 0; mm < 4.2; mm += DT) { liftAt(mm, o); if (mm >= PINCH0 && !pinOn) grab(); step(DT); } }
     draw();
     cc.mat.visible = bc.mat.visible = fc.mat.visible = false;
     renderer.render(scene, camera);
