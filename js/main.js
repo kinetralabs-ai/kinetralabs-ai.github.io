@@ -152,7 +152,7 @@
     return { cx: F(N), cy: F(N), cz: F(N), cox: F(N), coy: F(N), coz: F(N), sx: F(SN), sy: F(SN), sox: F(SN), soy: F(SN),
       bx: F(NB), by: F(NB), bz: F(NB), box: F(NB), boy: F(NB), boz: F(NB), held: [-1, -1],
       gA: [0, 0, 0], gB: [0, 0, 0], closedA: false, closedB: false, spHeld: false, sq: 1, t: 0,
-      cMax: 0, sMax: 0, off: 0, ep: 0, base: BASE0, bt: [0, 0, 0], res: '', judged: false, placeX: PLX, lift: 0.55, props: true };
+      cMax: 0, sMax: 0, off: 0, sz: SZ0, ep: 0, base: BASE0, bt: [0, 0, 0], res: '', judged: false, placeX: PLX, lift: 0.55, props: true };
   }
   // the cloth as it lies draped over the crate: settled once, then copied into every world
   var CL0 = null;
@@ -175,7 +175,7 @@
     w.cx.set(L.x); w.cox.set(L.x); w.cy.set(L.y); w.coy.set(L.y); w.cz.set(L.z); w.coz.set(L.z);
     w.sx.set(srx); w.sox.set(srx); w.sy.set(sry); w.soy.set(sry);
     for (k = 0; k < NB; k++) { w.bx[k] = w.box[k] = BEADS[k][0]; w.by[k] = w.boy[k] = BR; w.bz[k] = w.boz[k] = BEADS[k][1]; }
-    w.held[0] = w.held[1] = -1; w.spHeld = false; w.sq = 1; w.t = 0; w.closedA = w.closedB = false; w.base = BASE0;
+    w.held[0] = w.held[1] = -1; w.spHeld = false; w.sq = 1; w.sz = SZ0; w.t = 0; w.closedA = w.closedB = false; w.base = BASE0;
   }
 
   /* --- physics: Verlet with position constraints --- */
@@ -267,6 +267,10 @@
     if (!w.spHeld) return;
     var mid = SX0 + SPW / 2;
     for (var c = 0; c < SC; c++) { var k = TOP + c; w.sx[k] = w.gB[0] + (srx[k] - mid) * w.sq; w.sy[k] = w.gB[1]; }
+    var lo = 1; for (k = 0; k < SC; k++) lo = Math.min(lo, w.sy[k]);
+    if (lo > 0.004) for (k = 0; k < TOP; k++) { // lifted clear of the table: the gripped sponge is carried as a body and does not swing about under the hand
+      w.sx[k] += (w.gB[0] + (srx[k] - mid) * w.sq - w.sx[k]) * 0.12; w.sy[k] += (w.gB[1] - SPH + sry[k] - w.sy[k]) * 0.12;
+    }
   }
   function physics(w, h, damp) {
     var g = GRAV * h * h, i, k, it, r, c;
@@ -283,7 +287,7 @@
       }
       for (k = 0; k < NB; k++) {
         var onT = (w.bx[k] <= TE && w.by[k] <= BR + 1e-4) || w.by[k] <= -FL + BR + 1e-4, fr = onT ? 0.985 : 0.999;
-        var bvx = (w.bx[k] - w.box[k]) * fr, bvy = (w.by[k] - w.boy[k]) * 0.999, bvz = (w.bz[k] - w.boz[k]) * fr;
+        var bvx = (w.bx[k] - w.box[k]) * fr, bvy = (w.by[k] - w.boy[k]) * 0.999, bvz = (w.bz[k] - w.boz[k]) * (onT && w.props ? 0.8 : fr); // on the table a pushed bead keeps rolling the way it is pushed; a knock from the side dies out quickly
         w.box[k] = w.bx[k]; w.boy[k] = w.by[k]; w.boz[k] = w.bz[k];
         w.bx[k] += bvx; w.by[k] += bvy - g; w.bz[k] += bvz;
       }
@@ -325,9 +329,11 @@
         if (onTable && w.by[k] < BR && w.by[k] > -BR) w.by[k] = BR;
         if (!onTable && w.by[k] < 0 && w.bx[k] < TE + BR && w.bx[k] > TE - 0.05) w.bx[k] = TE + BR; // slides down past the table's edge
         if (w.by[k] < -FL + BR) w.by[k] = -FL + BR;
-        if (w.bz[k] > SZ0 - BR && w.bz[k] < SZ0 + SZD + BR && w.by[k] < SPH + 0.2 && outlinePush(w.bx[k], w.by[k], BR, w.sx, w.sy, OL)) {
+        var z0s = w.sz, z1s = w.sz + SZD, inB = w.bz[k] > z0s - BR && w.bz[k] < z1s + BR;
+        if (inB && w.by[k] < SPH + 0.2 && outlinePush(w.bx[k], w.by[k], BR, w.sx, w.sy, OL)) {
+          if (w.by[k] < BR + 0.004 && OPy > 0) { var ph_ = Math.hypot(OPx, OPy); OPx = OPx < 0 ? -ph_ : ph_; OPy = 0; } // a bead on the table rolls ahead of the sponge; it is not lifted over it
           w.bx[k] += OPx; w.by[k] += OPy;
-          w.bz[k] += (Math.sin(k * 12.9898 + w.t * 7.3) * 0.5) * 0.004; // a pushed bead is nudged a little in depth: some scatter
+          w.bz[k] += (Math.sin(k * 12.9898 + w.t * 7.3) * 0.5) * 0.0015; // a pushed bead is nudged a little in depth: some scatter
         }
         for (var m = k + 1; m < NB; m++) {
           var nx = w.bx[m] - w.bx[k], ny = w.by[m] - w.by[k], nz = w.bz[m] - w.bz[k], n2 = nx * nx + ny * ny + nz * nz;
@@ -369,38 +375,58 @@
   function track(K, tt, o, bx) { // keyframes [t, x, y, z, rel], eased between; rel = 1: x is relative to the robot's position bx
     var q = 0;
     while (q < K.length - 2 && tt > K[q + 1][0]) q++;
-    var a = K[q], b = K[q + 1], e = sm((tt - a[0]) / Math.max(1e-6, b[0] - a[0])), ax = a[1] + (a[4] ? bx : 0), bxx = b[1] + (b[4] ? bx : 0);
+    var a = K[q], b = K[q + 1], u = (tt - a[0]) / Math.max(1e-6, b[0] - a[0]), e = b[5] ? glide(u) : sm(u), ax = a[1] + (a[4] ? bx : 0), bxx = b[1] + (b[4] ? bx : 0);
     o[0] = ax + (bxx - ax) * e; o[1] = a[2] + (b[2] - a[2]) * e; o[2] = a[3] + (b[3] - a[3]) * e;
     o[3] = a[4] + (b[4] - a[4]) * e; // 1: the hand is resting (a pose relative to the robot), 0: working
   }
+  function glide(u) { // a stroke: speeds up over the first fifth, sweeps at an even speed, slows over the last fifth
+    u = Math.max(0, Math.min(1, u)); var A = 0.2, D = 0.2, V = 1 / (1 - A / 2 - D / 2);
+    return u < A ? V * u * u / (2 * A) : u < 1 - D ? V * (A / 2 + u - A) : 1 - V * (1 - u) * (1 - u) / (2 * D);
+  }
   var CORA = 7 * COLS + 6, CORB = 7 * COLS + 10, GOFF = 6 * CDX; // where the hands take the cloth: on the crate top, the left hand at the fold over the left edge and the right hand a hand's width along; side by side, in view, each on its own side of the body (Train; Simulate pinches at CORA only). GOFF: the left grip is this far in from the cloth's left edge
   function tw(t) { return t <= 2.4 ? t : t <= 4.6 ? 2.4 + (t - 2.4) * 2 : t <= 6.6 ? t + 2.2 : t + 5.6; } // the carry (cloth off the crate) runs at half speed so the cloth can follow; the robot gets a second more to step to the sponge
-  var SIMLEN = tw(15), SIMK = null;
+  // the wipe, in seconds of the run: three strokes, each in its own lane across the table's depth (back, front, middle), every one
+  // from left of the beads to the table's right edge, so what is ahead of the sponge is swept off that edge; between strokes the
+  // sponge is lifted clear of the beads and brought back to the start of the next lane
+  var BW = 0.42, WLZ = [0.4, 0.31, 0.08], WT0 = 15.6, WSTROKE = 1.3, WBACK = 0.95, WXS = 0.27, WSQ = 0.94;
+  var WXE = TE - SPW / 2 * WSQ - 0.014; // the sponge's leading face stops just short of the edge; the beads ahead of it go over
+  function wStart(n) { return WT0 + 0.3 + n * (WSTROKE + WBACK); } // stroke n: pressed down at wStart - 0.3, sweeps until wStart + WSTROKE
+  var WEND = wStart(2) + WSTROKE, SIMLEN = WEND + 3.0, SIMK = null;
   function simKeys() {
     if (SIMK) return SIMK;
     var L = settledCloth(), ga = [L.x[CORA], L.y[CORA] + 0.005, L.z[CORA]];
     var spx = SX0 + SPW / 2, spz = SZ0 + SZD / 2, press = SPH - 0.028;
     function K(tt, p, rel) { return [tw(tt), p[0], p[1], p[2], rel ? 1 : 0]; }
     function up(p, d) { return [p[0], p[1] + d, p[2]]; } // the grasp: approach from above, descend, close, then lift a few centimetres
-    var SUP = [ga[0] + 0.06, 0.54, 0.3], LAYB = 0.12; // the support hand's finger tip: under the middle of the lifted cloth; just above the table when the cloth is laid, so it can slide out
+    var SUP = [ga[0] + 0.06, 0.54, 0.3], LAYB = 0.12;
+    function KA(tt, p, rel, gl) { return [tt, p[0], p[1], p[2], rel ? 1 : 0, gl ? 1 : 0]; } // a key in seconds of the run; gl: a sweeping stroke into it
+    var PR = SPH - 0.027, UPW = SPH + 0.075, WB = [], n, hz;
+    WB.push(KA(WT0, [WXS, UPW, WLZ[0] + SZD / 2]));
+    for (n = 0; n < 3; n++) {
+      hz = WLZ[n] + SZD / 2;
+      WB.push(KA(wStart(n), [WXS, PR, hz]), KA(wStart(n) + WSTROKE, [WXE, PR, hz], 0, 1), KA(wStart(n) + WSTROKE + 0.25, [WXE - 0.04, UPW, hz]));
+      if (n < 2) WB.push(KA(wStart(n + 1) - 0.3, [WXS, UPW, WLZ[n + 1] + SZD / 2]));
+    }
+    var SPD = [0.56, SPH + 0.004, SZ0 + SZD / 2]; // where the sponge is put down when the table is clear
+    WB.push(KA(WEND + 0.85, SPD), KA(WEND + 1.15, SPD), KA(WEND + 1.4, up(SPD, 0.1)), KA(WEND + 2.1, HRB, 1), KA(SIMLEN, HRB, 1));
+    var BRC = [BW - 0.36, 0.024, 0.66]; // the free hand braced on the table, behind and to the left of the sponge's path // the support hand's finger tip: under the middle of the lifted cloth; just above the table when the cloth is laid, so it can slide out
     
     SIMK = {
       // the cloth by one corner and one open hand: the right hand (A, on the viewer's left) pinches the cloth where it folds over the
       // crate's left edge and lifts; about half way up the left hand (B) comes in from behind, flat and palm up, under the middle of
       // the lifted cloth and raises it off the crate; both carry it left (the robot side-steps with it) and lay it on the table, the
       // pinch opens, and the left hand slides out from under the cloth back toward the robot before it goes on to the sponge
-      base: [[0, BASE0, 0, 0], [tw(3.7), BASE0, 0, 0], [tw(4.6), BASEP, 0, 0], [tw(6.0), BASEP, 0, 0], [tw(6.0) + 4.6, BASE1, 0, 0], [tw(9.4), BASE1, 0, 0], [tw(12.2), BASE2, 0, 0], [SIMLEN, BASE2, 0, 0]],
+      base: [[0, BASE0, 0, 0], [tw(3.7), BASE0, 0, 0], [tw(4.6), BASEP, 0, 0], [tw(6.0), BASEP, 0, 0], [tw(6.0) + 4.6, BASE1, 0, 0], [tw(8.9), BASE1, 0, 0], [WT0 - 0.1, BW, 0, 0], [SIMLEN, BW, 0, 0]],
       A: [K(0, HRA, 1), K(0.9, HRA, 1), K(1.6, up(ga, 0.08)), K(2.0, ga), K(2.3, ga), K(2.6, up(ga, 0.1)), K(3.0, [ga[0] - 0.1, 0.52, ga[2] - 0.02]), K(3.45, [ga[0] - 0.12, 0.54, ga[2] - 0.02]), K(3.9, [ga[0] - 0.16, 0.7, ga[2] - 0.03]),
-        K(4.85, [PLX + GOFF, 0.62, ga[2] - 0.03]), K(5.45, [PLX + GOFF, 0.03, ga[2]]), K(5.75, [PLX + GOFF, 0.03, ga[2]]), K(5.95, [PLX + GOFF, 0.1, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
+        K(4.85, [PLX + GOFF, 0.62, ga[2] - 0.03]), K(5.45, [PLX + GOFF, 0.03, ga[2]]), K(5.75, [PLX + GOFF, 0.03, ga[2]]), K(5.95, [PLX + GOFF, 0.1, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(8.9, HRA, 1), KA(WT0 - 0.4, up(BRC, 0.08)), KA(WT0, BRC), KA(WEND + 0.3, BRC), KA(WEND + 0.7, up(BRC, 0.08)), KA(WEND + 1.6, HRA, 1), KA(SIMLEN, HRA, 1)],
       B: [K(0, HRB, 1), K(2.4, HRB, 1), K(2.6, [ga[0] + 0.12, 0.2, 0.8]), K(3.0, [SUP[0] + 0.01, 0.335, 0.8]), K(3.45, [SUP[0], 0.335, SUP[2]]), K(3.9, SUP),
         K(4.85, [PLX + GOFF + SUP[0] - ga[0] + 0.16, 0.54, SUP[2]]), K(5.45, [PLX + GOFF + 0.24, LAYB, SUP[2]]), K(5.8, [PLX + GOFF + 0.24, LAYB, SUP[2]]), K(6.2, [PLX + GOFF + 0.25, LAYB + 0.02, 0.82]), K(6.6, HRB, 1), K(7.0, HRB, 1),
-        K(7.6, [spx, 0.3, spz]), K(8.0, [spx, SPH, spz]), K(8.4, [spx, SPH, spz]), K(8.9, [spx, SPH + 0.09, spz]), K(9.4, [spx + 0.05, press, spz]),
-        K(12.2, [0.84, press, spz]), K(12.6, [0.84, 0.3, spz]), K(13.6, HRB, 1), K(15, HRB, 1)]
+        K(7.6, [spx, 0.3, spz]), K(8.0, [spx, SPH, spz]), K(8.4, [spx, SPH, spz]), K(8.9, [spx, SPH + 0.09, spz])].concat(WB)
     };
     return SIMK;
   }
   // which part of the story is running, for the caption on the canvas
-  function simPhase(tt) { return tt < 1 ? -1 : tt < tw(6.6) ? 0 : tt < tw(9.4) ? 1 : tt < tw(12.6) ? 2 : 3; }
+  function simPhase(tt) { return tt < 1 ? -1 : tt < tw(6.6) ? 0 : tt < WT0 ? 1 : tt < WEND + 0.25 ? 2 : 3; }
   function scriptSim(w) {
     var K = simKeys(), tt = w.t;
     track(K.base, tt, w.bt); w.base = w.bt[0]; var bx = window.KLG1 ? KLG1.px('sim', w.base) : w.base; track(K.A, tt, w.gA, bx); track(K.B, tt, w.gB, bx); // resting hands stay with where the robot actually is
@@ -411,11 +437,19 @@
     w.upB = sm((tt - tw(2.4)) / (tw(2.9) - tw(2.4))) * (1 - sm((tt - tw(6.2)) / (tw(6.6) - tw(6.2)))); // left hand turned flat, palm up
     w.sup = tt >= tw(3.45) && tt < tw(5.6) ? 1 : 0; // cloth resting on it moves with it, until the cloth is down
     var dn = Math.max(sm((tt - tw(1.2)) / (tw(1.6) - tw(1.2))) * (1 - sm((tt - tw(2.5)) / (tw(3.0) - tw(2.5)))), sm((tt - tw(5.1)) / (tw(5.4) - tw(5.1))) * (1 - sm((tt - tw(5.95)) / (tw(6.3) - tw(5.95)))));
-    w.downA = dn; w.downB = tt >= tw(7.2) && tt < tw(8.6) ? 1 : 0;
-    var sp = tt >= tw(8.1) && tt < tw(12.4);
-    w.closedA = cl; w.closedB = sp;
+    var brace = sm((tt - (WT0 - 0.6)) / 0.5) * (1 - sm((tt - (WEND + 0.3)) / 0.5)); // the free hand: turned down onto the table, closed, bracing
+    w.downA = Math.max(dn, brace);
+    // the sponge hand: turned down over the sponge to take it, and kept turned down onto it, the wrist trailing the stroke
+    w.downB = tt < tw(7.2) ? 0 : tt < tw(8.6) ? 1 : (1 - 0.35 * sm((tt - tw(8.6)) / 0.6)) * (1 - sm((tt - (WEND + 1.4)) / 0.5));
+    var sp = tt >= tw(8.1) && tt < WEND + 1.0;
+    w.closedA = cl || brace > 0.5; w.closedB = sp;
     w.spHeld = sp;
-    w.sq = tt < tw(8.1) ? 1 : tt < tw(8.1) + 0.3 ? 1 - 0.2 * sm((tt - tw(8.1)) / 0.3) : tt < tw(12.2) ? 0.8 : 1;
+    if (sp) w.sz = w.gB[2] - SZD / 2; // the sponge goes where the hand takes it, across the depth too
+    w.sq = tt < tw(8.1) ? 1 : tt < tw(8.1) + 0.3 ? 1 - (1 - WSQ) * sm((tt - tw(8.1)) / 0.3) : sp ? WSQ : 1;
+    // the torso leans in a little over the table while wiping, a little more as each stroke reaches for the edge
+    var lw = sm((tt - (WT0 - 0.8)) / 0.8) * (1 - sm((tt - (WEND + 0.4)) / 1.0)), ls = 0;
+    for (var n = 0; n < 3; n++) { var u = (tt - wStart(n)) / WSTROKE; if (u > 0 && u < 1.4) ls = Math.max(ls, u < 1 ? glide(u) : 1 - sm((u - 1) / 0.4)); }
+    w.lean = lw * (0.08 + 0.07 * ls + 0.16 * sm((0.42 - w.gB[2]) / 0.2)); // and further for the lane at the front of the table
   }
   function stepSim(w) {
     robotContact(w, 'sim'); // finger tips and arm capsules from the pose drawn last frame
@@ -610,8 +644,8 @@
     for (q = 0; q < 16; q++) back.push({ k: -1e9, t: 1, i: q, j: 2 }); // crate: right face, top, front
     for (q = 0; q < 16; q++) back.push({ k: -1e9, t: 1, i: q, j: 1 });
     for (q = 0; q < 16; q++) back.push({ k: -1e9, t: 1, i: q, j: 0 });
-    var zs = [SZ0, SZ0 + SZD / 3, SZ0 + 2 * SZD / 3, SZ0 + SZD];
-    for (r = 0; r < SR - 1; r++) for (c = 0; c < SC - 1; c++) { k = r * SC + c; addItem(depthKey((w.sx[k] + w.sx[k + SC + 1]) / 2, (w.sy[k] + w.sy[k + SC + 1]) / 2, SZ0), 3, k, 0); }
+    var Z0 = w.sz, zs = [Z0, Z0 + SZD / 3, Z0 + 2 * SZD / 3, Z0 + SZD];
+    for (r = 0; r < SR - 1; r++) for (c = 0; c < SC - 1; c++) { k = r * SC + c; addItem(depthKey((w.sx[k] + w.sx[k + SC + 1]) / 2, (w.sy[k] + w.sy[k + SC + 1]) / 2, Z0), 3, k, 0); }
     for (c = 0; c < SC - 1; c++) for (q = 0; q < 3; q++) { k = TOP + c; addItem(depthKey((w.sx[k] + w.sx[k + 1]) / 2, (w.sy[k] + w.sy[k + 1]) / 2, (zs[q] + zs[q + 1]) / 2), 4, k, q); }
     for (r = 0; r < SR - 1; r++) for (q = 0; q < 3; q++) { k = r * SC + SC - 1; addItem(depthKey((w.sx[k] + w.sx[k + SC]) / 2, (w.sy[k] + w.sy[k + SC]) / 2, (zs[q] + zs[q + 1]) / 2), 5, k, q); }
     for (k = 0; k < NB; k++) addItem(depthKey(w.bx[k], w.by[k], w.bz[k]), 6, k, 0);
@@ -685,8 +719,8 @@
       return;
     }
     if (it.t === 3 || it.t === 4 || it.t === 5) { // sponge: front cell, top strip, right strip
-      var sx = w.sx, sy = w.sy, zs = [SZ0, SZ0 + SZD / 3, SZ0 + 2 * SZD / 3, SZ0 + SZD], cell = i, shade, pts2;
-      if (it.t === 3) { pts2 = pq(v, sx[i], sy[i], SZ0, sx[i + 1], sy[i + 1], SZ0, sx[i + SC + 1], sy[i + SC + 1], SZ0, sx[i + SC], sy[i + SC], SZ0); shade = 0.62; }
+      var sx = w.sx, sy = w.sy, Z0 = w.sz, zs = [Z0, Z0 + SZD / 3, Z0 + 2 * SZD / 3, Z0 + SZD], cell = i, shade, pts2;
+      if (it.t === 3) { pts2 = pq(v, sx[i], sy[i], Z0, sx[i + 1], sy[i + 1], Z0, sx[i + SC + 1], sy[i + SC + 1], Z0, sx[i + SC], sy[i + SC], Z0); shade = 0.62; }
       else if (it.t === 4) { q = it.j; pts2 = pq(v, sx[i], sy[i], zs[q], sx[i + 1], sy[i + 1], zs[q], sx[i + 1], sy[i + 1], zs[q + 1], sx[i], sy[i], zs[q + 1]); shade = 0.78; cell = i - SC; }
       else { q = it.j; pts2 = pq(v, sx[i], sy[i], zs[q], sx[i + SC], sy[i + SC], zs[q], sx[i + SC], sy[i + SC], zs[q + 1], sx[i], sy[i], zs[q + 1]); shade = 0.45; cell = i - 1; }
       var f2 = sim ? heatQ(spongeCellE(w, cell) / SMAXS, a) : real ? grey(shade * 0.85) : grey(shade * 0.8 * a);
@@ -694,7 +728,7 @@
       if (sim && it.t !== 3) { quad(pts2, 'rgba(0,0,0,' + (it.t === 4 ? 0.12 : 0.3) + ')'); }
       if (real && it.t === 3) { // pores
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        for (q = 0; q < 2; q++) { var pu = (Math.sin(i * 7.1 + q * 3.3) + 1) / 2, pv = (Math.sin(i * 3.7 + q * 5.9) + 1) / 2; P(v, sx[i] + (sx[i + 1] - sx[i]) * pu, sy[i] + (sy[i + SC] - sy[i]) * pv, SZ0); ctx.fillRect(PXv - 1, PYv - 1, 2, 2); }
+        for (q = 0; q < 2; q++) { var pu = (Math.sin(i * 7.1 + q * 3.3) + 1) / 2, pv = (Math.sin(i * 3.7 + q * 5.9) + 1) / 2; P(v, sx[i] + (sx[i + 1] - sx[i]) * pu, sy[i] + (sy[i + SC] - sy[i]) * pv, Z0); ctx.fillRect(PXv - 1, PYv - 1, 2, 2); }
       }
       return;
     }
@@ -918,7 +952,7 @@
     var rs = w.t < simPrevT; simPrevT = w.t; // the run restarted since the last frame: the robot starts again from its start pose
     var g1 = window.KLG1 && KLG1.ensure(), fb = !g1 && !(window.KLG1 && !KLG1.failed()); // fb: no model (no WebGL2 or the files failed): the line-drawn robot
     drawFloor(v, 'sim', a);
-    if (g1) { KLG1.pose([{ key: 'sim', reset: rs, walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closedA: w.closedA, closedB: w.closedB, restA: w.gA[3] || 0, restB: w.gB[3] || 0, downA: w.downA || 0, downB: w.downB || 0, upB: w.upB || 0, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
+    if (g1) { KLG1.pose([{ key: 'sim', reset: rs, walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closedA: w.closedA, closedB: w.closedB, restA: w.gA[3] || 0, restB: w.gB[3] || 0, downA: w.downA || 0, downB: w.downB || 0, upB: w.upB || 0, lean: w.lean || 0, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
     else if (fb) drawRobotBody(v, a, w.base);
     drawTable(v, 'sim', a, true);
     drawWorld(w, v, 'sim', a);

@@ -268,10 +268,11 @@
         st.sh = (st.sh || 0) + (sh - (st.sh || 0)) * 0.12;
         st.px += (cx + st.sh - st.px) * 0.07; st.bob = (st.bob || 0) + ((st.sw ? -0.012 * Math.sin(Math.PI * Math.min(1, st.sw.s)) : 0) - (st.bob || 0)) * 0.15;
       } else st.px = r.bx;
+      st.lb = (st.lb || 0) + ((r.lean || 0) - (st.lb || 0)) * 0.08; // a lean asked for by the script (Simulate's wipe), eased in and out
       var R = rootM(st.px, r.floor + st.dy + (st.bob || 0), r.bz), mc = !st.warm ? 40 : 1;
       st.warm = true;
       for (var tr = 0; tr < mc; tr++) {
-        q.waist_pitch_joint = st.lean; q.waist_roll_joint = r.walk ? -(st.sh || 0) * 0.9 : 0; ident(G.waist.F[0]); frames(G.waist, q, 0);
+        q.waist_pitch_joint = st.lean + (st.lb || 0); q.waist_roll_joint = r.walk ? -(st.sh || 0) * 0.9 : 0; ident(G.waist.F[0]); frames(G.waist, q, 0);
         var TM = G.waist.F[G.waist.joints.length], err = 0;
         [['left', r.B, r.restB], ['right', r.A, r.restA]].forEach(function (sa) {
           var ch = G.arm[sa[0]], tg = toRoot(R, sa[1]), rw = sa[2] || 0, sd = sa[0], sg = sd === 'left' ? 1 : -1, dw = (sd === 'left' ? r.downB : r.downA) || 0, pu = (sd === 'left' ? r.upB : r.upA) || 0;
