@@ -450,7 +450,7 @@
   /* --- the camera: one oblique view, fitted to a rectangle. The same framing in Real, Reconstruct and Simulate --- */
   var VB = { x0: -1.56, x1: 1.5, y0: -0.43, y1: 1.2 }; // projected extent of the scene, in world units
   var PXv = 0, PYv = 0;
-  var VBN = { x0: VB.x0, x1: VB.x1, y0: -1.08, y1: 0.8 }; // phones: framed down to the floor, so the robot's legs end above the text under the scene
+  var VBN = { x0: VB.x0, x1: VB.x1, y0: -1.08, y1: VB.y1 }; // phones: framed down to the floor, so the robot's legs end above the text under the scene, and up to the same top as wide screens so its head is never cut
   function vb() { return W < 520 && !VB.train ? VBN : VB; }
   function fitView(R) {
     var B = vb(), S = Math.min(R.w / (B.x1 - B.x0), R.h / (B.y1 - B.y0));
