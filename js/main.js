@@ -683,7 +683,7 @@
       if (it.j === 0) { pts = pq(v, CX0 + u0 * (CX1 - CX0), v0 * CH, CZ0, CX0 + u1 * (CX1 - CX0), v0 * CH, CZ0, CX0 + u1 * (CX1 - CX0), v1 * CH, CZ0, CX0 + u0 * (CX1 - CX0), v1 * CH, CZ0); sh = 0.3; }
       else if (it.j === 1) { pts = pq(v, CX0 + u0 * (CX1 - CX0), CH, CZ0 + v0 * (CZ1 - CZ0), CX0 + u1 * (CX1 - CX0), CH, CZ0 + v0 * (CZ1 - CZ0), CX0 + u1 * (CX1 - CX0), CH, CZ0 + v1 * (CZ1 - CZ0), CX0 + u0 * (CX1 - CX0), CH, CZ0 + v1 * (CZ1 - CZ0)); sh = 0.42; }
       else { pts = pq(v, CX1, v0 * CH, CZ0 + u0 * (CZ1 - CZ0), CX1, v0 * CH, CZ0 + u1 * (CZ1 - CZ0), CX1, v1 * CH, CZ0 + u1 * (CZ1 - CZ0), CX1, v1 * CH, CZ0 + u0 * (CZ1 - CZ0)); sh = 0.2; }
-      quad(pts, real ? grey(sh) : (it.j === 1 ? '#161616' : it.j === 2 ? '#0f0f0f' : '#121212'), real ? 'rgba(0,0,0,0.25)' : null);
+      quad(pts, real ? grey(sh * 0.62) : (it.j === 1 ? '#161616' : it.j === 2 ? '#0f0f0f' : '#121212'), real ? 'rgba(0,0,0,0.25)' : null);
       if (!real) { // the crate's outline only (rigid, uncoloured)
         ctx.strokeStyle = white(0.45 * a); ctx.lineWidth = 1; ctx.beginPath();
         var e0 = it.j === 0 ? [v0 === 0, u1 === 1, v1 === 1, u0 === 0] : it.j === 1 ? [v0 === 0, u1 === 1, v1 === 1, u0 === 0] : [v0 === 0, u1 === 1, v1 === 1, u0 === 0];
@@ -713,9 +713,19 @@
       if (real) { // lit like a photo: brightness from the cell's facing
         var ax = w.cx[i3] - w.cx[i], ay = w.cy[i3] - w.cy[i], az = w.cz[i3] - w.cz[i], bx = w.cx[i2] - w.cx[i1], by = w.cy[i2] - w.cy[i1], bz = w.cz[i2] - w.cz[i1];
         var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-        fill = grey(0.3 + 0.55 * Math.abs((nx * LX + ny * LY + nz * LZ) / nl));
+        var cr0 = (i / COLS) | 0, cc0 = i % COLS, fold = 0.07 * Math.sin(cr0 * 1.9 + cc0 * 0.35) + 0.04 * Math.sin(cc0 * 2.6 - cr0 * 0.8); // soft folds
+        fill = grey(0.5 + 0.42 * Math.abs((nx * LX + ny * LY + nz * LZ) / nl) + fold); // a light cloth over the darker crate
       } else fill = white(0.78 * a);
       quad([X[i], Y[i], X[i1], Y[i1], X[i3], Y[i3], X[i2], Y[i2]], fill, real ? fill : 'rgba(0,0,0,0.4)', real ? 0.6 : 0.5);
+      if (real) { // its hem, a darker line along the cloth's four edges
+        var cr = (i / COLS) | 0, cc = i % COLS;
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 2; ctx.beginPath();
+        if (cr === 0) { ctx.moveTo(X[i], Y[i]); ctx.lineTo(X[i1], Y[i1]); }
+        if (cr === ROWS - 2) { ctx.moveTo(X[i2], Y[i2]); ctx.lineTo(X[i3], Y[i3]); }
+        if (cc === 0) { ctx.moveTo(X[i], Y[i]); ctx.lineTo(X[i2], Y[i2]); }
+        if (cc === COLS - 2) { ctx.moveTo(X[i1], Y[i1]); ctx.lineTo(X[i3], Y[i3]); }
+        ctx.stroke();
+      }
       return;
     }
     if (it.t === 3 || it.t === 4 || it.t === 5) { // sponge: front cell, top strip, right strip
@@ -876,37 +886,61 @@
     }
   }
   function realStill(w) { resetWorld(w); realKeys(); while (w.t < rStart(1) + 0.7) stepReal(w); }
-  // the hand and forearm, from the front right of the table, shaded like the rest of the footage
-  function drawHand(w, v) {
-    var g = w.gB, hx = g[0], hy = g[1] + 0.014, hz = g[2], S = v.S;
-    function cap(x0, y0, x1, y1, wd, fill, edge) { // a limb: dark outline, then the fill
-      ctx.strokeStyle = edge; ctx.lineWidth = wd * S + 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-      ctx.strokeStyle = fill; ctx.lineWidth = wd * S; ctx.stroke();
-    }
-    P(v, hx + 0.06, hy + 0.025, hz - 0.03); var wx = PXv, wy = PYv;                // wrist, behind the palm
-    P(v, hx + 0.42, hy + 0.1, hz - 0.36); var ex = PXv, ey = PYv;                  // elbow, toward the viewer and to the right
-    P(v, hx + 1.6, hy + 0.7, hz - 1.2); var sx = PXv, sy = PYv;                  // upper arm, out of the frame at the front right
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    cap(sx, sy, ex, ey, 0.15, grey(0.17), grey(0.06));                              // sleeve
-    ctx.strokeStyle = grey(0.24); ctx.lineWidth = 0.05 * S; ctx.beginPath(); ctx.moveTo(sx - 0.03 * S, sy - 0.04 * S); ctx.lineTo(ex - 0.02 * S, ey - 0.03 * S); ctx.stroke();
-    cap(ex, ey, wx, wy, 0.1, grey(0.52), grey(0.08));                               // forearm
-    ctx.strokeStyle = grey(0.64); ctx.lineWidth = 0.035 * S; ctx.beginPath(); ctx.moveTo(ex - 0.015 * S, ey - 0.03 * S); ctx.lineTo(wx - 0.01 * S, wy - 0.025 * S); ctx.stroke(); // lit top
-    // the palm flat on the sponge, four fingers reaching over to its left, the thumb down its front face
-    var pts = [[-0.06, 0, -0.06], [0.07, 0.02, -0.065], [0.075, 0.022, 0.06], [-0.06, 0, 0.065]];
+  // a person's right hand and forearm, reaching in from the front right: the palm flat on the sponge, the fingers over its top
+  // and curled down its back edge, the thumb down its front face; shaded across each part (light from the upper left) and
+  // left in the same grey as the rest of the footage
+  function limbPoly(ax, ay, bx, by, wa, wb, lo, hi, edge) { // a tapered limb in screen space, rounded at both ends, shaded across
+    var dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1e-6, nx = -dy / L, ny = dx / L;
+    if (ny > 0) { nx = -nx; ny = -ny; } // n points up the screen: the lit side
+    var ang = Math.atan2(ny, nx);
     ctx.beginPath();
-    pts.forEach(function (p, i) { P(v, hx + p[0], hy + p[1], hz + p[2]); if (i) ctx.lineTo(PXv, PYv); else ctx.moveTo(PXv, PYv); });
-    ctx.closePath(); ctx.fillStyle = grey(0.6); ctx.strokeStyle = grey(0.08); ctx.lineWidth = 2; ctx.stroke(); ctx.fill();
-    for (var f = 3; f >= 0; f--) { // back to front
-      var fz = -0.042 + f * 0.03, fl = f === 3 ? 0.06 : f === 0 ? 0.066 : 0.078;
-      P(v, hx - 0.05, hy, hz + fz); var ax = PXv, ay = PYv; P(v, hx - 0.05 - fl, hy - 0.012, hz + fz); var bx = PXv, by = PYv;
-      cap(ax, ay, bx, by, 0.032, grey(0.56 + f * 0.025), grey(0.1));
-    }
-    P(v, hx + 0.03, hy, hz - 0.06); var tx = PXv, ty = PYv; P(v, hx - 0.03, hy - 0.035, hz - 0.1);
-    cap(tx, ty, PXv, PYv, 0.032, grey(0.56), grey(0.08));                           // thumb
-    ctx.lineCap = 'butt';
+    ctx.moveTo(ax + nx * wa / 2, ay + ny * wa / 2); ctx.lineTo(bx + nx * wb / 2, by + ny * wb / 2);
+    ctx.arc(bx, by, wb / 2, ang, ang + Math.PI, dx * ny - dy * nx > 0);
+    ctx.lineTo(ax - nx * wa / 2, ay - ny * wa / 2);
+    ctx.arc(ax, ay, wa / 2, ang + Math.PI, ang, dx * ny - dy * nx > 0);
+    ctx.closePath();
+    var mx = (ax + bx) / 2, my = (ay + by) / 2, wm = Math.max(wa, wb) / 2;
+    var gr = ctx.createLinearGradient(mx + nx * wm, my + ny * wm, mx - nx * wm, my - ny * wm);
+    gr.addColorStop(0, grey(lo + (hi - lo) * 0.55)); gr.addColorStop(0.3, grey(hi)); gr.addColorStop(0.7, grey(lo + (hi - lo) * 0.45)); gr.addColorStop(1, grey(lo));
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.strokeStyle = edge || grey(0.06); ctx.lineWidth = 1.1; ctx.stroke();
   }
+  function drawHand(w, v) {
+    var HS = 1.15, g = w.gB, S = v.S * HS, top = g[1];      // HS: an adult hand, about as long as the sponge is wide
+    var ux = -0.86, uz = 0.51, lx = -uz, lz = ux;            // u: wrist to finger tips (back and to the left); l: the hand's left, toward the viewer
+    function H(du, dl, dy) { du *= HS; dl *= HS; dy *= HS; P(v, g[0] + ux * du + lx * dl, top + dy, g[2] + uz * du + lz * dl); return [PXv, PYv]; }
+    // contact shadow on the sponge and the table
+    var c0 = H(-0.01, 0, 0); ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(c0[0] + 0.012 * S, c0[1] + 0.006 * S, 0.11 * S, 0.035 * S, -0.12, 0, 6.283); ctx.fill();
+    var wr = H(-0.085, 0.005, 0.04);                          // wrist
+    P(v, g[0] + 0.33 - ux * 0.085, top + 0.14, g[2] - 0.2 - uz * 0.085); var el = [PXv, PYv];   // elbow, to the right and toward the viewer
+    P(v, g[0] + 0.8, top + 0.55, g[2] - 0.55); var sh = [PXv, PYv];                            // upper arm, out of the frame
+    limbPoly(sh[0], sh[1], el[0], el[1], 0.19 * S, 0.16 * S, 0.07, 0.28);                   // sleeve
+    limbPoly(el[0] + (sh[0] - el[0]) * 0.1, el[1] + (sh[1] - el[1]) * 0.1, el[0], el[1], 0.168 * S, 0.168 * S, 0.05, 0.22); // its cuff
+    limbPoly(el[0], el[1], wr[0], wr[1], 0.13 * S, 0.095 * S, 0.3, 0.7);                    // forearm
+    // the back of the hand: from this low camera mostly seen side on, so a rounded mound from the wrist to the knuckles
+    var hb0 = H(-0.085, 0.0, 0.045), hb1 = H(0.045, 0.0, 0.04), hs0 = H(-0.085, 0.02, 0.012), hs1 = H(0.045, 0.02, 0.008);
+    limbPoly(hs0[0], hs0[1], hs1[0], hs1[1], 0.085 * S, 0.075 * S, 0.26, 0.5);             // palm side, in shadow on the sponge
+    limbPoly(hb0[0], hb0[1], hb1[0], hb1[1], 0.095 * S, 0.085 * S, 0.36, 0.76);            // back of the hand, lit
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = Math.max(1, 0.005 * S); ctx.beginPath(); // tendons toward the knuckles
+    for (var q = 0; q < 3; q++) { var t0 = H(-0.06, -0.02 + q * 0.02, 0.07), t1 = H(0.03, -0.03 + q * 0.03, 0.062); ctx.moveTo(t0[0], t0[1]); ctx.lineTo(t1[0], t1[1]); }
+    ctx.stroke();
+    // four fingers, back (the hand's right) to front: over the sponge's top and curled down past its back edge
+    for (var f = 0; f < 4; f++) {
+      var dl = -0.052 + f * 0.034, len = f === 0 ? 0.08 : f === 3 ? 0.088 : 0.1;
+      var k0 = H(0.04 + (f === 1 || f === 2 ? 0.006 : 0), dl, 0.03), k1 = H(0.04 + len * 0.55, dl * 1.08, 0.022), k2 = H(0.04 + len, dl * 1.12, -0.02);
+      limbPoly(k1[0], k1[1], k2[0], k2[1], 0.034 * S, 0.03 * S, 0.3, 0.62);
+      limbPoly(k0[0], k0[1], k1[0], k1[1], 0.04 * S, 0.035 * S, 0.34, 0.7);
+    }
+    // the thumb: along the hand's left side and down the sponge's front face
+    var t0b = H(-0.045, 0.05, 0.035), t1b = H(0.0, 0.1, 0.012), t2b = H(0.03, 0.13, -0.035);
+    limbPoly(t0b[0], t0b[1], t1b[0], t1b[1], 0.046 * S, 0.038 * S, 0.34, 0.7);
+    limbPoly(t1b[0], t1b[1], t2b[0], t2b[1], 0.037 * S, 0.032 * S, 0.3, 0.64);
+  }
+  var RVB = { x0: -0.74, x1: 1.24, y0: -0.32, y1: 0.6 };      // Real: framed close on the part of the table where the task happens
   function drawReal(a) {
-    var v0 = fitView(sceneRect()), f = frameOf(v0);
+    var R0 = sceneRect(), RS = Math.min(R0.w / (RVB.x1 - RVB.x0), R0.h / (RVB.y1 - RVB.y0));
+    var v0 = { S: RS, ox: R0.x + (R0.w - (RVB.x1 - RVB.x0) * RS) / 2 - RVB.x0 * RS, oy: R0.y + (R0.h - (RVB.y1 - RVB.y0) * RS) / 2 + RVB.y1 * RS };
+    var f = { x: v0.ox + RVB.x0 * RS, y: v0.oy - RVB.y1 * RS, w: (RVB.x1 - RVB.x0) * RS, h: (RVB.y1 - RVB.y0) * RS };
     var v = { S: v0.S, ox: v0.ox + Math.sin(t * 1.3) * 1.5, oy: v0.oy + Math.sin(t * 0.9 + 1) * 1.2 }; // handheld
     ctx.save(); ctx.beginPath(); ctx.rect(f.x, f.y, f.w, f.h); ctx.clip();
     var gr = ctx.createLinearGradient(0, f.y, 0, f.y + f.h); gr.addColorStop(0, grey(0.2)); gr.addColorStop(1, grey(0.1));
