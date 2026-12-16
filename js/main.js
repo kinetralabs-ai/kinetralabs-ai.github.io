@@ -858,7 +858,7 @@
   function rStart(n) { return RT0 + 0.3 + n * (RSTROKE + RBACK); }
   function realKeys() {
     if (REAL_K) return REAL_K;
-    var spx = SX0 + SPW / 2, spz = SZ0 + SZD / 2, PR = SPH - 0.027, UPW = SPH + 0.075, IN = [0.95, 0.42, -0.1], K = [], n, hz;
+    var spx = SX0 + SPW / 2, spz = SZ0 + SZD / 2, PR = SPH - 0.027, UPW = SPH + 0.075, IN = HANDV ? [1.62, 0.3, -0.32] : [0.95, 0.42, -0.1], K = [], n, hz;
     function KA(tt, p, gl) { return [tt, p[0], p[1], p[2], 0, gl ? 1 : 0]; }
     K.push(KA(0, IN), KA(0.4, IN), KA(1.0, [spx, SPH + 0.06, spz]), KA(1.3, [spx, SPH, spz]), KA(1.55, [spx, SPH, spz]), KA(RT0, [WXS, UPW, WLZ[0] + SZD / 2]));
     for (n = 0; n < 3; n++) {
@@ -936,6 +936,264 @@
     limbPoly(t0b[0], t0b[1], t1b[0], t1b[1], 0.046 * S, 0.038 * S, 0.34, 0.7);
     limbPoly(t1b[0], t1b[1], t2b[0], t2b[1], 0.037 * S, 0.032 * S, 0.3, 0.64);
   }
+  /* --- review drafts of the person's hand (?hand=a|b|c); without the query the hand above is drawn ---
+     a: a drawn hand, the palm on the sponge and the fingers over its far edge; b: the hand as tracked points and a thin
+     skeleton (motion capture); c: a soft, out-of-focus dark silhouette of the hand and forearm. All three share one pose. */
+  var HANDV = (location.search.match(/[?&]hand=([abc])\b/) || [])[1] || '';
+  var HK = 1.4 * 1.3;                                          // hand units: metres in this canvas, an adult hand
+  // fingers: index, middle, ring, little; knuckle (along the hand, toward the thumb) in metres from the palm's centre,
+  // bone lengths (proximal, middle, distal), width at the root, and splay (radians toward the thumb)
+  var FING = [
+    { du: 0.046, dl: 0.026, L: [0.039, 0.023, 0.019], wd: 0.0185, a: 0.1 },
+    { du: 0.05, dl: 0.004, L: [0.044, 0.027, 0.02], wd: 0.019, a: 0.02 },
+    { du: 0.047, dl: -0.016, L: [0.041, 0.026, 0.02], wd: 0.0178, a: -0.07 },
+    { du: 0.039, dl: -0.033, L: [0.032, 0.019, 0.017], wd: 0.0158, a: -0.17 }
+  ];
+  var HPOSE = { f: [[], [], [], []], cut: [-1, -1, -1, -1], th: [], wr: null, el: null, sh: null, gp: 0 };
+  function handPose(w) {
+    var g = w.gB, top = g[1], ux = -0.96, uz = 0.28, lx = -uz, lz = ux, k = HK, f, s, j, DU0 = -0.034;
+    var ex = w.sx[TOP], sTop = w.sy[TOP + 4], scx = (w.sx[TOP] + w.sx[TOP + SC - 1]) / 2, scz = w.sz + SZD / 2;
+    var d = Math.hypot(g[0] - scx, g[1] - sTop, g[2] - scz), gp = 1 - sm((d - 0.012) / 0.1); // 1: on the sponge, 0: in the air
+    HPOSE.gp = gp;
+    function L(du, dl, dy) { du += DU0; return [g[0] + (ux * du + lx * dl) * k, top + dy * k, g[2] + (uz * du + lz * dl) * k]; } // the palm a little behind the sponge's centre, so the fingers reach its left edge
+    function mix(p, q, e) { return [p[0] + (q[0] - p[0]) * e, p[1] + (q[1] - p[1]) * e, p[2] + (q[2] - p[2]) * e]; }
+    for (f = 0; f < 4; f++) {
+      var F = FING[f], r = F.wd / 2 * k, ca = Math.cos(F.a), sa = Math.sin(F.a), dx = (ux * ca + lx * sa), dz = (uz * ca + lz * sa);
+      var m = L(F.du, F.dl, 0.013), on = [m], air = [m], p = m, py = m[1], down = false;
+      for (s = 0; s < 3; s++) { // on the sponge: along its top, then over the left edge and down its far face
+        var len = F.L[s] * k, de = (p[0] - ex) / -dx; // how far along the finger the edge still is
+        if (!down && de >= len) { py = Math.max(top + r, p[1] - len * 0.35); p = [p[0] + dx * len, py, p[2] + dz * len]; }
+        else if (!down) { var h = Math.max(0, de) + r * 0.9, dd = Math.sqrt(Math.max(0, len * len - h * h)); p = [p[0] + dx * h, Math.min(top + r * 0.6, p[1]) - dd, p[2] + dz * h]; down = true; }
+        else p = [p[0] - dx * len * 0.12, p[1] - len * 0.99, p[2] - dz * len * 0.12];
+        on.push(p);
+      }
+      var th = 0, q = m;
+      for (s = 0; s < 3; s++) { th += [0.22, 0.32, 0.26][s]; /* relaxed, a little curled */ var l2 = F.L[s] * k; q = [q[0] + dx * l2 * Math.cos(th), q[1] - l2 * Math.sin(th), q[2] + dz * l2 * Math.cos(th)]; air.push(q); }
+      var out = HPOSE.f[f]; out.length = 0;
+      for (j = 0; j < 4; j++) out.push(mix(air[j], on[j], gp));
+      HPOSE.cut[f] = -1; // where the finger goes over the edge: the part after it is behind the sponge
+      if (gp > 0.5) for (j = 0; j < 3; j++) if (out[j][0] > ex && out[j + 1][0] <= ex) {
+        var e2 = (out[j][0] - ex) / (out[j][0] - out[j + 1][0]), K = mix(out[j], out[j + 1], e2); K[1] = Math.max(K[1], top + r * 0.6);
+        out.splice(j + 1, 0, K); HPOSE.cut[f] = j + 1; break;
+      }
+    }
+    var tOn = [L(-0.034, 0.024, 0.017), L(-0.01, 0.044, 0.0125), L(0.012, 0.055, 0.0105), L(0.029, 0.059, 0.0095)];
+    var tAir = [tOn[0], L(-0.006, 0.044, 0.004), L(0.014, 0.054, -0.012), L(0.03, 0.056, -0.028)];
+    HPOSE.th.length = 0; for (j = 0; j < 4; j++) HPOSE.th.push(mix(tAir[j], tOn[j], gp));
+    HPOSE.wr = L(-0.05, -0.004, 0.02);
+    var fa = 0.25 * k, ce = Math.cos(0.3), se = Math.sin(0.3);   // the forearm rises toward the person, out to the front right
+    HPOSE.el = [HPOSE.wr[0] - ux * fa * ce, HPOSE.wr[1] + fa * se, HPOSE.wr[2] - uz * fa * ce];
+    HPOSE.sh = [HPOSE.el[0] + 0.3, HPOSE.el[1] + 0.5, HPOSE.el[2] - 0.4];
+    HPOSE.palm = [L(-0.06, 0.024, 0.036), L(-0.02, 0.04, 0.03), L(0.02, 0.038, 0.0221), L(0.046, 0.035, 0.0182), L(0.052, 0.026, 0.026),
+      L(0.056, 0.004, 0.0273), L(0.052, -0.016, 0.026), L(0.044, -0.033, 0.0234), L(0.036, -0.042, 0.0156), L(0.0, -0.043, 0.0156),
+      L(-0.035, -0.036, 0.026), L(-0.06, -0.027, 0.036)];
+    HPOSE.L = L;
+    return HPOSE;
+  }
+  function scr(v, p) { P(v, p[0], p[1], p[2]); return [PXv, PYv]; }
+  function chaikin(pts, wd, closed, it) { // smooth a polyline (and its widths) by corner cutting
+    for (var n = 0; n < it; n++) {
+      var np = [], nw = [], m = pts.length, i;
+      if (!closed) { np.push(pts[0]); nw.push(wd ? wd[0] : 0); }
+      for (i = 0; i < (closed ? m : m - 1); i++) {
+        var a = pts[i], b = pts[(i + 1) % m], wa = wd ? wd[i] : 0, wb = wd ? wd[(i + 1) % m] : 0;
+        np.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+        nw.push(wa * 0.75 + wb * 0.25, wa * 0.25 + wb * 0.75);
+      }
+      if (!closed) { np.push(pts[m - 1]); nw.push(wd ? wd[m - 1] : 0); }
+      pts = np; if (wd) wd = nw;
+    }
+    return { p: pts, w: wd };
+  }
+  function tubePath(c, pts, wd, capA, capB) { // a smooth tube along screen points with diameters wd, rounded at the ends
+    var s = chaikin(pts, wd, false, 2), P2 = s.p, D = s.w, n = P2.length, Lf = [], Rt = [], i;
+    for (i = 0; i < n; i++) {
+      var a = P2[Math.max(0, i - 1)], b = P2[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      var nx = -dy / l, ny = dx / l; Lf.push([P2[i][0] + nx * D[i] / 2, P2[i][1] + ny * D[i] / 2]); Rt.push([P2[i][0] - nx * D[i] / 2, P2[i][1] - ny * D[i] / 2]);
+    }
+    var e = P2[n - 1], ea = Math.atan2(Lf[n - 1][1] - e[1], Lf[n - 1][0] - e[0]), s0 = P2[0], sa0 = Math.atan2(Rt[0][1] - s0[1], Rt[0][0] - s0[0]);
+    c.beginPath(); c.moveTo(Lf[0][0], Lf[0][1]);
+    for (i = 1; i < n; i++) c.lineTo(Lf[i][0], Lf[i][1]);
+    if (capB) c.arc(e[0], e[1], D[n - 1] / 2, ea, ea + Math.PI, true); else c.lineTo(Rt[n - 1][0], Rt[n - 1][1]);
+    for (i = n - 2; i >= 0; i--) c.lineTo(Rt[i][0], Rt[i][1]);
+    if (capA) c.arc(s0[0], s0[1], D[0] / 2, sa0, sa0 + Math.PI, true);
+    c.closePath();
+    return { L: Lf, R: Rt, n: n };
+  }
+  function shadeAcross(c, a, b, wdt, lo, hi) { // a gradient across a limb from a to b (screen): lit on its upper side
+    var dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+    if (ny > 0) { nx = -nx; ny = -ny; }
+    var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, gr = c.createLinearGradient(mx + nx * wdt / 2, my + ny * wdt / 2, mx - nx * wdt / 2, my - ny * wdt / 2);
+    gr.addColorStop(0, grey(lo + (hi - lo) * 0.7)); gr.addColorStop(0.28, grey(hi)); gr.addColorStop(0.75, grey(lo + (hi - lo) * 0.4)); gr.addColorStop(1, grey(lo));
+    return gr;
+  }
+  function fingerPts(v, f, part) { // part 0: behind the sponge (after the edge), 1: in view, 2: the whole finger
+    var J = HPOSE.f[f], c = HPOSE.cut[f], a = part === 0 ? c : 0, b = part === 1 && c >= 0 ? c : J.length - 1, out = [], wds = [], F = FING[f], i;
+    if (part === 0 && c < 0) return null;
+    var wf = [1, 0.96, 0.86, 0.74], S = v.S * HK;
+    for (i = a; i <= b; i++) {
+      out.push(scr(v, J[i]));
+      var jj = c >= 0 && i >= c ? i - 1 + (i === c ? 0.5 : 0) : i; // joint index along the bones, with the edge point between two
+      var u = Math.min(3, jj), lo = Math.floor(u), fr = u - lo, wv = wf[lo] + (wf[Math.min(3, lo + 1)] - wf[lo]) * fr;
+      wds.push(F.wd * wv * S);
+    }
+    return { p: out, w: wds };
+  }
+  function armPts(v) { return { wr: scr(v, HPOSE.wr), el: scr(v, HPOSE.el), sh: scr(v, HPOSE.sh) }; }
+  function tableShadow(v, a) { // the arm's soft shadow on the table, to the front right of the hand
+    var A = armPts(v), g = realW.gB, ground = scr(v, [g[0] + 0.12, 0, g[2] - 0.12]), el = scr(v, [HPOSE.el[0] + 0.25, 0, HPOSE.el[2] - 0.2]);
+    var cx = (ground[0] + el[0]) / 2, cy = (ground[1] + el[1]) / 2, rr = Math.hypot(el[0] - ground[0], el[1] - ground[1]) / 2 + 10;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(el[1] - ground[1], el[0] - ground[0])); ctx.scale(1, 0.18);
+    var gr = ctx.createRadialGradient(0, 0, 0, 0, 0, rr); gr.addColorStop(0, 'rgba(0,0,0,' + 0.3 * a + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, rr, 0, 6.283); ctx.fill(); ctx.restore();
+    void A;
+  }
+  function contactShadow(v, a) { // under the palm, on the sponge's top
+    var c = scr(v, HPOSE.L(0.0, -0.004, 0)), S = v.S * HK, rx = 0.07 * S, k2 = 0.35 + 0.65 * HPOSE.gp;
+    ctx.save(); ctx.translate(c[0] + 0.01 * S, c[1] + 0.004 * S); ctx.scale(1, 0.42);
+    var gr = ctx.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx * 1.15); gr.addColorStop(0, 'rgba(0,0,0,' + 0.42 * k2 * a + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, rx * 1.15, 0, 6.283); ctx.fill(); ctx.restore();
+  }
+  var SKIN = { lo: 0.3, hi: 0.74 }, OUTL = 'rgba(0,0,0,0.55)';
+  function drawArmA(c, v, sil) {
+    var A = armPts(v), S = v.S * HK, cuff = [A.wr[0] + (A.el[0] - A.wr[0]) * 0.62, A.wr[1] + (A.el[1] - A.wr[1]) * 0.62];
+    tubePath(c, [A.wr, cuff], [0.04 * S, 0.056 * S], true, false);              // forearm, bare
+    c.fillStyle = sil ? '#000' : shadeAcross(c, A.wr, cuff, 0.064 * S, SKIN.lo - 0.04, SKIN.hi - 0.06); c.fill();
+    if (!sil) { c.strokeStyle = OUTL; c.lineWidth = 0.9; c.beginPath(); var t = tubePath(c, [A.wr, cuff], [0.04 * S, 0.056 * S], true, false); c.beginPath();
+      c.moveTo(t.L[0][0], t.L[0][1]); for (var i = 1; i < t.n; i++) c.lineTo(t.L[i][0], t.L[i][1]); c.moveTo(t.R[0][0], t.R[0][1]); for (i = 1; i < t.n; i++) c.lineTo(t.R[i][0], t.R[i][1]); c.stroke(); }
+    var el2 = [A.el[0] + (A.sh[0] - A.el[0]) * 0.02, A.el[1] + (A.sh[1] - A.el[1]) * 0.02];
+    tubePath(c, [cuff, el2, A.sh], [0.084 * S, 0.092 * S, 0.1 * S], false, false);   // the sleeve, pushed up to mid forearm
+    c.fillStyle = sil ? '#000' : shadeAcross(c, cuff, el2, 0.092 * S, 0.09, 0.3); c.fill();
+    var ang = Math.atan2(el2[1] - cuff[1], el2[0] - cuff[0]);
+    c.save(); c.translate(cuff[0], cuff[1]); c.rotate(ang); c.beginPath(); c.ellipse(0, 0, 0.022 * S, 0.042 * S, 0, 0, 6.283); c.restore(); // its hem, an open end round the arm
+    c.fillStyle = sil ? '#000' : grey(0.2); c.fill();
+    if (!sil) { c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 1; c.stroke(); }
+  }
+  function palmPath(c, v) {
+    var pts = HPOSE.palm.map(function (p) { return scr(v, p); }), s = chaikin(pts, null, true, 3).p;
+    c.beginPath(); c.moveTo(s[0][0], s[0][1]); for (var i = 1; i < s.length; i++) c.lineTo(s[i][0], s[i][1]); c.closePath();
+    return pts;
+  }
+  function drawFingerA(c, v, f, part, sil) {
+    var fp = fingerPts(v, f, part); if (!fp || fp.p.length < 2) return;
+    var t = tubePath(c, fp.p, fp.w, true, true); // rounded where it goes over the edge: the knuckle
+    if (sil) { c.fillStyle = '#000'; c.fill(); return; }
+    var hid = part === 0, a = fp.p[0], b = fp.p[fp.p.length - 1];
+    c.fillStyle = shadeAcross(c, a, b, fp.w[0], hid ? 0.18 : SKIN.lo, hid ? 0.4 : SKIN.hi - (f === 3 ? 0.05 : 0)); c.fill();
+    c.strokeStyle = OUTL; c.lineWidth = 0.9; c.beginPath(); // sides and tip; the root runs into the back of the hand
+    var i, n = t.n; c.moveTo(t.L[0][0], t.L[0][1]); for (i = 1; i < n; i++) c.lineTo(t.L[i][0], t.L[i][1]);
+    { var e = fp.p[fp.p.length - 1]; c.arc(e[0], e[1], fp.w[fp.w.length - 1] / 2, Math.atan2(t.L[n - 1][1] - e[1], t.L[n - 1][0] - e[0]), Math.atan2(t.R[n - 1][1] - e[1], t.R[n - 1][0] - e[0]), true); }
+    for (i = n - 2; i >= 0; i--) c.lineTo(t.R[i][0], t.R[i][1]); c.stroke();
+    if (hid) return;
+    // joints: a soft light on each knuckle, a crease across each finger joint
+    var J = HPOSE.f[f], S = v.S * HK, jn = HPOSE.cut[f] >= 0 ? HPOSE.cut[f] : J.length - 1;
+    for (i = 1; i < Math.min(3, jn + 1); i++) {
+      var p = scr(v, J[i]), pr = scr(v, J[i - 1]), dx = p[0] - pr[0], dy = p[1] - pr[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, hw = FING[f].wd * S * 0.32;
+      c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = Math.max(0.6, 0.002 * S); c.beginPath();
+      c.moveTo(p[0] + nx * hw - dx / l * 1.2, p[1] + ny * hw - dy / l * 1.2); c.quadraticCurveTo(p[0] + dx / l * 1.5, p[1] + dy / l * 1.5, p[0] - nx * hw - dx / l * 1.2, p[1] - ny * hw - dy / l * 1.2); c.stroke();
+    }
+    if (HPOSE.cut[f] < 0) { // the tip in view: its nail
+      var tp = scr(v, J[J.length - 1]), tq = scr(v, J[J.length - 2]), ang = Math.atan2(tp[1] - tq[1], tp[0] - tq[0]), nw = FING[f].wd * S * 0.5;
+      c.save(); c.translate(tp[0] - Math.cos(ang) * nw * 0.55, tp[1] - Math.sin(ang) * nw * 0.55 - nw * 0.12); c.rotate(ang);
+      c.fillStyle = 'rgba(255,255,255,0.18)'; c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(0, 0, nw * 0.62, nw * 0.42, 0, 0, 6.283); c.fill(); c.stroke(); c.restore();
+    }
+  }
+  function drawThumbA(c, v, sil) {
+    var T = HPOSE.th, S = v.S * HK, pts = T.map(function (p) { return scr(v, p); }), wds = [0.026 * S, 0.02 * S, 0.0175 * S, 0.015 * S];
+    var t = tubePath(c, pts, wds, false, true);
+    if (sil) { c.fillStyle = '#000'; c.fill(); return; }
+    c.fillStyle = shadeAcross(c, pts[0], pts[3], wds[1], SKIN.lo + 0.02, SKIN.hi + 0.04); c.fill();
+    c.strokeStyle = OUTL; c.lineWidth = 0.9; c.beginPath(); var i, n = t.n; c.moveTo(t.L[2][0], t.L[2][1]); for (i = 3; i < n; i++) c.lineTo(t.L[i][0], t.L[i][1]);
+    var e = pts[3]; c.arc(e[0], e[1], wds[3] / 2, Math.atan2(t.L[n - 1][1] - e[1], t.L[n - 1][0] - e[0]), Math.atan2(t.R[n - 1][1] - e[1], t.R[n - 1][0] - e[0]), true);
+    for (i = n - 2; i >= 2; i--) c.lineTo(t.R[i][0], t.R[i][1]); c.stroke();
+    var ang = Math.atan2(pts[3][1] - pts[2][1], pts[3][0] - pts[2][0]), nw = wds[3] * 0.55; // its nail
+    c.save(); c.translate(e[0] - Math.cos(ang) * nw * 0.6, e[1] - Math.sin(ang) * nw * 0.6 - nw * 0.15); c.rotate(ang);
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(0, 0, nw * 0.6, nw * 0.42, 0, 0, 6.283); c.fill(); c.stroke(); c.restore();
+  }
+  function hull(P2) { // convex hull (monotone chain) of screen points
+    P2 = P2.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    function cr(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    var lo = [], up = [], i;
+    for (i = 0; i < P2.length; i++) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], P2[i]) <= 0) lo.pop(); lo.push(P2[i]); }
+    for (i = P2.length - 1; i >= 0; i--) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], P2[i]) <= 0) up.pop(); up.push(P2[i]); }
+    lo.pop(); up.pop(); return lo.concat(up);
+  }
+  function drawPalmA(c, v, sil) { // the hand's body seen from the front, low: the back of the hand over its thumb-side edge, one rounded mass
+    var S = v.S * HK, i, top = HPOSE.palm.map(function (p) { return scr(v, p); }), all = chaikin(top, null, true, 2).p.slice();
+    HPOSE.palm.forEach(function (p) { all.push(scr(v, [p[0], Math.max(realW.gB[1] + 0.003, p[1] - 0.026 * HK), p[2]])); });
+    var wr = scr(v, HPOSE.wr), rw = 0.02 * S;
+    for (i = 0; i < 12; i++) all.push([wr[0] + Math.cos(i * 0.5236) * rw, wr[1] + Math.sin(i * 0.5236) * rw]); // the wrist, as wide as the forearm there
+    var h = chaikin(hull(all), null, true, 2).p, n = h.length, y0 = 1e9, y1 = -1e9;
+    c.beginPath(); c.moveTo(h[0][0], h[0][1]); for (i = 1; i < n; i++) c.lineTo(h[i][0], h[i][1]); c.closePath();
+    if (sil) { c.fillStyle = '#000'; c.fill(); return; }
+    for (i = 0; i < n; i++) { y0 = Math.min(y0, h[i][1]); y1 = Math.max(y1, h[i][1]); }
+    var gr = c.createLinearGradient(0, y0, 0, y1); var lo = SKIN.lo - 0.04, hi = SKIN.hi - 0.06; gr.addColorStop(0, grey(lo + (hi - lo) * 0.7)); gr.addColorStop(0.28, grey(hi)); gr.addColorStop(0.75, grey(lo + (hi - lo) * 0.4)); gr.addColorStop(1, grey(lo)); // as across the forearm
+    c.fillStyle = gr; c.fill();
+    var ctr = scr(v, HPOSE.L(0.01, 0.0, 0.034)), rg = c.createRadialGradient(ctr[0], ctr[1], 0, ctr[0], ctr[1], 0.05 * S); // the lit back of the hand
+    rg.addColorStop(0, 'rgba(255,255,255,0.14)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = rg; c.fill();
+    c.strokeStyle = OUTL; c.lineWidth = 0.9; c.beginPath(); var pen = false; // outline, but not where it runs on into the forearm
+    for (i = 0; i <= n; i++) { var q = h[i % n], far = Math.hypot(q[0] - wr[0], q[1] - wr[1]) > rw * 1.25; if (far) { if (pen) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); } pen = far; }
+    c.stroke();
+  }
+
+  function drawHandA(v, pass) {
+    if (pass === 0) { tableShadow(v, 1); for (var f = 0; f < 4; f++) drawFingerA(ctx, v, f, 0); return; }
+    contactShadow(v, 1);
+    for (f = 3; f >= 0; f--) drawFingerA(ctx, v, f, 1); // the fingers, then the back of the hand over their roots (the knuckles)
+    drawArmA(ctx, v);
+    drawPalmA(ctx, v);                                  // the back of the hand runs on into the forearm at the wrist
+    drawThumbA(ctx, v);
+  }
+  // b: motion capture. The tracked points of the hand (21, as hand trackers give them) and the arm, joined by a thin skeleton
+  var TRAIL = [];
+  function drawHandB(v, pass) {
+    if (pass === 0) return;
+    contactShadow(v, 0.8);
+    drawSil(v, 0.4);                                    // the filmed hand, faint, under what the tracker finds on it
+    var S = v.S * HK, lw = Math.max(1.1, 0.003 * S), rr = Math.max(2, 0.005 * S), i, f;
+    var R = realKeys(), tmp = [0, 0, 0], tr = []; // the wrist's path over the last half second
+    for (i = 1; i <= 14; i++) { var tt = realW.t - i * 0.04; if (tt < 0) break; track(R.K, tt, tmp, 0); tr.push(scr(v, [tmp[0] + (HPOSE.wr[0] - realW.gB[0]), tmp[1] + (HPOSE.wr[1] - realW.gB[1]), tmp[2] + (HPOSE.wr[2] - realW.gB[2])])); }
+    for (i = 0; i < tr.length; i++) { ctx.fillStyle = white(0.5 * (1 - i / tr.length)); ctx.beginPath(); ctx.arc(tr[i][0], tr[i][1], rr * 0.45, 0, 6.283); ctx.fill(); }
+    var wr = scr(v, HPOSE.wr), el = scr(v, HPOSE.el), sh = scr(v, HPOSE.sh), th = HPOSE.th.map(function (p) { return scr(v, p); });
+    var fj = [0, 1, 2, 3].map(function (f) { var J = HPOSE.f[f], c = HPOSE.cut[f]; return J.filter(function (_, j) { return j !== c || c < 0; }).map(function (p) { return scr(v, p); }); });
+    var hidF = [0, 1, 2, 3].map(function (f) { return HPOSE.cut[f]; }); // joints after this index are behind the sponge
+    ctx.lineCap = 'round';
+    function bone(a, b, al) { ctx.strokeStyle = white(al); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    ctx.lineWidth = lw * 0.9; ctx.setLineDash([4, 4]); bone(sh, el, 0.45); bone(el, wr, 0.6); ctx.setLineDash([]);
+    ctx.lineWidth = lw;
+    bone(wr, th[0], 0.85); for (i = 0; i < 3; i++) bone(th[i], th[i + 1], 0.85);
+    for (f = 0; f < 4; f++) { if (f === 0 || f === 3) bone(wr, fj[f][0], 0.85); for (i = 0; i < 3; i++) bone(fj[f][i], fj[f][i + 1], hidF[f] >= 0 && i + 1 >= hidF[f] ? 0.45 : 0.85); }
+    for (f = 0; f < 3; f++) bone(fj[f][0], fj[f + 1][0], 0.85);
+    bone(th[0], fj[0][0], 0.5);
+    function pt(p, r, hid) { ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.283); if (hid) { ctx.strokeStyle = white(0.65); ctx.lineWidth = 1; ctx.stroke(); } else { ctx.fillStyle = white(0.95); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 1; ctx.stroke(); } }
+    pt(el, rr * 1.2); pt(wr, rr * 1.35);
+    for (i = 0; i < 4; i++) pt(th[i], rr);
+    for (f = 0; f < 4; f++) for (i = 0; i < 4; i++) pt(fj[f][i], rr, hidF[f] >= 0 && i >= hidF[f]);
+    ctx.fillStyle = white(0.8); ctx.font = '500 ' + Math.max(9, Math.min(11, 0.03 * S)) + 'px ' + FONT; ctx.textAlign = 'right';
+    ctx.fillText('right hand · 21 points tracked', wr[0], wr[1] - 0.07 * S); // above the hand, in view the whole time
+  }
+  // c: a soft silhouette, as if out of focus: the hand and forearm in one dark shape, blurred
+  var silCv = null;
+  function drawHandC(v, pass) {
+    if (pass === 0) { tableShadow(v, 0.8); return; }
+    contactShadow(v, 0.9);
+    drawSil(v, 1);
+  }
+  function drawSil(v, al) {
+    if (!silCv) silCv = document.createElement('canvas');
+    if (silCv.width !== canvas.width || silCv.height !== canvas.height) { silCv.width = canvas.width; silCv.height = canvas.height; }
+    var c = silCv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, silCv.width, silCv.height); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawPalmA(c, v, true); drawArmA(c, v, true); for (var f = 3; f >= 0; f--) drawFingerA(c, v, f, 1, true); drawThumbA(c, v, true);
+    var bl = Math.max(1.5, 0.0055 * v.S * HK) * dpr, OFF = silCv.width + 200, sh = Math.max(1, 0.004 * v.S * HK) * dpr;
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.shadowBlur = bl * 1.2; ctx.shadowColor = 'rgba(150,150,150,' + 0.75 * al + ')'; ctx.shadowOffsetX = OFF - sh * 0.6; ctx.shadowOffsetY = -sh; ctx.drawImage(silCv, -OFF, 0); // light on its upper side
+    ctx.shadowBlur = bl; ctx.shadowColor = 'rgba(20,20,20,' + 0.93 * al + ')'; ctx.shadowOffsetX = OFF; ctx.shadowOffsetY = sh * 0.3; ctx.drawImage(silCv, -OFF, 0);
+    ctx.restore();
+  }
+  function drawHandV(w, v, pass) {
+    if (pass === 0) handPose(w);
+    if (HANDV === 'a') drawHandA(v, pass); else if (HANDV === 'b') drawHandB(v, pass); else drawHandC(v, pass);
+  }
   var RVB = { x0: -0.74, x1: 1.24, y0: -0.32, y1: 0.6 };      // Real: framed close on the part of the table where the task happens
   function drawReal(a) {
     var R0 = sceneRect(), RS = Math.min(R0.w / (RVB.x1 - RVB.x0), R0.h / (RVB.y1 - RVB.y0));
@@ -946,8 +1204,9 @@
     var gr = ctx.createLinearGradient(0, f.y, 0, f.y + f.h); gr.addColorStop(0, grey(0.2)); gr.addColorStop(1, grey(0.1));
     ctx.fillStyle = gr; ctx.fillRect(f.x, f.y, f.w, f.h);
     drawTable(v, 'real', 1);
+    if (HANDV) drawHandV(realW, v, 0); // review drafts: what of the hand is behind the sponge, and its shadow on the table
     drawWorld(realW, v, 'real', 1);
-    drawHand(realW, v);
+    if (HANDV) drawHandV(realW, v, 1); else drawHand(realW, v);
     ctx.fillStyle = ctx.createPattern(grain(), 'repeat'); ctx.fillRect(f.x, f.y, f.w, f.h);
     var vg = ctx.createRadialGradient(f.x + f.w / 2, f.y + f.h / 2, f.h * 0.3, f.x + f.w / 2, f.y + f.h / 2, f.w * 0.65);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = vg; ctx.fillRect(f.x, f.y, f.w, f.h);
@@ -1170,7 +1429,7 @@
   }
   function drawStatic() {
     if (!W) return;
-    if (stage === 0) realStill(realW); // still frame: the hand part-way through the second stroke
+    if (stage === 0) { if (CAPT >= 0) capReal(CAPT); else realStill(realW); } // still frame: the hand part-way through the second stroke
     else if (stage === 2) { // still frame: part-way through the wipe
       resetWorld(simW);
       for (var s = 0; s < 640; s++) stepSim(simW);
@@ -1196,9 +1455,12 @@
   }
   if (window.KLG1) KLG1.onReady(function () { if (reduce || !running) drawStatic(); }); // still frames redraw once the robot model has loaded
   var last = 0, raf = 0;
+  var CAP = /[?&]cap\b/.test(location.search), CAPT = -1; // review capture: window.__klReal(time) renders the Real stage at that moment
+  function capReal(time) { resetWorld(realW); realKeys(); while (realW.t + 1 / 60 <= time) stepReal(realW); t = time; }
+  if (CAP) window.__klReal = function (time) { CAPT = time; setStage(0); capReal(time); stageT = 10; draw(); return realKeys().end; };
   function frame(now) {
     raf = 0;
-    if (!visible || document.hidden) { running = false; return; }
+    if (CAP || !visible || document.hidden) { running = false; return; }
     last = now;
     update(1 / 60); draw();
     raf = requestAnimationFrame(frame);
