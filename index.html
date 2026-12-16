@@ -67,6 +67,7 @@
         <a class="nav-wide" href="#platform">Platform</a>
         <a class="nav-minor" href="#example">Example</a>
         <a href="#applications">Applications</a>
+        <a href="#use">How you use it</a>
         <a href="#team">Team</a>
         <a href="#contact">Contact</a>
         <a class="btn nav-mail" href="mailto:contact@kinetralabs.ai">Email Kinetra Labs</a>
@@ -99,8 +100,8 @@
         </div>
       </div>
       <div class="wrap hero-content">
-        <h1>Simulations that move like the real world, built from ordinary video.</h1>
-        <p class="hero-sub">Robots need far more physical experience than the real world can safely give them. Kinetra Labs turns video of real scenes into physics-accurate digital twins where robots can learn, be tested and predict what happens next.</p>
+        <h1>Others capture how you move. We capture what the motion does to the world.</h1>
+        <p class="hero-sub">Motion, objects and environment are captured together and computed with physics into a digital twin.</p>
         <p class="hero-sub ko" lang="ko">물리 법칙이 살아 숨 쉬는 고신뢰 디지털 트윈을 만듭니다.</p>
         <div class="cta">
           <a class="btn" href="#platform">See how it works</a>
@@ -276,6 +277,29 @@
           <p class="lead">For robots to do useful tasks, they have to handle objects, and whether that works comes down to contact, friction and force.</p>
         </div>
 
+        <div class="contrast" role="group" aria-label="Motion-only data compared with motion and interaction">
+          <div class="contrast-col">
+            <p class="contrast-k">Motion only</p>
+            <h3>How the hand or the robot moved</h3>
+            <p class="contrast-src">Motion capture, teleoperation, video</p>
+            <ul class="contrast-list">
+              <li>The path of the body</li>
+              <li>Joint angles and timing</li>
+            </ul>
+          </div>
+          <div class="contrast-col contrast-on">
+            <p class="contrast-k">Motion + interaction <span>Kinetra Labs</span></p>
+            <h3>What the motion did to the objects and the scene</h3>
+            <p class="contrast-src">Motion, objects and environment, captured together</p>
+            <ul class="contrast-list">
+              <li><b>Contact</b> where and when the hand meets the object</li>
+              <li><b>Force</b> how hard it grips and presses</li>
+              <li><b>Deformation</b> how soft things squash, bend and fold</li>
+              <li><b>Scene change</b> where everything ends up afterwards</li>
+            </ul>
+          </div>
+        </div>
+
         <p class="problem-body">These are hard to observe directly, and they keep changing. So better perception and language models do not turn straight into better manipulation.</p>
         <p class="problem-pull">That is the real bottleneck: <strong>physics-aware manipulation</strong>, and the software for it is not ready yet.</p>
 
@@ -366,7 +390,7 @@
       <div class="wrap">
         <div class="band-head">
           <h2>From a video of the real world to a simulation you can touch.</h2>
-          <p class="lead">One tabletop, followed through four stages: filmed, reconstructed, simulated, then used to train a two-arm robot. Scroll through them; in the simulation stage you can push the objects around.</p>
+          <p class="lead">One tabletop, followed through four stages: a person filmed doing the task on it, then reconstructed, simulated and used to train a two-arm robot. Scroll through them; in the simulation stage you can push the objects around.</p>
         </div>
         <div class="pipe">
           <div class="pipe-stage">
@@ -391,22 +415,22 @@
             <li class="step" data-stage="0">
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">1</span>Real</button>
-                <h3>Film one real scene</h3>
-                <p>Start from an ordinary handheld video of a real space. Here it is one tabletop: a cloth draped over a crate, a soft sponge and a few loose beads.</p>
+                <h3>Film a person doing the task</h3>
+                <p>Start from an ordinary handheld video of someone doing the task on a real tabletop: a cloth draped over a crate, a soft sponge and a few loose beads. A hand takes the sponge and wipes the beads off the table. The hand's motion and how the objects respond, the sponge squashing and the beads rolling away, are filmed together.</p>
               </div>
             </li>
             <li class="step" data-stage="1">
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">2</span>Reconstruct</button>
                 <h3>SLAM and Gaussian splatting</h3>
-                <p>SLAM recovers the camera path and the geometry of that same tabletop from the video. Gaussian splatting fills the points in to a 3D scene that looks like the footage, and each object is separated out with a physical model, so the scene knows how its parts move, not only how they look.</p>
+                <p>SLAM recovers the camera path and the geometry of that same tabletop from the video, along with the path of the hand through it. Gaussian splatting fills the points in to a 3D scene that looks like the footage, and each object is separated out with a physical model, so the scene knows how its parts move, not only how they look.</p>
               </div>
             </li>
             <li class="step" data-stage="2">
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">3</span>Simulate</button>
                 <h3>Touch the same objects</h3>
-                <p>The same tabletop, now physical and run as one sequence: the robot lifts the cloth off the crate and lays it beside it, then picks up the sponge, which squashes in its grip, and wipes the beads off the table. The colour on the cloth and the sponge is their strain, computed live.</p>
+                <p>The same tabletop, now physical and run as one sequence: the robot lifts the cloth off the crate and lays it beside it, then picks up the sponge, which squashes in its grip, and wipes the beads off the table along the same strokes the hand made. The colour on the cloth and the sponge is their strain, computed live.</p>
                 <ul class="ticks">
                   <li><strong>Accurate</strong> because physical knowledge is broken down into finer-grained equations.</li>
                   <li><strong>Fast</strong> because surrogate models and solvers are quantized and optimized.</li>
@@ -418,7 +442,7 @@
               <div class="step-in">
                 <button type="button" class="step-head"><span class="num">4</span>Train</button>
                 <h3>Train a two-arm robot in that scene</h3>
-                <p>A two-arm robot learns to lift the cloth off the crate and lay it on the table beside it. Many randomized copies of the scene run side by side to generate training data, and every attempt is checked in the twin before anything runs on hardware.</p>
+                <p>The same twin serves other tasks on that tabletop too: here a two-arm robot learns to lift the cloth off the crate and lay it on the table beside it. Many randomized copies of the scene run side by side to generate training data, and every attempt is checked in the twin before anything runs on hardware.</p>
               </div>
             </li>
           </ol>
@@ -574,6 +598,35 @@
             <p>Only the wipe that held up across those attempts goes to the real robot as the plan to run.</p>
           </li>
         </ol>
+
+        <div class="get" aria-labelledby="get-title">
+          <div class="get-head">
+            <h3 id="get-title">What you get</h3>
+            <p>Two things come back together: how to do the task, and what doing it will do to the scene.</p>
+          </div>
+          <div class="get-cards">
+            <div class="get-card">
+              <p class="get-k"><span>01</span>The motion</p>
+              <h4>Action recipe</h4>
+              <dl class="get-fields">
+                <div><dt>Motion trajectory</dt><dd></dd></div>
+                <div><dt>Grip and press force</dt><dd></dd></div>
+                <div><dt>Speed and angle</dt><dd></dd></div>
+                <div><dt>Conditions it holds under</dt><dd></dd></div>
+              </dl>
+            </div>
+            <div class="get-card">
+              <p class="get-k"><span>02</span>Its outcome</p>
+              <h4>Predicted result</h4>
+              <dl class="get-fields">
+                <div><dt>How the scene changes</dt><dd></dd></div>
+                <div><dt>Success cases</dt><dd></dd></div>
+                <div><dt>Failure cases</dt><dd></dd></div>
+                <div><dt>Where it is uncertain</dt><dd></dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -582,7 +635,7 @@
       <div class="wrap">
         <div class="band-head">
           <h2>Where this could apply.</h2>
-          <p class="lead">We are not building another robot or another single model. We are building the physics layer between the models and the robots that already exist. One example task for each:</p>
+          <p class="lead">Built for enterprise customers: robot makers, manufacturing sites and system integrators. We are not building another robot or another single model. We are building the physics layer between the models and the robots that already exist. One example task for each:</p>
         </div>
         <ul class="apply">
           <li>
@@ -650,6 +703,44 @@
             <li>Many different robot bodies</li>
           </ul>
         </div>
+      </div>
+    </section>
+
+    <!-- USE: how the engine is offered (API, SaaS, edge), and where it sits in the end-to-end pipeline -->
+    <section id="use" class="band rule-top" aria-labelledby="use-title">
+      <div class="wrap">
+        <div class="band-head">
+          <h2 id="use-title">How you use it.</h2>
+          <p class="lead">The same engine, offered three ways, so it fits how a robot maker, a manufacturing site or a system integrator already works.</p>
+        </div>
+        <ul class="use">
+          <li>
+            <p class="use-k">API</p>
+            <h3>Send a video. Get the twin, the recipe and the result.</h3>
+            <p>Send a video of the task and get back the physics twin, the action recipe and the predicted result, ready to plug into your own tools.</p>
+          </li>
+          <li>
+            <p class="use-k">SaaS</p>
+            <h3>Build scenes and run experiments in the browser.</h3>
+            <p>Teams build scenes from their own footage and run experiments on them in the browser, together.</p>
+          </li>
+          <li>
+            <p class="use-k">Edge</p>
+            <h3>Run on the robot's own computer.</h3>
+            <p>The action recipe and lightweight models run on the robot's own computer, next to the task.</p>
+          </li>
+        </ul>
+        <figure class="e2e" aria-labelledby="e2e-cap">
+          <figcaption id="e2e-cap" class="e2e-cap">The end-to-end physical-AI pipeline. Kinetra Labs covers the core.</figcaption>
+          <ol class="e2e-steps">
+            <li><b>Capture</b><span>Video of a person or robot doing the task</span></li>
+            <li class="core"><b>Real2Sim</b><span>Motion, objects and scene into a physics twin</span></li>
+            <li class="core"><b>Predict</b><span>How the scene will change</span></li>
+            <li class="core"><b>Solve</b><span>The motion that gets the result</span></li>
+            <li><b>Deploy</b><span>The recipe runs on the robot</span></li>
+          </ol>
+          <p class="e2e-core" aria-hidden="true"><span>Kinetra Labs</span></p>
+        </figure>
       </div>
     </section>
 
@@ -751,7 +842,7 @@
       <div class="wrap contact">
         <div class="contact-copy">
           <h2>Contact</h2>
-          <p class="lead">Investors, research partners, robotics teams with a hard physical problem, and people who want to build this with us: write to us.</p>
+          <p class="lead">Robot makers, manufacturing sites and system integrators with a hard physical task; then investors, research partners and people who want to build this with us: write to us.</p>
         </div>
         <div class="contact-act">
           <a class="btn" href="mailto:contact@kinetralabs.ai">Email Kinetra Labs</a>

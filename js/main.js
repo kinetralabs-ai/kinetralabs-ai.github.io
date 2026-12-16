@@ -83,7 +83,7 @@
   var idxEls = document.querySelectorAll('.pipe-index button');
   var LABELS = ['Real', 'Reconstruct', 'Simulate', 'Train'];
   var HINTS = [
-    'Handheld video of one tabletop: a cloth over a crate, a sponge, loose beads',
+    'Handheld video of one tabletop: a person wipes the beads off with the sponge, hand and objects filmed together',
     'Camera path from the video, then a point cloud of the same tabletop that fills in, each object separated',
     'The same tabletop, simulated: the robot lifts the cloth off the crate, then picks up the sponge and wipes the beads off',
     'A two-arm robot learns to move the cloth, in parallel copies of the same scene'
@@ -841,6 +841,70 @@
   var restW = null;
   function rest() { if (!restW) { restW = makeWorld(); resetWorld(restW); } return restW; }
   function frameOf(v) { var B = vb(); return { x: v.ox + B.x0 * v.S, y: v.oy - B.y1 * v.S, w: (B.x1 - B.x0) * v.S, h: (B.y1 - B.y0) * v.S }; }
+  /* --- Real: a person demonstrates the task on the same tabletop. One hand takes the sponge and wipes the beads off
+     in three strokes, in the same lanes the robot later uses; the sponge, the beads and the cloth respond through the
+     same physics as the other stages, so the video shows the hand's motion and what it does to the objects together. --- */
+  var realW = makeWorld(), RT0 = 2.0, RSTROKE = 1.3, RBACK = 0.95, REAL_K = null, REALLEN = 0;
+  function rStart(n) { return RT0 + 0.3 + n * (RSTROKE + RBACK); }
+  function realKeys() {
+    if (REAL_K) return REAL_K;
+    var spx = SX0 + SPW / 2, spz = SZ0 + SZD / 2, PR = SPH - 0.027, UPW = SPH + 0.075, IN = [0.95, 0.42, -0.1], K = [], n, hz;
+    function KA(tt, p, gl) { return [tt, p[0], p[1], p[2], 0, gl ? 1 : 0]; }
+    K.push(KA(0, IN), KA(0.4, IN), KA(1.0, [spx, SPH + 0.06, spz]), KA(1.3, [spx, SPH, spz]), KA(1.55, [spx, SPH, spz]), KA(RT0, [WXS, UPW, WLZ[0] + SZD / 2]));
+    for (n = 0; n < 3; n++) {
+      hz = WLZ[n] + SZD / 2;
+      K.push(KA(rStart(n), [WXS, PR, hz]), KA(rStart(n) + RSTROKE, [WXE, PR, hz], 1), KA(rStart(n) + RSTROKE + 0.25, [WXE - 0.04, UPW, hz]));
+      if (n < 2) K.push(KA(rStart(n + 1) - 0.3, [WXS, UPW, WLZ[n + 1] + SZD / 2]));
+    }
+    var E = rStart(2) + RSTROKE, SPD = [0.56, SPH + 0.004, SZ0 + SZD / 2];
+    K.push(KA(E + 0.85, SPD), KA(E + 1.15, SPD), KA(E + 1.5, [SPD[0], SPH + 0.1, SPD[2]]), KA(E + 2.3, IN), KA(E + 3.2, IN));
+    REAL_K = { K: K, grab: 1.3, drop: E + 1.0, end: E + 3.2 }; REALLEN = E + 3.2;
+    return REAL_K;
+  }
+  function stepReal(w) {
+    var R = realKeys();
+    for (var s = 0; s < 2; s++) {
+      w.t += HSTEP;
+      if (w.t > REALLEN) { resetWorld(w); w.t = 0; }
+      var tt = w.t;
+      track(R.K, tt, w.gB, 0);
+      var sp = tt >= R.grab && tt < R.drop;
+      w.spHeld = sp; w.closedB = sp;
+      if (sp) w.sz = w.gB[2] - SZD / 2;
+      w.sq = tt < R.grab ? 1 : tt < R.grab + 0.3 ? 1 - (1 - WSQ) * sm((tt - R.grab) / 0.3) : sp ? WSQ : 1;
+      physics(w, HSTEP, 0.97);
+    }
+  }
+  function realStill(w) { resetWorld(w); realKeys(); while (w.t < rStart(1) + 0.7) stepReal(w); }
+  // the hand and forearm, from the front right of the table, shaded like the rest of the footage
+  function drawHand(w, v) {
+    var g = w.gB, hx = g[0], hy = g[1] + 0.014, hz = g[2], S = v.S;
+    function cap(x0, y0, x1, y1, wd, fill, edge) { // a limb: dark outline, then the fill
+      ctx.strokeStyle = edge; ctx.lineWidth = wd * S + 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.strokeStyle = fill; ctx.lineWidth = wd * S; ctx.stroke();
+    }
+    P(v, hx + 0.06, hy + 0.025, hz - 0.03); var wx = PXv, wy = PYv;                // wrist, behind the palm
+    P(v, hx + 0.42, hy + 0.1, hz - 0.36); var ex = PXv, ey = PYv;                  // elbow, toward the viewer and to the right
+    P(v, hx + 1.6, hy + 0.7, hz - 1.2); var sx = PXv, sy = PYv;                  // upper arm, out of the frame at the front right
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    cap(sx, sy, ex, ey, 0.15, grey(0.17), grey(0.06));                              // sleeve
+    ctx.strokeStyle = grey(0.24); ctx.lineWidth = 0.05 * S; ctx.beginPath(); ctx.moveTo(sx - 0.03 * S, sy - 0.04 * S); ctx.lineTo(ex - 0.02 * S, ey - 0.03 * S); ctx.stroke();
+    cap(ex, ey, wx, wy, 0.1, grey(0.52), grey(0.08));                               // forearm
+    ctx.strokeStyle = grey(0.64); ctx.lineWidth = 0.035 * S; ctx.beginPath(); ctx.moveTo(ex - 0.015 * S, ey - 0.03 * S); ctx.lineTo(wx - 0.01 * S, wy - 0.025 * S); ctx.stroke(); // lit top
+    // the palm flat on the sponge, four fingers reaching over to its left, the thumb down its front face
+    var pts = [[-0.06, 0, -0.06], [0.07, 0.02, -0.065], [0.075, 0.022, 0.06], [-0.06, 0, 0.065]];
+    ctx.beginPath();
+    pts.forEach(function (p, i) { P(v, hx + p[0], hy + p[1], hz + p[2]); if (i) ctx.lineTo(PXv, PYv); else ctx.moveTo(PXv, PYv); });
+    ctx.closePath(); ctx.fillStyle = grey(0.6); ctx.strokeStyle = grey(0.08); ctx.lineWidth = 2; ctx.stroke(); ctx.fill();
+    for (var f = 3; f >= 0; f--) { // back to front
+      var fz = -0.042 + f * 0.03, fl = f === 3 ? 0.06 : f === 0 ? 0.066 : 0.078;
+      P(v, hx - 0.05, hy, hz + fz); var ax = PXv, ay = PYv; P(v, hx - 0.05 - fl, hy - 0.012, hz + fz); var bx = PXv, by = PYv;
+      cap(ax, ay, bx, by, 0.032, grey(0.56 + f * 0.025), grey(0.1));
+    }
+    P(v, hx + 0.03, hy, hz - 0.06); var tx = PXv, ty = PYv; P(v, hx - 0.03, hy - 0.035, hz - 0.1);
+    cap(tx, ty, PXv, PYv, 0.032, grey(0.56), grey(0.08));                           // thumb
+    ctx.lineCap = 'butt';
+  }
   function drawReal(a) {
     var v0 = fitView(sceneRect()), f = frameOf(v0);
     var v = { S: v0.S, ox: v0.ox + Math.sin(t * 1.3) * 1.5, oy: v0.oy + Math.sin(t * 0.9 + 1) * 1.2 }; // handheld
@@ -848,7 +912,8 @@
     var gr = ctx.createLinearGradient(0, f.y, 0, f.y + f.h); gr.addColorStop(0, grey(0.2)); gr.addColorStop(1, grey(0.1));
     ctx.fillStyle = gr; ctx.fillRect(f.x, f.y, f.w, f.h);
     drawTable(v, 'real', 1);
-    drawWorld(rest(), v, 'real', 1);
+    drawWorld(realW, v, 'real', 1);
+    drawHand(realW, v);
     ctx.fillStyle = ctx.createPattern(grain(), 'repeat'); ctx.fillRect(f.x, f.y, f.w, f.h);
     var vg = ctx.createRadialGradient(f.x + f.w / 2, f.y + f.h / 2, f.h * 0.3, f.x + f.w / 2, f.y + f.h / 2, f.w * 0.65);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = vg; ctx.fillRect(f.x, f.y, f.w, f.h);
@@ -1057,7 +1122,8 @@
   /* --- loop --- */
   function update(dt) {
     t += dt; stageT += dt;
-    if (stage === 2) stepSim(simW);
+    if (stage === 0) stepReal(realW);
+    else if (stage === 2) stepSim(simW);
     else if (stage === 3) for (var k = 0; k < NENV; k++) envStep(envs[k], k);
   }
   function draw() {
@@ -1070,7 +1136,8 @@
   }
   function drawStatic() {
     if (!W) return;
-    if (stage === 2) { // still frame: part-way through the wipe
+    if (stage === 0) realStill(realW); // still frame: the hand part-way through the second stroke
+    else if (stage === 2) { // still frame: part-way through the wipe
       resetWorld(simW);
       for (var s = 0; s < 640; s++) stepSim(simW);
       simStat.tt = 1;
@@ -1089,6 +1156,7 @@
     railEls.forEach(function (el, i) { el.classList.toggle('on', i === s); });
     steps.forEach(function (el) { el.classList.toggle('active', +el.getAttribute('data-stage') === s); });
     idxEls.forEach(function (el) { var on = +el.getAttribute('data-go') === s; el.classList.toggle('on', on); el.setAttribute('aria-current', on ? 'step' : 'false'); });
+    if (s === 0 && prev !== 0) resetWorld(realW);
     if (s === 2 && prev !== 2) { resetWorld(simW); simStat.tt = 1; }
     if (reduce || !running) drawStatic();
   }

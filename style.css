@@ -1099,3 +1099,78 @@ td, th { text-wrap: pretty; }
   .team-lead .team-text { grid-column: 2; grid-row: 2; margin: 0 0 20px; }
   .team-lead .team-career, .team-lead .team-cols .team-career { grid-column: 2; grid-row: 3 / span 3; margin: 0; }
 }
+
+/* PROBLEM: motion-only data vs motion + interaction */
+.contrast { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin: 0 0 clamp(48px, 6vw, 72px); border: 1px solid var(--black); }
+.contrast-col { padding: clamp(20px, 2.6vw, 32px); }
+.contrast-col h3 { font-size: clamp(1.25rem, 2vw, 1.55rem); font-stretch: 92%; margin-bottom: .45em; }
+.contrast-k { font-size: .85rem; font-weight: 600; letter-spacing: .02em; color: var(--grey); margin: 0 0 14px; display: flex; justify-content: space-between; gap: 12px; }
+.contrast-src { color: var(--graphite); font-size: .98rem; margin: 0 0 18px; }
+.contrast-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.contrast-list li { padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: .98rem; color: var(--graphite); }
+.contrast-list b { display: block; font-weight: 600; color: var(--black); }
+.contrast-col:first-child .contrast-list li { color: var(--grey); }
+.contrast-on { background: var(--black); color: var(--white); }
+.contrast-on .contrast-k { color: #bdbdbd; }
+.contrast-on .contrast-k span { color: var(--white); }
+.contrast-on .contrast-src, .contrast-on .contrast-list li { color: #d0d0d0; }
+.contrast-on .contrast-list, .contrast-on .contrast-list li { border-color: var(--rule-inv); }
+.contrast-on .contrast-list b { color: var(--white); }
+@media (max-width: 760px) { .contrast { grid-template-columns: 1fr; } }
+/* wide screens: #problem's wrap is a grid (body, why-now and the pull rows below); the contrast takes a full row
+   right under the headline, and those rows move down by one */
+@media (min-width: 1101px) {
+  #problem .contrast { grid-column: 1 / -1; grid-row: 2; }
+  #problem .problem-body { grid-row: 3; }
+  #problem .problem-pull { grid-row: 4; }
+  #problem .why-now { grid-row: 3 / span 2; }
+}
+
+/* EXAMPLE: what comes back, fields only */
+.get { margin-top: clamp(64px, 8vw, 96px); padding-top: 32px; border-top: 1px solid var(--black); }
+.get-head { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 8px 64px; margin-bottom: 32px; }
+.get-head h3 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); font-stretch: 92%; margin: 0; }
+.get-head p { color: var(--graphite); max-width: 46ch; margin: .3em 0 0; }
+.get-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+.get-card { background: var(--white); border: 1px solid var(--rule); padding: clamp(20px, 2.4vw, 28px); }
+.get-k { font-size: .85rem; font-weight: 600; color: var(--grey); margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+.get-k span { display: inline-grid; place-items: center; width: 26px; height: 26px; background: var(--black); color: var(--white); font-size: .8rem; }
+.get-card h4 { margin: 0 0 18px; font-size: clamp(1.3rem, 2vw, 1.6rem); font-weight: 600; letter-spacing: -.02em; font-stretch: 92%; }
+.get-fields { margin: 0; border-top: 1px solid var(--black); }
+.get-fields > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--rule); }
+.get-fields dt { font-weight: 500; }
+.get-fields dd { margin: 0; height: 1px; border-top: 1px dashed rgba(0, 0, 0, .3); } /* a field to be filled per task: no value shown */
+@media (max-width: 860px) {
+  .get-head { grid-template-columns: 1fr; }
+  .get-cards { grid-template-columns: 1fr; gap: 20px; }
+}
+
+/* HOW YOU USE IT: API, SaaS, edge; then the end-to-end pipeline with the core marked */
+.use { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.use li { border-top: 1px solid var(--black); padding-top: 18px; }
+.use-k { display: inline-block; font-weight: 600; font-size: .92rem; letter-spacing: .02em; border: 1px solid var(--black); padding: 3px 10px; margin: 0 0 16px; }
+.use h3 { font-size: clamp(1.25rem, 2vw, 1.55rem); font-stretch: 92%; margin-bottom: .5em; }
+.use p:last-child { color: var(--graphite); font-size: .98rem; margin: 0; }
+.e2e { --g: 8px; margin: clamp(56px, 7vw, 88px) 0 0; }
+.e2e-cap { font-size: 1rem; font-weight: 500; color: var(--graphite); margin: 0 0 18px; }
+.e2e-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--g); counter-reset: e2e; }
+.e2e-steps li { position: relative; border: 1px solid var(--black); background: var(--white); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 4px; counter-increment: e2e; }
+.e2e-steps li::before { content: counter(e2e); font-size: .78rem; font-weight: 600; color: var(--grey); }
+.e2e-steps li:not(:last-child)::after { content: ""; position: absolute; top: 50%; right: calc(-1 * var(--g) - 1px); width: var(--g); height: 1px; background: var(--black); }
+.e2e-steps b { font-size: 1.1rem; font-weight: 600; }
+.e2e-steps span { font-size: .9rem; color: var(--graphite); line-height: 1.4; }
+.e2e-steps .core { background: var(--black); color: var(--white); }
+.e2e-steps .core::before { color: #bdbdbd; }
+.e2e-steps .core span { color: #d0d0d0; }
+/* the bracket under the core steps (2 to 4 of 5) */
+.e2e-core { margin: 10px 0 0 calc((100% - 4 * var(--g)) / 5 + var(--g)); width: calc((100% - 4 * var(--g)) * 3 / 5 + 2 * var(--g)); height: 26px; border: 1px solid var(--black); border-top: 0; position: relative; }
+.e2e-core span { position: absolute; left: 50%; bottom: -.7em; transform: translateX(-50%); background: var(--paper); padding: 0 10px; font-weight: 600; font-size: .95rem; white-space: nowrap; }
+@media (max-width: 960px) {
+  .use { grid-template-columns: 1fr; gap: 28px; }
+  .e2e-steps { grid-template-columns: 1fr; }
+  .e2e-steps li { flex-direction: row; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .e2e-steps li:not(:last-child)::after { top: auto; bottom: calc(-1 * var(--g) - 1px); right: auto; left: 24px; width: 1px; height: var(--g); }
+  .e2e-steps li.core:nth-child(2) { margin-top: 0; }
+  .e2e-core { display: none; }
+  .e2e-steps li.core b::after { content: " · Kinetra Labs"; font-weight: 500; font-size: .85rem; color: #bdbdbd; }
+}
