@@ -701,8 +701,8 @@ section[id] { scroll-margin-top: 60px; }
 .team-avatar { flex: none; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: #e2e2df; box-shadow: inset 0 0 0 1px var(--rule); color: #808080; }
 .team-avatar svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .team-avatar svg * { vector-effect: non-scaling-stroke; }
-.team-lead { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 40px; align-items: start; }
-.team-photo { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 2px; filter: grayscale(1); background: var(--graphite); }
+.team-lead { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 40px; align-items: start; }
+.team-photo { display: block; width: 100%; max-width: 160px; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 2px; filter: grayscale(1); background: var(--graphite); }
 .team-lead .team-cols { grid-template-columns: 1fr; gap: 0; }
 .team-lead .team-cols .team-career { padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
 .team-card h3 { font-size: clamp(1.3rem, 2vw, 1.6rem); font-weight: 600; margin: 0; line-height: 1.25; }
@@ -720,6 +720,7 @@ section[id] { scroll-margin-top: 60px; }
   .team-cols { grid-template-columns: 1fr; gap: 0; }
   .team-cols .team-career { padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
   .team-avatar { width: 52px; height: 52px; }
+  .team-photo { max-width: 120px; }
 }
 
 /* PHONES: the caption (step marks and strain scale) hangs in its own strip under the cloth instead of
@@ -1090,10 +1091,10 @@ td, th { text-wrap: pretty; }
 @media (min-width: 1101px) {
   .team-lead { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 64px; row-gap: 0; }
   .team-lead .team-body, .team-lead .team-cols { display: contents; }
-  .team-lead .team-photo { position: static; grid-column: 1; grid-row: 1 / span 3; aspect-ratio: 16 / 9; }
+  .team-lead .team-photo { position: static; grid-column: 1; grid-row: 1 / span 3; aspect-ratio: 3 / 2; }
   .team-lead .team-career li { padding: 18px 0; }
   .team { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 64px; }
-  .team-lead .team-list { grid-column: 1; grid-row: 4 / span 2; margin-top: 24px; }
+  .team-lead .team-list { grid-column: 1; grid-row: 4 / span 2; margin-top: 0; }
   .team-lead .team-id { grid-column: 2; grid-row: 1; margin: -4px 0 16px; }
   .team-lead .team-text { grid-column: 2; grid-row: 2; margin: 0 0 20px; }
   .team-lead .team-career, .team-lead .team-cols .team-career { grid-column: 2; grid-row: 3 / span 3; margin: 0; }
