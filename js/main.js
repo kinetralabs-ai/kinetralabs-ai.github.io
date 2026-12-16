@@ -215,8 +215,11 @@
     var T = [w.tA || w.gA, w.tB || w.gB], P = [w.pwA === undefined ? 1 : w.pwA, w.pwB === undefined ? 1 : w.pwB];
     for (var h = 0; h < 2; h++) { var i = w.held[h], t = T[h], g = h ? w.gB : w.gA, e = P[h]; if (i < 0 || e <= 0) continue;
       if (Math.abs(t[0] - g[0]) + Math.abs(t[1] - g[1]) + Math.abs(t[2] - g[2]) > 0.25) t = g; // a stale pose (scene off screen): fall back to the target
-      w.cx[i] += (t[0] - w.cx[i]) * e; w.cy[i] += (t[1] - w.cy[i]) * e; w.cz[i] += (t[2] - w.cz[i]) * e; }
+      w.cx[i] += (t[0] - w.cx[i]) * e; w.cy[i] += (t[1] - w.cy[i]) * e; w.cz[i] += (t[2] - w.cz[i]) * e;
+      if (!h && w.patch) for (var k = 0; k < 3; k++) { // the fingers take a small patch, not a point: the held node's three neighbours go with it
+        var j = i + PATCH[k][0]; w.cx[j] += (t[0] + PATCH[k][1] - w.cx[j]) * e; w.cy[j] += (t[1] - w.cy[j]) * e; w.cz[j] += (t[2] + PATCH[k][2] - w.cz[j]) * e; } }
   }
+  var PATCH = [[1, CDX, 0], [COLS, 0, CDZ], [COLS + 1, CDX, CDZ]];
   function capsCloth(w) { // the cloth cannot pass through the robot's chest and arms
     var C = w.caps; if (!C) return;
     for (var i = 0; i < N; i++) {
@@ -229,7 +232,37 @@
       }
     }
   }
-  function robotContact(w, key) { var c = window.KLG1 && KLG1.contact(key); w.tA = c ? c.A : null; w.tB = c ? c.B : null; w.caps = c ? c.caps : null; }
+  function robotContact(w, key) { var c = window.KLG1 && KLG1.contact(key); w.tA = c ? c.A : null; w.tB = c ? c.B : null; w.caps = c ? c.caps : null; w.grip = c ? c.grip : null;
+    if (!c && w.props) { var g = w.gB; w.grip = [[w.gA, w.gA, w.gA], [[g[0], g[1], g[2] + 0.14], [g[0], g[1], g[2]], [g[0], g[1] + 0.1, g[2] + 0.3]]]; } // no robot model (line drawing): the support hand as its target, pointing forward
+  }
+  var GRA = 0.016 * 1.4, GRB = 0.034 * 1.4, GWB = 0.05 * 1.4; // the grippers as capsules: the pinching hand's (A) thin, the supporting hand's (B) its flat fingers; GWB half the width of B's flat top
+  function gripCloth(w) { // Simulate only: the cloth cannot pass through either gripper; it rests on the supporting hand (B)
+    var G = w.grip; if (!G || !w.props) return;
+    for (var h = 0; h < 2; h++) {
+      var a = G[h][0], b = G[h][1], r = h ? GRB : GRA, abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2], L2 = abx * abx + aby * aby + abz * abz || 1e-9;
+      if (!h) { abx *= 0.75; aby *= 0.75; abz *= 0.75; L2 *= 0.5625; } // A: stop short of the finger tip, where the held corner is
+      for (var i = 0; i < N; i++) {
+        if (i === w.held[0] || i === w.held[1]) continue;
+        var u = ((w.cx[i] - a[0]) * abx + (w.cy[i] - a[1]) * aby + (w.cz[i] - a[2]) * abz) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        var dx = w.cx[i] - (a[0] + abx * u), dy = w.cy[i] - (a[1] + aby * u), dz = w.cz[i] - (a[2] + abz * u), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (h && dx * dx + dz * dz < GWB * GWB && dy > -r * 0.6 && dy < r) { // over the flat hand: lifted onto its top, never pushed through it from below
+          w.cy[i] += r - dy; w.coy[i] += r - dy; continue; // moved without gaining speed: the hand lifts it, it is not flung
+        }
+        if (d < r && d > 1e-6) { var f = (r - d) / d; w.cx[i] += dx * f; w.cy[i] += dy * f; w.cz[i] += dz * f; w.cox[i] += (w.cx[i] - w.cox[i]) * 0.5; w.coy[i] += (w.cy[i] - w.coy[i]) * 0.5; w.coz[i] += (w.cz[i] - w.coz[i]) * 0.5; }
+      }
+    }
+  }
+  function carryCloth(w, k) { // friction on the supporting hand: cloth lying on it moves with it (fraction k of this frame's hand motion)
+    var G = w.grip, P0 = w.gp0; if (!G || !P0 || !(w.sup > 0)) return;
+    var a = G[1][0], b = G[1][1], mx = (b[0] - P0[0]) * k * w.sup, my = (b[1] - P0[1]) * k * w.sup, mz = (b[2] - P0[2]) * k * w.sup;
+    if (Math.abs(mx) + Math.abs(my) + Math.abs(mz) > 0.1) return; // a jump (scene off screen): no carry
+    var abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2], L2 = abx * abx + aby * aby + abz * abz || 1e-9, R = GRB * 1.6;
+    for (var i = 0; i < N; i++) {
+      var u = ((w.cx[i] - a[0]) * abx + (w.cy[i] - a[1]) * aby + (w.cz[i] - a[2]) * abz) / L2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+      var dx = w.cx[i] - (a[0] + abx * u), dy = w.cy[i] - (a[1] + aby * u), dz = w.cz[i] - (a[2] + abz * u);
+      if (dy > 0 && dx * dx + dy * dy + dz * dz < R * R) { w.cx[i] += mx; w.cy[i] += my; w.cz[i] += mz; w.cox[i] += mx; w.coy[i] += my; w.coz[i] += mz; }
+    }
+  }
   function pinSponge(w) {
     if (!w.spHeld) return;
     var mid = SX0 + SPW / 2;
@@ -262,7 +295,7 @@
         if (r < ROWS - 1) link(w, i, i + COLS, CDZ);
       }
       if (it === 0) for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) { i = r * COLS + c; link(w, i, i + COLS + 1, CDG); link(w, i + 1, i + COLS, CDG); }
-      pinCloth(w); capsCloth(w);
+      pinCloth(w); capsCloth(w); gripCloth(w);
       for (i = 0; i < N; i++) {
         if (w.cz[i] >= CZ0 - TH && w.cz[i] <= CZ1 + TH && w.cy[i] < CH + TH && w.cx[i] > CX0 - 0.1 && w.cx[i] < CX1 + 0.1 && outlinePush(w.cx[i], w.cy[i], TH, CRX, CRY, CRI)) {
           w.cx[i] += OPx; w.cy[i] += OPy; w.cox[i] += (w.cx[i] - w.cox[i]) * 0.5; w.coz[i] += (w.cz[i] - w.coz[i]) * 0.5;
@@ -313,7 +346,7 @@
           if (c < COLS - 1) worst = Math.max(worst, limit(w, i, i + 1, CDX));
           if (r < ROWS - 1) worst = Math.max(worst, limit(w, i, i + COLS, CDZ));
         }
-        pinCloth(w);
+        pinCloth(w); gripCloth(w);
         if (worst < 0.016) break;
       }
     }
@@ -340,20 +373,27 @@
     o[0] = ax + (bxx - ax) * e; o[1] = a[2] + (b[2] - a[2]) * e; o[2] = a[3] + (b[3] - a[3]) * e;
     o[3] = a[4] + (b[4] - a[4]) * e; // 1: the hand is resting (a pose relative to the robot), 0: working
   }
-  var CORA = 7 * COLS + 6, CORB = 7 * COLS + 10, GOFF = 6 * CDX; // where the hands take the cloth: on the crate top, the left hand at the fold over the left edge and the right hand a hand's width along; side by side, in view, each on its own side of the body. GOFF: the left grip is this far in from the cloth's left edge
+  var CORA = 7 * COLS + 6, CORB = 7 * COLS + 10, GOFF = 6 * CDX; // where the hands take the cloth: on the crate top, the left hand at the fold over the left edge and the right hand a hand's width along; side by side, in view, each on its own side of the body (Train; Simulate pinches at CORA only). GOFF: the left grip is this far in from the cloth's left edge
   function tw(t) { return t <= 2.4 ? t : t <= 4.6 ? 2.4 + (t - 2.4) * 2 : t <= 6.6 ? t + 2.2 : t + 5.6; } // the carry (cloth off the crate) runs at half speed so the cloth can follow; the robot gets a second more to step to the sponge
   var SIMLEN = tw(15), SIMK = null;
   function simKeys() {
     if (SIMK) return SIMK;
-    var L = settledCloth(), ga = [L.x[CORA], L.y[CORA] + 0.005, L.z[CORA]], gb = [L.x[CORB], L.y[CORB] + 0.005, L.z[CORB]], dB = gb[0] - ga[0];
+    var L = settledCloth(), ga = [L.x[CORA], L.y[CORA] + 0.005, L.z[CORA]];
     var spx = SX0 + SPW / 2, spz = SZ0 + SZD / 2, press = SPH - 0.028;
     function K(tt, p, rel) { return [tw(tt), p[0], p[1], p[2], rel ? 1 : 0]; }
     function up(p, d) { return [p[0], p[1] + d, p[2]]; } // the grasp: approach from above, descend, close, then lift a few centimetres
+    var SUP = [ga[0] + 0.06, 0.54, 0.3], LAYB = 0.12; // the support hand's finger tip: under the middle of the lifted cloth; just above the table when the cloth is laid, so it can slide out
     
     SIMK = {
-      base: [[0, BASE0, 0, 0], [tw(2.0), BASE0, 0, 0], [tw(3.8), BASEP, 0, 0], [tw(6.0), BASEP, 0, 0], [tw(6.0) + 4.6, BASE1, 0, 0], [tw(9.4), BASE1, 0, 0], [tw(12.2), BASE2, 0, 0], [SIMLEN, BASE2, 0, 0]], // side-steps with the cloth to where it is laid, then across to the sponge and the beads
-      A: [K(0, HRA, 1), K(0.9, HRA, 1), K(1.6, up(ga, 0.08)), K(2.0, ga), K(2.3, ga), K(2.5, up(ga, 0.05)), K(3.5, [-0.8, 0.4, ga[2] - 0.08]), K(4.6, [PLX + GOFF, 0.36, ga[2] - 0.08]), K(5.45, [PLX + GOFF, 0.03, ga[2]]), K(5.75, [PLX + GOFF, 0.03, ga[2]]), K(5.95, [PLX + GOFF, 0.1, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
-      B: [K(0, HRB, 1), K(0.9, HRB, 1), K(1.6, up(gb, 0.08)), K(2.0, gb), K(2.3, gb), K(2.5, up(gb, 0.05)), K(3.5, [-0.8 + dB, 0.4, gb[2] - 0.08]), K(4.6, [PLX + GOFF + dB, 0.36, gb[2] - 0.08]), K(5.45, [PLX + GOFF + dB, 0.03, gb[2]]), K(5.75, [PLX + GOFF + dB, 0.03, gb[2]]), K(5.95, [PLX + GOFF + dB, 0.1, gb[2]]), K(6.6, HRB, 1), K(7.0, HRB, 1),
+      // the cloth by one corner and one open hand: the right hand (A, on the viewer's left) pinches the cloth where it folds over the
+      // crate's left edge and lifts; about half way up the left hand (B) comes in from behind, flat and palm up, under the middle of
+      // the lifted cloth and raises it off the crate; both carry it left (the robot side-steps with it) and lay it on the table, the
+      // pinch opens, and the left hand slides out from under the cloth back toward the robot before it goes on to the sponge
+      base: [[0, BASE0, 0, 0], [tw(3.7), BASE0, 0, 0], [tw(4.6), BASEP, 0, 0], [tw(6.0), BASEP, 0, 0], [tw(6.0) + 4.6, BASE1, 0, 0], [tw(9.4), BASE1, 0, 0], [tw(12.2), BASE2, 0, 0], [SIMLEN, BASE2, 0, 0]],
+      A: [K(0, HRA, 1), K(0.9, HRA, 1), K(1.6, up(ga, 0.08)), K(2.0, ga), K(2.3, ga), K(2.6, up(ga, 0.1)), K(3.0, [ga[0] - 0.1, 0.52, ga[2] - 0.02]), K(3.45, [ga[0] - 0.12, 0.54, ga[2] - 0.02]), K(3.9, [ga[0] - 0.16, 0.7, ga[2] - 0.03]),
+        K(4.85, [PLX + GOFF, 0.62, ga[2] - 0.03]), K(5.45, [PLX + GOFF, 0.03, ga[2]]), K(5.75, [PLX + GOFF, 0.03, ga[2]]), K(5.95, [PLX + GOFF, 0.1, ga[2]]), K(6.6, HRA, 1), K(7.6, HRA, 1), K(9.4, HRA, 1), K(12.2, HRA, 1), K(15, HRA, 1)],
+      B: [K(0, HRB, 1), K(2.4, HRB, 1), K(2.6, [ga[0] + 0.12, 0.2, 0.8]), K(3.0, [SUP[0] + 0.01, 0.335, 0.8]), K(3.45, [SUP[0], 0.335, SUP[2]]), K(3.9, SUP),
+        K(4.85, [PLX + GOFF + SUP[0] - ga[0] + 0.16, 0.54, SUP[2]]), K(5.45, [PLX + GOFF + 0.24, LAYB, SUP[2]]), K(5.8, [PLX + GOFF + 0.24, LAYB, SUP[2]]), K(6.2, [PLX + GOFF + 0.25, LAYB + 0.02, 0.82]), K(6.6, HRB, 1), K(7.0, HRB, 1),
         K(7.6, [spx, 0.3, spz]), K(8.0, [spx, SPH, spz]), K(8.4, [spx, SPH, spz]), K(8.9, [spx, SPH + 0.09, spz]), K(9.4, [spx + 0.05, press, spz]),
         K(12.2, [0.84, press, spz]), K(12.6, [0.84, 0.3, spz]), K(13.6, HRB, 1), K(15, HRB, 1)]
     };
@@ -367,11 +407,13 @@
     // cloth grasp: fingers close at 2.1 (the hand is down on the corner), the corner is taken up over 2.15-2.3; on placing the fingers open at 5.55 and let go over 5.55-5.7
     var cl = tt >= tw(2.1) && tt < tw(5.55), hold = tt >= tw(2.15) && tt < tw(5.7);
     var pw = hold ? Math.min(sm((tt - tw(2.15)) / (tw(2.3) - tw(2.15))), 1 - sm((tt - tw(5.55)) / (tw(5.7) - tw(5.55)))) : 0;
-    w.held[0] = hold ? CORA : -1; w.held[1] = hold ? CORB : -1; w.pwA = w.pwB = pw;
+    w.held[0] = hold ? CORA : -1; w.patch = true; w.held[1] = -1; w.pwA = pw; // one pinch: the other hand only supports
+    w.upB = sm((tt - tw(2.4)) / (tw(2.9) - tw(2.4))) * (1 - sm((tt - tw(6.2)) / (tw(6.6) - tw(6.2)))); // left hand turned flat, palm up
+    w.sup = tt >= tw(3.45) && tt < tw(5.6) ? 1 : 0; // cloth resting on it moves with it, until the cloth is down
     var dn = Math.max(sm((tt - tw(1.2)) / (tw(1.6) - tw(1.2))) * (1 - sm((tt - tw(2.5)) / (tw(3.0) - tw(2.5)))), sm((tt - tw(5.1)) / (tw(5.4) - tw(5.1))) * (1 - sm((tt - tw(5.95)) / (tw(6.3) - tw(5.95)))));
-    w.downA = dn; w.downB = Math.max(dn, tt >= tw(7.2) && tt < tw(8.6) ? 1 : 0);
+    w.downA = dn; w.downB = tt >= tw(7.2) && tt < tw(8.6) ? 1 : 0;
     var sp = tt >= tw(8.1) && tt < tw(12.4);
-    w.closedA = cl; w.closedB = cl || sp;
+    w.closedA = cl; w.closedB = sp;
     w.spHeld = sp;
     w.sq = tt < tw(8.1) ? 1 : tt < tw(8.1) + 0.3 ? 1 - 0.2 * sm((tt - tw(8.1)) / 0.3) : tt < tw(12.2) ? 0.8 : 1;
   }
@@ -381,8 +423,10 @@
       w.t += HSTEP;
       if (w.t > SIMLEN) resetWorld(w);
       scriptSim(w);
+      carryCloth(w, 0.5);
       physics(w, HSTEP, 0.97);
     }
+    w.gp0 = w.grip ? w.grip[1][1].slice() : null;
     strains(w);
     var off = 0; for (var k = 0; k < NB; k++) if (w.by[k] < -0.05) off++;
     w.off = off;
@@ -473,6 +517,30 @@
     });
     ctx.clip('evenodd');
     KLG1.draw(ctx, W, H, dpr, 'front');
+    ctx.restore();
+  }
+  // the support hand is drawn with the forearms, after the objects; where the cloth lies over it (nearer the viewer than the hand
+  // along the line of sight), those cloth cells are drawn again over it, inside a band around the forearm and hand
+  var OVL = [];
+  function clothOverHand(w, v, a) {
+    var G = w.grip && w.grip[1]; if (!G) return;
+    var e = G[2], b = G[1], R = 0.07 * v.S, r, c, i, q;
+    P(v, e[0], e[1], e[2]); var ex = PXv, ey = PYv; P(v, b[0], b[1], b[2]); var bx = PXv, by = PYv;
+    var dx = bx - ex, dy = by - ey, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy * R, ny = ux * R;
+    OVL.length = 0;
+    for (r = 0; r < ROWS - 1; r++) for (c = 0; c < COLS - 1; c++) {
+      i = r * COLS + c;
+      var sx = (DRAW.qx[i] + DRAW.qx[i + COLS + 1]) / 2, sy = (DRAW.qy[i] + DRAW.qy[i + COLS + 1]) / 2, u = ((sx - ex) * ux + (sy - ey) * uy) / L;
+      if (u < -0.3 || u > 1.3) continue;
+      var uc = Math.max(0, Math.min(1, u)), k = depthKey((w.cx[i] + w.cx[i + COLS + 1]) / 2, (w.cy[i] + w.cy[i + COLS + 1]) / 2, (w.cz[i] + w.cz[i + COLS + 1]) / 2);
+      if (k < depthKey(e[0] + (b[0] - e[0]) * uc, e[1] + (b[1] - e[1]) * uc, e[2] + (b[2] - e[2]) * uc) - 0.004) OVL.push({ k: k, t: 2, i: i, j: 0 });
+    }
+    if (!OVL.length) return;
+    OVL.sort(function (p, s) { return s.k - p.k; });
+    ctx.save(); ctx.beginPath();
+    ctx.moveTo(ex - ux * R + nx, ey - uy * R + ny); ctx.lineTo(bx + ux * R + nx, by + uy * R + ny); ctx.lineTo(bx + ux * R - nx, by + uy * R - ny); ctx.lineTo(ex - ux * R - nx, ey - uy * R - ny);
+    ctx.closePath(); ctx.clip();
+    for (q = 0; q < OVL.length; q++) drawItem(w, v, 'sim', a, OVL[q], 3);
     ctx.restore();
   }
   function depthKey(x, y, z) { return z - KX * x - KY * y; } // larger is farther from the viewer
@@ -850,12 +918,12 @@
     var rs = w.t < simPrevT; simPrevT = w.t; // the run restarted since the last frame: the robot starts again from its start pose
     var g1 = window.KLG1 && KLG1.ensure(), fb = !g1 && !(window.KLG1 && !KLG1.failed()); // fb: no model (no WebGL2 or the files failed): the line-drawn robot
     drawFloor(v, 'sim', a);
-    if (g1) { KLG1.pose([{ key: 'sim', reset: rs, walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closedA: w.closedA, closedB: w.closedB, restA: w.gA[3] || 0, restB: w.gB[3] || 0, downA: w.downA || 0, downB: w.downB || 0, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
+    if (g1) { KLG1.pose([{ key: 'sim', reset: rs, walk: true, iters: 4, bx: w.base, bz: BZ, floor: -FL, A: w.gA, B: w.gB, closedA: w.closedA, closedB: w.closedB, restA: w.gA[3] || 0, restB: w.gB[3] || 0, downA: w.downA || 0, downB: w.downB || 0, upB: w.upB || 0, v: v, clip: sceneRect(), alpha: a, lod: false }]); KLG1.draw(ctx, W, H, dpr, 'back'); }
     else if (fb) drawRobotBody(v, a, w.base);
     drawTable(v, 'sim', a, true);
     drawWorld(w, v, 'sim', a);
     var spread = w.spHeld ? SPW / 2 * w.sq + 0.006 : 0;
-    if (g1) frontPassBehindCrate([v]);
+    if (g1) { frontPassBehindCrate([v]); if (w.upB > 0.05) clothOverHand(w, v, a); }
     else if (fb) { drawArm(v, shoulder(w, -1), w.gA, w.closedA, 0, a, -1); drawArm(v, shoulder(w, 1), w.gB, w.closedB, spread, a, 1); }
     // readouts refresh a few times a second so they can be read
     simStat.tt += 1 / 60;
