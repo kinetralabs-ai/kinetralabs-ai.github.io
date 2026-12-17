@@ -11,8 +11,9 @@
      the hand; the cloth's strain is shown in colour from the pinch on.
    - The points ride on the live cloth (barycentric samples of its triangles), so they move with it.
    - Ending: the hand's tracked points turn into a robot arm with a five-finger hand (src/robot3d.js), the cloth goes
-     back onto the bottle, and the robot repeats the task: its tool point follows the same dotted path (IK), its
-     fingers are retargeted from the tracked points, it pinches the same spot and lays the cloth down in the same place.
+     back onto the bottle, and the robot repeats the task on its own path (src/robot-paths.js: each robot moves the way
+     its body moves, on the hand's timing; the dotted path shows whose path is walked), its fingers retargeted from
+     the tracked points; it pinches the same spot and lays the cloth down where the hand did.
      Then other robots take over one after another, each dissolving into points that build the next: a 6-axis arm with
      a parallel gripper, then a standing humanoid at a work table (src/g1-robot.js; its model is fetched only when the
      ending starts). Each repeats the task (played faster, physics included, so the result is the same) from the same
@@ -28,7 +29,8 @@ import {
   DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace, InstancedMesh, SphereGeometry, MeshBasicMaterial, Object3D,
   BoxGeometry, EdgesGeometry
 } from 'three';
-import { buildRobot } from './robot3d.js';
+import { buildRobot, PED } from './robot3d.js';
+import { makePaths, arcMove } from './robot-paths.js';
 import { buildG1 } from './g1-robot.js';
 
 const canvas = document.getElementById('hero-canvas');
@@ -264,7 +266,14 @@ function init() {
   const bones = new LineSegments(boneGeo, new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 })); bones.frustumCulled = false; bones.renderOrder = 3;
   const marks = new InstancedMesh(new SphereGeometry(0.019, 8, 6), new MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0 }), PK.length); marks.frustumCulled = false; marks.renderOrder = 3;
   const PN = 140, pathArr = new Float32Array(PN * 3), pathCol = new Float32Array(PN * 3);
-  { const o = [0, 0, 0]; for (let i = 0; i < PN; i++) { liftAt(i / (PN - 1) * (LIFTEND - 0.4), o); pathArr.set(o, i * 3); } }
+  // the dotted path shows whose path is being walked: the hand's (-1) or robot k's (each robot has its own)
+  let pathId = null;
+  function pathShape(id) {
+    if (id === pathId) return; pathId = id;
+    const o = [0, 0, 0], at = id < 0 ? liftAt : PATHS[id].at;
+    for (let i = 0; i < PN; i++) { at(i / (PN - 1) * (LIFTEND - 0.4), o); pathArr.set(o, i * 3); }
+    pathGeo.attributes.position.needsUpdate = true;
+  }
   const pathGeo = new BufferGeometry(); pathGeo.setAttribute('position', new BufferAttribute(pathArr, 3)); pathGeo.setAttribute('color', new BufferAttribute(pathCol, 3));
   const pathDots = new Points(pathGeo, new PointsMaterial({ size: small ? 3 : 3.4, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthTest: false })); pathDots.frustumCulled = false;
   const dmy = new Object3D();
@@ -307,6 +316,8 @@ function init() {
   const AZ = nz(hw(-PK[0][0], -PK[0][1], -PK[0][2]));
   let AX = hw(0, 1, 0); { const d = AX[0] * AZ[0] + AX[1] * AZ[1] + AX[2] * AZ[2]; AX = nz([AX[0] - d * AZ[0], AX[1] - d * AZ[1], AX[2] - d * AZ[2]]); }
   const AY = [AZ[1] * AX[2] - AZ[2] * AX[1], AZ[2] * AX[0] - AZ[0] * AX[2], AZ[0] * AX[1] - AZ[1] * AX[0]];
+  // each robot's own cloth-lift path (src/robot-paths.js), on the hand's timing (pinch, lay-down, release)
+  const PATHS = makePaths({ BX, BH, BZ, PED, frame: [AX, AY, AZ] });
   const ROBOTS = [
     { arm: 7, tool: 'hand', say: 'The same motion, retargeted to a robot: a 7-axis arm with a five-finger hand. Same pinch, lift and result.' },
     { arm: 6, tool: 'gripper', say: 'Same motion, same result: a 6-axis arm with a parallel gripper.' },
@@ -368,14 +379,13 @@ function init() {
   robots.forEach((rb, k) => {
     const lead = k === 0 ? RM + RR : ROBOTS[k].table ? SWT : SW;
     SEG.push({ s: EEND, lead });
+    // the first robot goes from where the hand finished to its own path's start in an arc; then each walks its path
+    const P = PATHS[k], rew = k === 0 ? arcMove(liftAt(LIFTEND, [0, 0, 0]), P.at(0), 0.45) : null, tk = (t) => Math.max(0, t - lead);
     rb.solvePath((t) => {
       if (k === 0 && t < RM) return liftAt(LIFTEND, [0, 0, 0]);
-      if (k === 0 && t < lead) {
-        const e = easeIO((t - RM) / RR), a = liftAt(LIFTEND, [0, 0, 0]), b = liftAt(0, [0, 0, 0]);
-        return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
-      }
-      return liftAt(Math.max(0, t - lead), [0, 0, 0]);
-    }, lead + LIFTEND + 0.1);
+      if (k === 0 && t < lead) return rew(easeIO((t - RM) / RR));
+      return P.at(tk(t));
+    }, lead + LIFTEND + 0.1, P.rot && ((t) => P.rot(tk(t))), P.elbow && ((t) => ({ elbow: { idx: 3, k: 1, target: () => P.elbow(tk(t)) } })));
     EEND += lead + LIFTEND;
   });
   // where the ending is: robot k, phase, time in the robot's segment t, task time mt (-1 outside the task);
@@ -395,7 +405,7 @@ function init() {
     const g = segAt(E);
     if (g.ph === 'task') {
       if (taskRun !== g.k) { pos.set(snapPos); prev.set(snapPrev); frozen = false; pinOn = false; taskRun = g.k; }
-      liftAt(Math.min(g.mt, LIFTEND), hand);
+      PATHS[g.k].at(Math.min(g.mt, LIFTEND), hand);
       if (g.mt >= PINCH0 && g.mt < PINCH1 && !pinOn) grab();
       if (pinOn && g.mt >= PINCH1) pinOn = false;
     }
@@ -610,12 +620,14 @@ function init() {
     }
     if (stacked) { host.style.removeProperty('--sim-safe-l'); host.style.removeProperty('--sim-fade'); host.style.removeProperty('--sim-cap-top'); }
     // the twin is the cloth lying on the bottle; then the frame widens to take in the hand's path
-    const liftPts = drapePts.concat([...Array(12)].map((_, i) => { const o = liftAt(i / 11 * LIFTEND, [0, 0, 0]); return new Vector3(o[0], o[1] + 0.35, o[2]); }), [new Vector3(BX + 2.5, 0, BZ + 0.7), new Vector3(BX + 2.4, 0, BZ - 0.9)]);
+    const pathPts = (at) => drapePts.concat([...Array(16)].map((_, i) => { const o = at(i / 15 * LIFTEND, [0, 0, 0]); return new Vector3(o[0], o[1] + 0.35, o[2]); }), [new Vector3(BX + 2.5, 0, BZ + 0.7), new Vector3(BX + 2.4, 0, BZ - 0.9)]);
+    const liftPts = pathPts(liftAt);
     fits[0] = fit(drapePts, safe, 0.86);
     fits[1] = fit(liftPts, safe, 0.94);
     // the ending: the frame takes in each robot and its mount
     robots.forEach((rb, k) => {
-      const pts = ROBOTS[k].table ? liftPts.map((v) => new Vector3(v.x, v.y + TABLE_H, v.z)).concat([[TX0, TZ0], [TX1, TZ0], [TX0, TZ1], [TX1, TZ1]].flatMap(([x, z]) => [new Vector3(x, 0, z), new Vector3(x, TABLE_H, z)])) : liftPts;
+      const own = pathPts(PATHS[k].at);
+      const pts = ROBOTS[k].table ? own.map((v) => new Vector3(v.x, v.y + TABLE_H, v.z)).concat([[TX0, TZ0], [TX1, TZ0], [TX0, TZ1], [TX1, TZ1]].flatMap(([x, z]) => [new Vector3(x, 0, z), new Vector3(x, TABLE_H, z)])) : own;
       fits[2 + k] = fit(pts.concat(rb.framePts(Vector3)), safe, 0.92);
     });
     applyFit();
@@ -672,7 +684,7 @@ function init() {
       prev.set(pos);
     }
     const mt = robo ? g.mt : m; // task time: the hand's, then the robot's (the robots' pinch is driven per physics step, robotStep)
-    if (robo) { if (reduce && mt >= 0) liftAt(Math.min(mt, LIFTEND), hand); } else liftAt(Math.min(m, LIFTEND), hand);
+    if (robo) { if (reduce && mt >= 0) PATHS[g.k].at(Math.min(mt, LIFTEND), hand); } else liftAt(Math.min(m, LIFTEND), hand);
     if (!robo && going && mt >= PINCH0 && mt < PINCH1 && !pinOn && !frozen) grab();
     if (!robo && pinOn && mt >= PINCH1) pinOn = false;
     place(cc, null, c, clothTarget); place(bc, bt, c); place(fc, ft, c);
@@ -690,12 +702,16 @@ function init() {
     cloth.visible = grid.visible = mesh > 0.001;
     const [tl, ton] = tableAt(g); drawTable(tl, ton); drawTwin(tl, ton);
     posAttr.needsUpdate = true; geo.computeVertexNormals();
+    // whose path is drawn: while the cloth goes back, the last path fades out and the next robot's fades in
+    const swapping = back >= 0 && !ret, bk = swapping ? easeIO(back) : 0;
+    pathShape(!robo || g.ph === 'morph' ? -1 : swapping && bk < 0.5 ? g.k - 1 : g.k);
+    const pf = swapping ? Math.abs(1 - 2 * bk) : 1;
     if (!robo) { drawHand(going ? smooth(0, 0.5, m) * (1 - smooth(LIFTEND - 0.3, LIFTEND, m) * 0.7) : 0, m); if (shown.some(Boolean)) robots.forEach((_, j) => show(j, 0)); dPts.visible = false; } else {
       drawRobots(g, reduce);
       // the tracked points move onto the robot hand's joints, then give way to it; the path empties and is walked again
       const pm = g.ph === 'morph' ? LIFTEND : back >= 0 ? LIFTEND * (1 - easeIO(back)) : Math.max(0, Math.min(mt, LIFTEND));
       if (g.ph === 'morph' && !reduce) { const x = g.t / RM; drawHand((0.3 + 0.6 * smooth(0, 0.25, x)) * (1 - smooth(0.62, 1, x)), LIFTEND, 1, pm, robots[0].keyPts, smooth(0.08, 0.62, x)); }
-      else drawHand(0, LIFTEND, ret ? 1 - smooth(0.4, 0.8, rx) : 1, pm);
+      else drawHand(0, LIFTEND, (ret ? 1 - smooth(0.4, 0.8, rx) : 1) * pf, pm);
     }
     const want = going && (robo ? g.ph === 'morph' || (g.ph === 'task' && mt >= PINCH0 - 0.1) : m >= PINCH0 - 0.1) ? 1 : 0;
     if (want || heatMix) {
@@ -760,7 +776,7 @@ function init() {
     // static fallback: the settled twin, drawn once
     p = 1;
     for (let s = 0; s < 1400; s++) step(DT);
-    { played = 99; const o = hand; for (let mm = 0; mm < 4.2; mm += DT) { liftAt(mm, o); if (mm >= PINCH0 && !pinOn) grab(); step(DT); } }
+    { played = 99; const o = hand; for (let mm = 0; mm < 4.2; mm += DT) { PATHS[0].at(mm, o); if (mm >= PINCH0 && !pinOn) grab(); step(DT); } }
     draw();
     cc.mat.visible = bc.mat.visible = fc.mat.visible = false;
     renderer.render(scene, camera);

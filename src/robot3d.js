@@ -10,11 +10,11 @@ import {
   Mesh, MeshStandardMaterial, CylinderGeometry, SphereGeometry, BoxGeometry, EdgesGeometry, LineSegments, LineBasicMaterial,
   InstancedMesh, Matrix4, Vector3, Quaternion
 } from 'three';
-import { M, makeArm, ik, makeHand, retarget } from './robot-kin.js';
+import { M, makeArm, makeHand, retarget, solveArmPath } from './robot-kin.js';
 
 const HSR = 4.2; // the five-finger hand: the same scale as the tracked human hand
 const ARM_SC = 3.0; // arms: metres to scene units (a little under life size next to the bottle)
-const PED = [1.45, 0.6, -1.3]; // the arms' base, on a pedestal, back right of the bottle (clear of the laid-down cloth)
+export const PED = [1.45, 0.6, -1.3]; // the arms' base, on a pedestal, back right of the bottle (clear of the laid-down cloth)
 
 const cyl = new CylinderGeometry(1, 1, 1, 24, 1), cylLo = new CylinderGeometry(1, 1, 1, 14, 1);
 const sph = new SphereGeometry(1, 18, 12), sphLo = new SphereGeometry(1, 10, 8), box = new BoxGeometry(1, 1, 1);
@@ -35,13 +35,10 @@ export function buildRobot(scene, spec, approach, rand) {
   /* ---------- the joint path ---------- */
   const HZ = 30;
   let Q = [], T0 = 0;
-  function solvePath(tcpAt, dur) {
+  // tcpAt(t): the tool point; rotAt(t): the tool's frame [X, Y, Z] (default: the tracked hand's); optAt(t): ik options
+  function solvePath(tcpAt, dur, rotAt = () => [X, Y, Z], optAt = () => null) {
     const n = Math.ceil(dur * HZ) + 2;
-    Q = new Array(n);
-    let q = A.rest.slice();
-    const P0 = tcpAt(0);
-    for (let k = 0; k < 20; k++) q = ik(arm, q, P0, X, Y, Z, 50);
-    for (let i = 0; i < n; i++) { q = ik(arm, q, tcpAt(i / HZ), X, Y, Z, 12); Q[i] = q; }
+    Q = solveArmPath(arm, (t) => [tcpAt(t), ...rotAt(t)], n, HZ, optAt);
     T0 = dur;
   }
   const qt = new Array(dof).fill(0);
