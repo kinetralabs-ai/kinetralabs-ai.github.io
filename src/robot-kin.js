@@ -45,15 +45,6 @@ export const ARMS = {
     // joint housings: [radius, length] in metres
     housing: [[0.062, 0.14], [0.062, 0.13], [0.058, 0.12], [0.058, 0.12], [0.052, 0.12], [0.05, 0.11], [0.045, 0.08]]
   },
-  // a human-like arm (shoulder 3, elbow 1, wrist 3; no offsets), for the humanoid; base frame at the shoulder
-  hum: {
-    dof: 7,
-    joints: [mdh(0, 0, 0), mdh(0, 0, -P2), mdh(0, 0.29, P2), mdh(0, 0, P2), mdh(0, 0.26, -P2), mdh(0, 0, P2), mdh(0, 0, P2)],
-    flange: M.tr(0, 0, 0.03),
-    lo: [-2.8, -1.9, -2.8, -2.6, -2.8, -1.6, -2.8], hi: [2.8, 1.9, 2.8, -0.05, 2.8, 1.6, 2.8],
-    rest: [0.6, -0.4, 0.4, -1.4, 0, 0.4, 0],
-    housing: [[0.058, 0.1], [0.058, 0.1], [0.052, 0.1], [0.05, 0.09], [0.045, 0.09], [0.04, 0.07], [0.035, 0.05]]
-  },
   6: {
     dof: 6,
     joints: [sdh(0.1625, 0, P2), sdh(0, -0.425, 0), sdh(0, -0.3922, 0), sdh(0.1333, 0, P2), sdh(0.0997, 0, -P2), sdh(0.0996, 0, 0)],
@@ -104,9 +95,13 @@ function solve(Am, b, n) {
 }
 
 // one IK solve: target position P (scene units) and target rotation columns X, Y, Z
-export function ik(arm, q0, P, X, Y, Z, iters = 30, lenScale = 1) {
+// opt (the humanoid, ./g1-kin.js): wO orientation weight; kRest per-joint pull toward rest in the null space;
+// elbow { idx: axis index at the elbow, target: (frame) => [x, y, z], k } pulls the elbow toward a point inside the
+// null space (the swivel angle): low and a little out from the body, the way a person holds it; noNull: no null-space
+// terms (a last exact pass onto the target)
+export function ik(arm, q0, P, X, Y, Z, iters = 30, lenScale = 1, opt = null) {
   const q = q0.slice(), n = arm.dof, A = arm.A;
-  const wO = 0.9 * lenScale; // orientation weight against position (scene units)
+  const wO = (opt && opt.wO ? opt.wO : 0.9) * lenScale; // orientation weight against position (scene units)
   for (let it = 0; it < iters; it++) {
     const f = arm.fk(q), T = f.tcp, p = M.pos(T);
     const ep = sub(P, p);
@@ -118,19 +113,23 @@ export function ik(arm, q0, P, X, Y, Z, iters = 30, lenScale = 1) {
     // geometric Jacobian, 6 x n
     const Jm = [[], [], [], [], [], []];
     for (let i = 0; i < n; i++) {
-      const z = M.col(f.axes[i], 2), o = M.pos(f.axes[i]);
-      const v = cross(z, sub(p, o));
+      const z = M.col(f.axes[i], 2), o = M.pos(f.axes[i]), sl = f.slide && f.slide[i];
+      const v = sl ? z : cross(z, sub(p, o)); // a sliding axis (the humanoid's pelvis height) moves without turning
       Jm[0][i] = v[0]; Jm[1][i] = v[1]; Jm[2][i] = v[2];
-      Jm[3][i] = z[0] * wO; Jm[4][i] = z[1] * wO; Jm[5][i] = z[2] * wO;
+      Jm[3][i] = sl ? 0 : z[0] * wO; Jm[4][i] = sl ? 0 : z[1] * wO; Jm[5][i] = sl ? 0 : z[2] * wO;
     }
     const lam2 = 0.0025 * lenScale * lenScale;
     const JJt = [...Array(6)].map((_, r) => [...Array(6)].map((_, c) => { let s = 0; for (let i = 0; i < n; i++) s += Jm[r][i] * Jm[c][i]; return s + (r === c ? lam2 : 0); }));
     const y = solve(JJt, e, 6);
     const dq = [...Array(n)].map((_, i) => { let s = 0; for (let r = 0; r < 6; r++) s += Jm[r][i] * y[r]; return s; });
     // redundancy (7 axes): pull toward the rest posture inside the null space (smooth, elbow stays up)
-    if (n > 6) {
+    if (n > 6 && !(opt && opt.noNull)) {
       const k = 0.08;
-      const z0 = [...Array(n)].map((_, i) => (A.rest[i] - q[i]) * k);
+      const z0 = [...Array(n)].map((_, i) => (A.rest[i] - q[i]) * (opt && opt.kRest !== undefined ? opt.kRest[i] : k));
+      if (opt && opt.elbow) {
+        const { idx, k: ke } = opt.elbow, target = opt.elbow.target(f), eo = M.pos(f.axes[idx]), de = sub(target, eo);
+        for (let i = 0; i < idx; i++) { const z = M.col(f.axes[i], 2), v = f.slide && f.slide[i] ? z : cross(z, sub(eo, M.pos(f.axes[i]))); z0[i] += ke * dot(v, de); }
+      }
       const Jz = [0, 1, 2, 3, 4, 5].map((r) => { let s = 0; for (let i = 0; i < n; i++) s += Jm[r][i] * z0[i]; return s; });
       const y2 = solve(JJt, Jz, 6);
       for (let i = 0; i < n; i++) { let s = 0; for (let r = 0; r < 6; r++) s += Jm[r][i] * y2[r]; dq[i] += z0[i] - s; }

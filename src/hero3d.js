@@ -14,8 +14,9 @@
      back onto the bottle, and the robot repeats the task: its tool point follows the same dotted path (IK), its
      fingers are retargeted from the tracked points, it pinches the same spot and lays the cloth down in the same place.
      Then other robots take over one after another, each dissolving into points that build the next: a 6-axis arm with
-     the five-finger hand, a 7-axis arm with a parallel gripper, a humanoid upper body. Each repeats the task (played
-     faster, physics included, so the result is the same) from the same cloth state.
+     the five-finger hand, a 7-axis arm with a parallel gripper, a standing humanoid (src/g1-robot.js; its model is
+     fetched only when the ending starts). Each repeats the task (played faster, physics included, so the result is
+     the same) from the same cloth state.
    - No pointer interaction. Phones get fewer points.
    prefers-reduced-motion: no playback; one still of the robot lifting the cloth is drawn.
    No WebGL: the static SVG drawing in the page stays.
@@ -26,6 +27,7 @@ import {
   DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace, InstancedMesh, SphereGeometry, MeshBasicMaterial, Object3D
 } from 'three';
 import { buildRobot } from './robot3d.js';
+import { buildG1 } from './g1-robot.js';
 
 const canvas = document.getElementById('hero-canvas');
 const host = canvas && canvas.parentElement;
@@ -302,9 +304,11 @@ function init() {
     { arm: 7, tool: 'hand', say: 'The same motion, retargeted to a robot: a 7-axis arm with a five-finger hand. Same pinch, lift and result.' },
     { arm: 6, tool: 'hand', say: 'Same motion, same result: a 6-axis arm with a five-finger hand.' },
     { arm: 7, tool: 'gripper', say: 'Same motion, same result: a 7-axis arm with a parallel gripper.' },
-    { arm: 'hum', tool: 'hand', say: 'Same motion, same result: a humanoid, one arm with a five-finger hand.' }];
+    { arm: 'humanoid', say: 'Same motion, same result: a humanoid with a three-finger hand.' }];
   const RS = rand(99); // its own random stream, so the scene's points stay as they were
-  const robots = ROBOTS.map((spec) => buildRobot(scene, spec, [AX, AY, AZ], RS));
+  const robots = ROBOTS.map((spec) => (spec.arm === 'humanoid' ? buildG1(scene, RS) : buildRobot(scene, spec, [AX, AY, AZ], RS)));
+  // robots whose model loads on demand (the humanoid): fetched when the ending starts, solved a little per frame
+  const lazy = robots.filter((r) => r.load);
   const SEG = [];
   let E = 0, EEND = 0;
   robots.forEach((rb, k) => {
@@ -339,6 +343,7 @@ function init() {
       if (g.mt >= PINCH0 && g.mt < PINCH1 && !pinOn) grab();
       if (pinOn && g.mt >= PINCH1) pinOn = false;
     }
+    if (robots[segAt(E + DT).k].ready === false) return; // the next robot is still loading: hold the last pose
     E += DT;
   }
   const rateAt = (e) => { const g = segAt(e); return g.k > 0 && g.ph === 'task' && g.mt < LIFTEND ? RATE : 1; };
@@ -633,6 +638,7 @@ function init() {
     const ended = played - (WAIT + LIFT0 * RUN) > LIFTEND, rate = ended ? rateAt(E) : 1;
     const NMAX = rate > 1 ? 7 : 4;
     acc += dt * rate; let n = 0;
+    if (ended) for (const r of lazy) { r.load(); r.work(); }
     while (acc >= DT && n < NMAX) { if (ended) robotStep(); step(DT); acc -= DT; n++; }
     if (n === NMAX) acc = 0;
     if (drapeN < DRAPE_N) for (let i = 0; i < 3; i++) step(DT);

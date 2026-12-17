@@ -1,9 +1,9 @@
 /* The hero's ending: robots that repeat the hand's task in the twin. Drawing and the precomputed joint paths.
    Kinematics, retargeting and IK are in ./robot-kin.js.
    - Solid, neutral greys (light shell, dark joint caps), no marks.
-   - spec.arm: 7 (Franka-like proportions), 6 (UR-like proportions) or 'hum' (a human-like arm on a humanoid upper
-     body); spec.tool: 'hand' (five fingers, retargeted from the tracked hand) or 'gripper' (two parallel fingers).
-     Arms stand on a pedestal at the back right; the humanoid's torso stands on a post behind the table.
+   - spec.arm: 7 (Franka-like proportions) or 6 (UR-like proportions); spec.tool: 'hand' (five fingers, retargeted
+     from the tracked hand) or 'gripper' (two parallel fingers). Arms stand on a pedestal at the back right.
+     (The humanoid is ./g1-robot.js.)
    - Each robot's joint path is solved once, at start, warm-started sample to sample so the joints stay continuous.
    - surface(): points spread over the robot as posed, for the dissolve from one robot into the next. */
 import {
@@ -15,21 +15,18 @@ import { M, makeArm, ik, makeHand, retarget } from './robot-kin.js';
 const HSR = 4.2; // the five-finger hand: the same scale as the tracked human hand
 const ARM_SC = 3.0; // arms: metres to scene units (a little under life size next to the bottle)
 const PED = [1.45, 0.6, -1.3]; // the arms' base, on a pedestal, back right of the bottle (clear of the laid-down cloth)
-const SHOULDER = [1.0, 2.6, -1.4]; // the humanoid's working (right) shoulder; it faces the viewer from behind the table
 
 const cyl = new CylinderGeometry(1, 1, 1, 24, 1), cylLo = new CylinderGeometry(1, 1, 1, 14, 1);
 const sph = new SphereGeometry(1, 18, 12), sphLo = new SphereGeometry(1, 10, 8), box = new BoxGeometry(1, 1, 1);
 const boxEdges = new EdgesGeometry(box);
-const taper = new CylinderGeometry(1, 0.74, 1, 32, 1); // the humanoid's torso core
 
 export function buildRobot(scene, spec, approach, rand) {
-  const hum = spec.arm === 'hum', grip = spec.tool === 'gripper';
-  const SC = hum ? HSR : ARM_SC;
+  const grip = spec.tool === 'gripper';
+  const SC = ARM_SC;
   const hand = makeHand(HSR);
   const rt = retarget(hand);
   const [X, Y, Z] = approach; // target orientation of the tool (columns), the tracked hand's own
-  const baseM = hum ? M.mul(M.tr(...SHOULDER), M.mul(M.ry(Math.PI / 2), M.rx(Math.PI / 2))) // arm hangs down from the shoulder
-    : M.mul(M.tr(...PED), M.rx(-Math.PI / 2)); // robot z up -> scene y up
+  const baseM = M.mul(M.tr(...PED), M.rx(-Math.PI / 2)); // robot z up -> scene y up
   const GTCP = 0.105; // gripper: tool point between the finger pads (metres from the flange)
   const tool = grip ? M.tr(0, 0, GTCP * SC) : M.tr(rt.tcp[0], rt.tcp[1], rt.tcp[2]);
   const arm = makeArm(spec.arm, SC, baseM, tool);
@@ -90,66 +87,13 @@ export function buildRobot(scene, spec, approach, rand) {
     if (edges) { const l = new LineSegments(boxEdges, edgeMat); l.matrixAutoUpdate = false; l.matrix.copy(m.matrix); l.frustumCulled = false; scene.add(l); lines.push(l); }
     return m;
   }
-  const fixedCyl = (a, b, r, mat) => { const m = add(cyl, mat); between(m, a, b, r); return m; };
-  const fixedBall = (p, r, mat, s = [1, 1, 1]) => { const m = add(sph, mat); m.matrix.makeScale(r * s[0], r * s[1], r * s[2]).setPosition(p[0], p[1], p[2]); return m; };
 
   /* the mount */
   const mount = mats[G - 1];
-  if (!hum) {
+  {
     const PW = 0.56, PH = PED[1];
     fixedBox([PED[0], PH / 2, PED[2]], [PW, PH, PW], mountMat, true);
     const disk = add(cyl, mount.dark); onAxis(disk, baseM, 0.1 * SC, 0.03 * SC, 0.015 * SC);
-  } else {
-    // a humanoid upper body facing the viewer (+z), its right shoulder (the working arm) toward the bottle (-x).
-    // Built like current industrial humanoids: a tapered torso with chest and back shell panels, a visible waist
-    // actuator, a pelvis on a mounting stand, a head with one dark face plate, shoulder/elbow/wrist actuator
-    // housings drawn like the arms' (light shell, dark end caps). All in metres times s.
-    const s = HSR, S0 = SHOULDER, cx = S0[0] + 0.2 * s, z = S0[2], y0 = S0[1];
-    const P = (x, y, dz = 0) => [cx + x * s, y0 + y * s, z + dz * s];
-    const ell = (c, r, mat) => fixedBall(c, s, mat, r); // an ellipsoid, radii in metres
-    const shaped = (geo, c, sz, mat, rx = 0) => { const m = add(geo, mat); m.matrix.makeRotationX(rx).setPosition(c[0], c[1], c[2]); m.matrix.multiply(mB.makeScale(sz[0] * s, sz[1] * s, sz[2] * s)); return m; };
-    // an actuator housing: a shell cylinder between a and b with dark end caps
-    const housing = (a, b, r, mat = mount.shell) => {
-      fixedCyl(a, b, r * s, mat);
-      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d), u = d.map((v) => v / L), t = 0.012 * s;
-      fixedCyl(b, [b[0] + u[0] * t, b[1] + u[1] * t, b[2] + u[2] * t], r * s * 0.84, mount.dark);
-      fixedCyl([a[0] - u[0] * t, a[1] - u[1] * t, a[2] - u[2] * t], a, r * s * 0.84, mount.dark);
-    };
-    // stand and pelvis
-    add(cyl, mountMat).matrix.makeScale(0.42, 0.05, 0.42).setPosition(cx, 0.025, z); // floor plate
-    fixedCyl([cx, 0.05, z], P(0, -0.5), 0.03 * s, mount.dark); // post
-    fixedCyl(P(0, -0.53), P(0, -0.5), 0.045 * s, mountMat); // clamp
-    ell(P(0, -0.445), [0.12, 0.065, 0.085], mount.shell); // pelvis shell
-    for (const sx of [-1, 1]) housing(P(sx * 0.1, -0.47), P(sx * 0.15, -0.47), 0.045); // hip actuators
-    // waist: a dark actuator with a light ring
-    fixedCyl(P(0, -0.40), P(0, -0.31), 0.075 * s, mount.dark);
-    fixedCyl(P(0, -0.37), P(0, -0.345), 0.08 * s, mountMat);
-    // torso: a tapered core, chest plate in front, back pack behind, a dark seam between them
-    shaped(taper, P(0, -0.15), [0.15, 0.32, 0.09], mountMat);
-    ell(P(0, -0.07, 0.055), [0.13, 0.11, 0.04], mount.shell); // chest plate
-    ell(P(0, -0.12, -0.05), [0.125, 0.15, 0.05], mount.shell); // back shell
-    shaped(cyl, P(0, -0.265), [0.118, 0.01, 0.075], mount.dark); // lower seam
-    // shoulder yoke and both shoulder actuators (axis across the body)
-    fixedCyl(P(-0.13, -0.01), P(0.13, -0.01), 0.034 * s, mount.dark);
-    for (const sx of [-1, 1]) housing(P(sx * 0.15, 0), P(sx * 0.215, 0), 0.062);
-    // neck and head: a rounded shell with one dark face plate
-    fixedCyl(P(0, 0.02), P(0, 0.1), 0.032 * s, mount.dark);
-    ell(P(0, 0.185, 0.0), [0.074, 0.088, 0.086], mount.shell);
-    ell(P(0, 0.2, 0.052), [0.064, 0.04, 0.036], mount.dark); // face plate: one dark sensor band
-    fixedCyl(P(0, 0.112), P(0, 0.12), 0.05 * s, mount.dark); // chin seam
-    // the idle arm, relaxed: upper arm down and a little out, elbow slightly bent, hand by the hip
-    const nz3 = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); };
-    const L0 = P(0.2, -0.01), du = nz3([0.1, -1, 0.1]), E = L0.map((v, i) => v + du[i] * 0.29 * s);
-    const df = nz3([-0.12, -0.75, 0.62]), Wr = E.map((v, i) => v + df[i] * 0.24 * s);
-    fixedCyl(L0, E, 0.048 * s, mount.shell); housing([E[0] - 0.05 * s, E[1], E[2]], [E[0] + 0.05 * s, E[1], E[2]], 0.05);
-    fixedCyl(E, Wr, 0.042 * s, mount.shell); fixedBall(Wr, 0.033 * s, mount.dark);
-    const H = Wr.map((v, i) => v + df[i] * 0.06 * s);
-    ell(H, [0.022, 0.05, 0.04], handMid); // palm, edge-on to the body
-    for (let f = 0; f < 4; f++) { // four fingers, loosely curled
-      const B = [H[0], H[1] - 0.04 * s, H[2] + (0.027 - f * 0.018) * s], q = [B[0] - 0.01 * s, B[1] - 0.03 * s, B[2] + 0.006 * s];
-      fixedCyl(B, q, 0.0085 * s, handMid); fixedBall(q, 0.009 * s, mount.dark);
-    }
-    fixedCyl([H[0] + 0.012 * s, H[1] - 0.01 * s, H[2] + 0.035 * s], [H[0] + 0.004 * s, H[1] - 0.045 * s, H[2] + 0.045 * s], 0.009 * s, handMid); // thumb
   }
 
   /* the arm: links between the points along the chain, joint housings, round joints */
@@ -160,7 +104,7 @@ export function buildRobot(scene, spec, approach, rand) {
     jointBalls.push(add(sph, mats[group(f0.owner[s + 1])].shell));
   }
   // housing shift along its axis (metres)
-  const SHIFT = spec.arm === 7 ? [0.17, 0, 0.2, 0, 0.26, 0, 0.04] : spec.arm === 6 ? [0.0, 0.07, 0, 0, 0, 0] : [0, 0, 0.14, 0, 0.13, 0, 0];
+  const SHIFT = spec.arm === 7 ? [0.17, 0, 0.2, 0, 0.26, 0, 0.04] : [0.0, 0.07, 0, 0, 0, 0];
   const housings = A.housing.map((_, j) => ({ body: add(cyl, mats[group(j)].shell), cap: add(cyl, mats[group(j)].dark), cap2: add(cyl, mats[group(j)].dark) }));
 
   /* the tool */
@@ -285,8 +229,7 @@ export function buildRobot(scene, spec, approach, rand) {
   // points that frame the robot (for the camera fit): the chain at a few poses along the path, and the mount
   function framePts(V) {
     const out = [];
-    if (!hum) out.push(new V(PED[0] - 0.28, 0, PED[2] + 0.28), new V(PED[0] + 0.28, 0, PED[2] + 0.28), new V(PED[0] + 0.28, 0, PED[2] - 0.28));
-    else { const cx = SHOULDER[0] + 0.2 * HSR; out.push(new V(cx, SHOULDER[1] + 0.3 * HSR, SHOULDER[2]), new V(cx + 0.45 * HSR, SHOULDER[1], SHOULDER[2]), new V(cx, 0, SHOULDER[2] + 0.5)); }
+    out.push(new V(PED[0] - 0.28, 0, PED[2] + 0.28), new V(PED[0] + 0.28, 0, PED[2] + 0.28), new V(PED[0] + 0.28, 0, PED[2] - 0.28));
     for (let i = 0; i < Q.length; i += 10) { const f = arm.fk(Q[i], true); for (const p of f.pts) out.push(new V(p[0], p[1] + 0.12, p[2])); }
     return out;
   }

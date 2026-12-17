@@ -15,9 +15,13 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 | `js/heat.js` | Chart A: the six coupled-solver scenes in WebGL2 (reveal, per-scene motion, peak marker), and the uncertainty figure (cloth over a bottle); 2D SVG fallback |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
 | `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a twin of a cloth lying on a bottle, then a hand (tracked points, dotted motion path) pinches the cloth and lifts it off under live physics (mass-spring, Verlet), strain in colour. Then the hand turns into a robot arm with a five-finger hand that repeats the task on the same path. No pointer interaction |
-| `src/robot3d.js`, `src/robot-kin.js` | The hero's ending: the robots' drawing (7-axis Franka-like and 6-axis UR-like arms on a pedestal, five-finger hand or parallel gripper, a humanoid upper body) and their kinematics, finger retargeting from the tracked hand points and IK. Bundled into `js/hero.js` |
+| `src/robot3d.js`, `src/robot-kin.js` | The hero's ending: the arms' drawing (7-axis Franka-like and 6-axis UR-like arms on a pedestal, five-finger hand or parallel gripper) and the kinematics, finger retargeting from the tracked hand points and IK. Bundled into `js/hero.js` |
+| `src/g1-robot.js`, `src/g1-kin.js` | The ending's last robot, a standing humanoid with three-finger hands: drawing (matte greys, no marks), and kinematics driven from the model's joint tree (right-arm IK with the waist and a squat/lean, legs keeping the feet planted, thumb-index pinch). Its meshes are fetched only when the ending starts. Bundled into `js/hero.js` |
+| `assets/robots/unitree_g1/` | The humanoid's model, packed for the web (`g1.json` joint tree + `g1.bin` simplified, quantized meshes, about 230 KB) by `tools/g1/build-g1.mjs`, with its licence (`LICENSE`) |
+| `tools/g1/build-g1.mjs` | Rebuilds `assets/robots/unitree_g1/` from the source model (needs `fast-xml-parser` and `meshoptimizer`; see the file's header) |
 | `fonts/` | Instrument Sans (SIL OFL, license included) |
 | `vendor/three-LICENSE.txt` | three.js MIT license (three.js is bundled into `js/hero.js`) |
+| `assets/robots/unitree_g1/LICENSE` | Humanoid model: Unitree G1 with Dex3 hands (`g1_with_hands.xml`) from MuJoCo Menagerie (github.com/google-deepmind/mujoco_menagerie, `unitree_g1/`, commit c78175e), © Unitree Robotics, BSD-3-Clause-style licence kept in `assets/robots/unitree_g1/LICENSE`. Meshes simplified and repacked; the logo part is left out. The page does not show the maker's name or logo |
 | `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`). Do not delete |
 | `.nojekyll` | Tells Pages to serve files as-is |
 
