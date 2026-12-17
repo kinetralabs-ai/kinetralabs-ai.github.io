@@ -20,6 +20,7 @@ const SHOULDER = [1.0, 2.6, -1.4]; // the humanoid's working (right) shoulder; i
 const cyl = new CylinderGeometry(1, 1, 1, 24, 1), cylLo = new CylinderGeometry(1, 1, 1, 14, 1);
 const sph = new SphereGeometry(1, 18, 12), sphLo = new SphereGeometry(1, 10, 8), box = new BoxGeometry(1, 1, 1);
 const boxEdges = new EdgesGeometry(box);
+const taper = new CylinderGeometry(1, 0.74, 1, 32, 1); // the humanoid's torso core
 
 export function buildRobot(scene, spec, approach, rand) {
   const hum = spec.arm === 'hum', grip = spec.tool === 'gripper';
@@ -99,23 +100,56 @@ export function buildRobot(scene, spec, approach, rand) {
     fixedBox([PED[0], PH / 2, PED[2]], [PW, PH, PW], mountMat, true);
     const disk = add(cyl, mount.dark); onAxis(disk, baseM, 0.1 * SC, 0.03 * SC, 0.015 * SC);
   } else {
-    // a humanoid upper body facing the viewer (+z): its right shoulder (the working arm) toward the bottle (-x)
-    const s = HSR, S0 = SHOULDER, cx = S0[0] + 0.2 * s, z = S0[2];
-    const hipY = S0[1] - 0.5 * s;
+    // a humanoid upper body facing the viewer (+z), its right shoulder (the working arm) toward the bottle (-x).
+    // Built like current industrial humanoids: a tapered torso with chest and back shell panels, a visible waist
+    // actuator, a pelvis on a mounting stand, a head with one dark face plate, shoulder/elbow/wrist actuator
+    // housings drawn like the arms' (light shell, dark end caps). All in metres times s.
+    const s = HSR, S0 = SHOULDER, cx = S0[0] + 0.2 * s, z = S0[2], y0 = S0[1];
+    const P = (x, y, dz = 0) => [cx + x * s, y0 + y * s, z + dz * s];
+    const ell = (c, r, mat) => fixedBall(c, s, mat, r); // an ellipsoid, radii in metres
+    const shaped = (geo, c, sz, mat, rx = 0) => { const m = add(geo, mat); m.matrix.makeRotationX(rx).setPosition(c[0], c[1], c[2]); m.matrix.multiply(mB.makeScale(sz[0] * s, sz[1] * s, sz[2] * s)); return m; };
+    // an actuator housing: a shell cylinder between a and b with dark end caps
+    const housing = (a, b, r, mat = mount.shell) => {
+      fixedCyl(a, b, r * s, mat);
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d), u = d.map((v) => v / L), t = 0.012 * s;
+      fixedCyl(b, [b[0] + u[0] * t, b[1] + u[1] * t, b[2] + u[2] * t], r * s * 0.84, mount.dark);
+      fixedCyl([a[0] - u[0] * t, a[1] - u[1] * t, a[2] - u[2] * t], a, r * s * 0.84, mount.dark);
+    };
+    // stand and pelvis
     add(cyl, mountMat).matrix.makeScale(0.42, 0.05, 0.42).setPosition(cx, 0.025, z); // floor plate
-    fixedCyl([cx, 0.05, z], [cx, hipY - 0.06 * s, z], 0.035 * s, mount.dark); // post
-    fixedBox([cx, hipY, z], [0.3 * s, 0.11 * s, 0.17 * s], mount.shell, true); // pelvis
-    fixedCyl([cx, hipY + 0.05 * s, z], [cx, hipY + 0.2 * s, z], 0.095 * s, mount.dark); // waist
-    fixedBox([cx, S0[1] - 0.14 * s, z], [0.3 * s, 0.3 * s, 0.17 * s], mount.shell, true); // chest
-    fixedBall([S0[0], S0[1], z], 0.068 * s, mount.dark); // shoulders
-    fixedBall([S0[0] + 0.4 * s, S0[1], z], 0.068 * s, mount.dark);
-    fixedCyl([cx, S0[1] - 0.02 * s, z], [cx, S0[1] + 0.07 * s, z], 0.04 * s, mount.dark); // neck
-    fixedBall([cx, S0[1] + 0.17 * s, z + 0.01 * s], 0.1 * s, mount.shell, [0.9, 1.12, 1]); // head
-    fixedBox([cx, S0[1] + 0.18 * s, z + 0.085 * s], [0.13 * s, 0.045 * s, 0.04 * s], mount.dark, false); // visor
-    // the other arm rests: upper arm down, forearm forward, a closed hand
-    const L0 = [S0[0] + 0.4 * s, S0[1] - 0.03 * s, z], E = [L0[0] + 0.03 * s, L0[1] - 0.28 * s, z + 0.04 * s], Wr = [E[0] - 0.04 * s, E[1] - 0.06 * s, E[2] + 0.25 * s];
-    fixedCyl(L0, E, 0.042 * s, mount.shell); fixedBall(E, 0.045 * s, mount.dark); fixedCyl(E, Wr, 0.036 * s, mount.shell);
-    fixedBall([Wr[0], Wr[1] - 0.01 * s, Wr[2] + 0.05 * s], 0.045 * s, handMid, [0.8, 0.6, 1.3]);
+    fixedCyl([cx, 0.05, z], P(0, -0.5), 0.03 * s, mount.dark); // post
+    fixedCyl(P(0, -0.53), P(0, -0.5), 0.045 * s, mountMat); // clamp
+    ell(P(0, -0.445), [0.12, 0.065, 0.085], mount.shell); // pelvis shell
+    for (const sx of [-1, 1]) housing(P(sx * 0.1, -0.47), P(sx * 0.15, -0.47), 0.045); // hip actuators
+    // waist: a dark actuator with a light ring
+    fixedCyl(P(0, -0.40), P(0, -0.31), 0.075 * s, mount.dark);
+    fixedCyl(P(0, -0.37), P(0, -0.345), 0.08 * s, mountMat);
+    // torso: a tapered core, chest plate in front, back pack behind, a dark seam between them
+    shaped(taper, P(0, -0.15), [0.15, 0.32, 0.09], mountMat);
+    ell(P(0, -0.07, 0.055), [0.13, 0.11, 0.04], mount.shell); // chest plate
+    ell(P(0, -0.12, -0.05), [0.125, 0.15, 0.05], mount.shell); // back shell
+    shaped(cyl, P(0, -0.265), [0.118, 0.01, 0.075], mount.dark); // lower seam
+    // shoulder yoke and both shoulder actuators (axis across the body)
+    fixedCyl(P(-0.13, -0.01), P(0.13, -0.01), 0.034 * s, mount.dark);
+    for (const sx of [-1, 1]) housing(P(sx * 0.15, 0), P(sx * 0.215, 0), 0.062);
+    // neck and head: a rounded shell with one dark face plate
+    fixedCyl(P(0, 0.02), P(0, 0.1), 0.032 * s, mount.dark);
+    ell(P(0, 0.185, 0.0), [0.074, 0.088, 0.086], mount.shell);
+    ell(P(0, 0.2, 0.052), [0.064, 0.04, 0.036], mount.dark); // face plate: one dark sensor band
+    fixedCyl(P(0, 0.112), P(0, 0.12), 0.05 * s, mount.dark); // chin seam
+    // the idle arm, relaxed: upper arm down and a little out, elbow slightly bent, hand by the hip
+    const nz3 = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); };
+    const L0 = P(0.2, -0.01), du = nz3([0.1, -1, 0.1]), E = L0.map((v, i) => v + du[i] * 0.29 * s);
+    const df = nz3([-0.12, -0.75, 0.62]), Wr = E.map((v, i) => v + df[i] * 0.24 * s);
+    fixedCyl(L0, E, 0.048 * s, mount.shell); housing([E[0] - 0.05 * s, E[1], E[2]], [E[0] + 0.05 * s, E[1], E[2]], 0.05);
+    fixedCyl(E, Wr, 0.042 * s, mount.shell); fixedBall(Wr, 0.033 * s, mount.dark);
+    const H = Wr.map((v, i) => v + df[i] * 0.06 * s);
+    ell(H, [0.022, 0.05, 0.04], handMid); // palm, edge-on to the body
+    for (let f = 0; f < 4; f++) { // four fingers, loosely curled
+      const B = [H[0], H[1] - 0.04 * s, H[2] + (0.027 - f * 0.018) * s], q = [B[0] - 0.01 * s, B[1] - 0.03 * s, B[2] + 0.006 * s];
+      fixedCyl(B, q, 0.0085 * s, handMid); fixedBall(q, 0.009 * s, mount.dark);
+    }
+    fixedCyl([H[0] + 0.012 * s, H[1] - 0.01 * s, H[2] + 0.035 * s], [H[0] + 0.004 * s, H[1] - 0.045 * s, H[2] + 0.045 * s], 0.009 * s, handMid); // thumb
   }
 
   /* the arm: links between the points along the chain, joint housings, round joints */
