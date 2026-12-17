@@ -14,7 +14,8 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 | `js/plasma.js` | The shared heat colour scale (plasma) for every heatmap |
 | `js/heat.js` | Chart A: the six coupled-solver scenes in WebGL2 (reveal, per-scene motion, peak marker), and the uncertainty figure (cloth over a bottle); 2D SVG fallback |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
-| `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a twin of a cloth lying on a bottle, then a hand (tracked points, dotted motion path) pinches the cloth and lifts it off under live physics (mass-spring, Verlet), strain in colour. No pointer interaction |
+| `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a twin of a cloth lying on a bottle, then a hand (tracked points, dotted motion path) pinches the cloth and lifts it off under live physics (mass-spring, Verlet), strain in colour. Then the hand turns into a robot arm with a five-finger hand that repeats the task on the same path. No pointer interaction |
+| `src/robot3d.js`, `src/robot-kin.js` | The hero's ending: the robot's drawing, and its kinematics (7-axis Franka-like arm by default, 6-axis UR-like with `?arm=6`), finger retargeting from the tracked hand points and IK. Bundled into `js/hero.js` |
 | `fonts/` | Instrument Sans (SIL OFL, license included) |
 | `vendor/three-LICENSE.txt` | three.js MIT license (three.js is bundled into `js/hero.js`) |
 | `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`). Do not delete |
@@ -36,7 +37,7 @@ npx esbuild@0.28.2 src/hero3d.js --bundle --minify --format=esm --target=es2020 
   --alias:three=./package/build/three.module.js --legal-comments=eof --outfile=js/hero.js
 ```
 
-Behaviour: once the hero is in view it plays on its own (about 4 s: points settle into the twin, then about 7 s: the hand lifts the cloth off the bottle); the "Replay" button runs it again. No WebGL → a static line drawing of the cloth stays. `prefers-reduced-motion` → no playback; one still frame of the hand lifting the cloth is drawn; the pipeline shows still images per stage.
+Behaviour: once the hero is in view it plays on its own (about 4 s: points settle into the twin, then about 7 s: the hand lifts the cloth off the bottle, then about 10 s: the hand's points turn into a robot, the cloth goes back on the bottle and the robot does the same lift); the "Replay" button runs it again. `?arm=6` shows the 6-axis arm instead of the 7-axis one. No WebGL → a static line drawing of the cloth stays. `prefers-reduced-motion` → no playback; one still frame of the robot lifting the cloth is drawn; the pipeline shows still images per stage.
 
 ## Preview locally
 
