@@ -319,9 +319,9 @@ function init() {
   // each robot's own cloth-lift path (src/robot-paths.js), on the hand's timing (pinch, lay-down, release)
   const PATHS = makePaths({ BX, BH, BZ, PED, frame: [AX, AY, AZ] });
   const ROBOTS = [
-    { arm: 7, tool: 'hand', say: 'The same motion, retargeted to a robot: a 7-axis arm with a five-finger hand. Same pinch, lift and result.' },
-    { arm: 6, tool: 'gripper', say: 'Same motion, same result: a 6-axis arm with a parallel gripper.' },
-    { arm: 'humanoid', table: true, say: 'Same motion, same result: a humanoid with a three-finger hand.' }];
+    { arm: 7, tool: 'hand', say: 'Same task, its own path: a 7-axis arm with a five-finger hand.' },
+    { arm: 6, tool: 'gripper', say: 'Same task, its own path: a 6-axis arm with a parallel gripper.' },
+    { arm: 'humanoid', table: true, say: 'Same task, its own path: a humanoid with a three-finger hand.' }];
   const RS = rand(99); // its own random stream, so the scene's points stay as they were
   /* the humanoid works at a table: during its swap a work table comes up under the bottle and the cloth and lifts the
      twin to about its hip (TABLE_H). Only the drawing is raised (bottle, cloth, path); the cloth is simulated exactly as
@@ -399,8 +399,8 @@ function init() {
     seg.ph = t >= lead ? 'task' : k > 0 ? 'swap' : t < RM ? 'morph' : 'rewind';
     return seg;
   }
-  // the ending runs on the physics clock: each step sets the robot's pinch point for that step's time, so every run
-  // gets the same pinch trajectory and, from the same cloth state, the same result
+  // the ending runs on the physics clock: each step sets the robot's pinch point on its own path for that step's time,
+  // so a robot's run plays the same at any frame rate (and at the faster rate of the repeats), from the same cloth state
   function robotStep() {
     const g = segAt(E);
     if (g.ph === 'task') {
