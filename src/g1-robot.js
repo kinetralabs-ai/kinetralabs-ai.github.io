@@ -3,14 +3,14 @@
    the meshes (g1.json + g1.bin, about 230 KB) are fetched only when the ending starts, and the joint path is solved
    a few samples per frame after that, so nothing of it costs anything before then.
    - Matte neutral greys like the other robots (light shell, dark parts where the model has dark parts), no marks.
-   - Stands on the floor behind and right of the bottle, turned a little toward it, at real size relative to the
-     scene (the tracked hand's scale). */
+   - Stands on the floor at the back edge of the work table that lifts the twin for it (opt.lift: how far the twin is
+     raised), turned a little toward the bottle, at real size relative to the scene (the tracked hand's scale). */
 import { Mesh, MeshStandardMaterial, BufferGeometry, BufferAttribute, Matrix4, Vector3 } from 'three';
 import { M } from './robot-kin.js';
 import { makeG1 } from './g1-kin.js';
 
 const S = 4.2; // metres to scene units: the tracked hand's scale
-const PLACE = [0.5, -0.95, 0.45]; // x, z, yaw (0: facing +z, toward the viewer)
+const PLACE = [0.95, -1.6, -0.1]; // x, z, yaw (0: facing +z, toward the viewer)
 const HZ = 30;
 const BASE = new URL('../assets/robots/unitree_g1/', import.meta.url);
 
@@ -54,7 +54,8 @@ const quatM = (w, x, y, z) => {
 const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-export function buildG1(scene, rand) {
+export function buildG1(scene, rand, opt = {}) {
+  const LIFT = opt.lift || 0;
   let g = null, samples = null, path = null, solving = null, loading = null;
   const meshes = []; // { mesh, body, local (geom in body frame, scaled) }
   /* build-up stages: 0 the right hand, 1 the wrist, 2 forearm, 3 upper arm, 4 torso, head and left arm, 5 waist and
@@ -95,16 +96,18 @@ export function buildG1(scene, rand) {
     return a;
   }
 
-  /* ---------- the joint path: the pinch point from the scene, the hand pointing away from a point above and behind
-     the shoulder (so the palm faces down and the elbow can stay low), its index side toward the robot's left ---------- */
+  /* ---------- the joint path: the pinch point from the scene (raised with the table), the fingers pointing away from
+     a point just behind the shoulder, the hand half turned (palm toward the cloth and the body, thumb under: a
+     forearm near its neutral roll rather than fully palm down) ---------- */
   function solvePath(tcpFn, dur) { path = { tcpFn, dur }; if (g) startSolve(); }
   function startSolve() {
     g.fkAll();
-    const sh = M.pos(g.W[g.shoulder]), V = [sh[0], sh[1] + 0.3 * S, sh[2] - 0.3 * S];
-    const left = [Math.cos(PLACE[2]), 0, -Math.sin(PLACE[2])];
+    const sh = M.pos(g.W[g.shoulder]), V = [sh[0], sh[1], sh[2] - 0.15 * S];
+    const left = [Math.cos(PLACE[2]), 0, -Math.sin(PLACE[2])], TURN = 1.35, ct = Math.cos(TURN), st = Math.sin(TURN);
     const tcpAt = (t) => {
-      const P = path.tcpFn(t), Z = nrm([P[0] - V[0], P[1] - V[1], P[2] - V[2]]);
-      const d = left[0] * Z[0] + left[1] * Z[1] + left[2] * Z[2], X = nrm([left[0] - d * Z[0], left[1] - d * Z[1], left[2] - d * Z[2]]);
+      const P0 = path.tcpFn(t), P = [P0[0], P0[1] + LIFT, P0[2]], Z = nrm([P[0] - V[0], P[1] - V[1], P[2] - V[2]]);
+      const d = left[0] * Z[0] + left[1] * Z[1] + left[2] * Z[2], X0 = nrm([left[0] - d * Z[0], left[1] - d * Z[1], left[2] - d * Z[2]]);
+      const Y0 = cross(Z, X0), X = [X0[0] * ct + Y0[0] * st, X0[1] * ct + Y0[1] * st, X0[2] * ct + Y0[2] * st];
       return [P, X, cross(Z, X), Z];
     };
     solving = g.solvePathSteps(tcpAt, path.dur, HZ);

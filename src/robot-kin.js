@@ -119,20 +119,33 @@ export function ik(arm, q0, P, X, Y, Z, iters = 30, lenScale = 1, opt = null) {
       Jm[3][i] = sl ? 0 : z[0] * wO; Jm[4][i] = sl ? 0 : z[1] * wO; Jm[5][i] = sl ? 0 : z[2] * wO;
     }
     const lam2 = 0.0025 * lenScale * lenScale;
-    const JJt = [...Array(6)].map((_, r) => [...Array(6)].map((_, c) => { let s = 0; for (let i = 0; i < n; i++) s += Jm[r][i] * Jm[c][i]; return s + (r === c ? lam2 : 0); }));
-    const y = solve(JJt, e, 6);
-    const dq = [...Array(n)].map((_, i) => { let s = 0; for (let r = 0; r < 6; r++) s += Jm[r][i] * y[r]; return s; });
-    // redundancy (7 axes): pull toward the rest posture inside the null space (smooth, elbow stays up)
-    if (n > 6 && !(opt && opt.noNull)) {
-      const k = 0.08;
-      const z0 = [...Array(n)].map((_, i) => (A.rest[i] - q[i]) * (opt && opt.kRest !== undefined ? opt.kRest[i] : k));
-      if (opt && opt.elbow) {
-        const { idx, k: ke } = opt.elbow, target = opt.elbow.target(f), eo = M.pos(f.axes[idx]), de = sub(target, eo);
-        for (let i = 0; i < idx; i++) { const z = M.col(f.axes[i], 2), v = f.slide && f.slide[i] ? z : cross(z, sub(eo, M.pos(f.axes[i]))); z0[i] += ke * dot(v, de); }
+    // opt.limits: a joint held at a limit (and pushed past it) drops out of the step, which is solved again with
+    // the others, so the rest of the chain makes up for it instead of the step stalling
+    const off = new Uint8Array(n);
+    let dq;
+    for (let pass = 0; pass < (opt && opt.limits ? 4 : 1); pass++) {
+      for (let i = 0; i < n; i++) if (off[i]) for (let r = 0; r < 6; r++) Jm[r][i] = 0;
+      const JJt = [...Array(6)].map((_, r) => [...Array(6)].map((_, c) => { let s = 0; for (let i = 0; i < n; i++) s += Jm[r][i] * Jm[c][i]; return s + (r === c ? lam2 : 0); }));
+      const y = solve(JJt, e, 6);
+      dq = [...Array(n)].map((_, i) => { let s = 0; for (let r = 0; r < 6; r++) s += Jm[r][i] * y[r]; return s; });
+      // redundancy (7 axes): pull toward the rest posture inside the null space (smooth, elbow stays up)
+      if (n > 6 && !(opt && opt.noNull)) {
+        const k = 0.08;
+        const z0 = [...Array(n)].map((_, i) => (off[i] ? 0 : (A.rest[i] - q[i]) * (opt && opt.kRest !== undefined ? opt.kRest[i] : k)));
+        if (opt && opt.elbow) {
+          const { idx, k: ke } = opt.elbow, target = opt.elbow.target(f), eo = M.pos(f.axes[idx]), de = sub(target, eo);
+          for (let i = 0; i < idx; i++) { if (off[i]) continue; const z = M.col(f.axes[i], 2), v = f.slide && f.slide[i] ? z : cross(z, sub(eo, M.pos(f.axes[i]))); z0[i] += ke * dot(v, de); }
+        }
+        const Jz = [0, 1, 2, 3, 4, 5].map((r) => { let s = 0; for (let i = 0; i < n; i++) s += Jm[r][i] * z0[i]; return s; });
+        const y2 = solve(JJt, Jz, 6);
+        for (let i = 0; i < n; i++) { let s = 0; for (let r = 0; r < 6; r++) s += Jm[r][i] * y2[r]; dq[i] += z0[i] - s; }
       }
-      const Jz = [0, 1, 2, 3, 4, 5].map((r) => { let s = 0; for (let i = 0; i < n; i++) s += Jm[r][i] * z0[i]; return s; });
-      const y2 = solve(JJt, Jz, 6);
-      for (let i = 0; i < n; i++) { let s = 0; for (let r = 0; r < 6; r++) s += Jm[r][i] * y2[r]; dq[i] += z0[i] - s; }
+      let more = false;
+      for (let i = 0; i < n; i++) {
+        if (off[i]) { dq[i] = 0; continue; }
+        if ((q[i] >= A.hi[i] - 1e-6 && dq[i] > 0) || (q[i] <= A.lo[i] + 1e-6 && dq[i] < 0)) { off[i] = 1; more = true; }
+      }
+      if (!more) break;
     }
     let mx = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, Math.abs(dq[i]));
     const cap = mx > 0.2 ? 0.2 / mx : 1;

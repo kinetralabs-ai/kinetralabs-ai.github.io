@@ -1,11 +1,12 @@
 /* Kinematics for the humanoid of the hero's ending (no three.js here, so it can be checked in node).
    The model is MuJoCo Menagerie's unitree_g1 (g1_with_hands.xml, Dex3 hands), packed by tools/g1/build-g1.mjs into
    assets/robots/unitree_g1/g1.json (+ g1.bin meshes). Joint axes and limits come from that MJCF tree.
-   - The robot stands on the floor plane. Its pelvis can sink (a squat) and lean forward about the hips; the legs are
-     then solved so both feet stay flat where they stood.
+   - The robot stands on the floor plane, at a work table. Its pelvis may sink a little and lean slightly forward about
+     the hips; the legs are then solved so both feet stay flat where they stood.
    - Task chain: pelvis height, pelvis lean, waist yaw/roll/pitch, right shoulder pitch/roll/yaw, elbow, wrist
-     roll/pitch/yaw (12). IK keeps the elbow low and a little out from the body (null space), and the waist and pelvis
-     near upright unless the reach needs them.
+     roll/pitch/yaw (12), each kept to a human comfort range inside its hardware limit (COMFORT). IK keeps the elbow
+     low and a little out from the body and the wrist near neutral (null space); the joint paths are smoothed so
+     nothing jumps between frames.
    - Dex3 hand: index and middle take the tracked hand's flexion; the thumb is solved so its tip meets the index tip
      (the pinch); the tool point is that meeting point. */
 import { M, ik, humanFlex } from './robot-kin.js';
@@ -134,9 +135,15 @@ export function makeG1(data, s, place) {
 
   /* ---------- the task chain for ik() ---------- */
   const N = 2 + ARM.length;
-  const lo = [-0.32 * s, -0.05, ...ARM.map((i) => range(i)[0])], hi = [0, 1.2, ...ARM.map((i) => range(i)[1])];
-  // rest: standing, upright, right arm hanging relaxed with the elbow a little bent
-  const rest = [0, 0, 0, 0, 0, 0.3, -0.15, 0, 0.6, 0, 0, 0];
+  // Comfort ranges, inside the hardware limits: what a person working at a table uses. Waist: yaw, roll, pitch.
+  // Right arm: shoulder pitch (negative: forward), roll (negative: out to the side), yaw; elbow (0: bent 90 degrees,
+  // forearm forward; about 1.5: straight; more would bend it backwards); wrist roll, pitch, yaw near neutral.
+  const COMFORT = [[-0.6, 0.6], [-0.15, 0.15], [-0.1, 0.35],
+    [-1.0, 0.25], [-0.3, 0.2], [-0.5, 0.5], [-0.9, 1.3], [-0.8, 0.8], [-0.9, 0.9], [-0.6, 0.6]];
+  const lo = [-0.06 * s, -0.05, ...ARM.map((i, k) => Math.max(range(i)[0], COMFORT[k][0]))];
+  const hi = [0, 0.3, ...ARM.map((i, k) => Math.min(range(i)[1], COMFORT[k][1]))];
+  // rest: standing upright, upper arm by the side and a little forward, forearm forward (working at the table)
+  const rest = [0, 0, 0, 0, 0, -0.35, -0.1, 0, 0.2, 0, 0, 0];
   const axes = [...Array(N)].map(() => M.id()), slide = [true, ...Array(N - 1).fill(false)];
   function setTask(v) { drop = -v[0]; lean = v[1]; ARM.forEach((b, k) => { q[b] = v[2 + k]; }); }
   const chain = {
@@ -160,8 +167,10 @@ export function makeG1(data, s, place) {
     return sh.map((v, k) => v + dir[k] * upperLen);
   };
   const ELBOW_AXIS = 2 + ARM.indexOf(EL);
-  const opt = { elbow: { idx: ELBOW_AXIS, k: 1.2, target: elbowTarget }, wO: 0.25,
-    kRest: [0.15, 0.12, 0.7, 0.12, 0.12, 0.01, 0.01, 0.01, 0.0, 0.01, 0.01, 0.01] };
+  const opt = { limits: true, elbow: { idx: ELBOW_AXIS, k: 1.2, target: elbowTarget }, wO: 0.15,
+    // pull toward rest in the null space: pelvis and waist upright (the waist may turn freely, so the body turns
+    // toward the work instead of the elbow swinging out), shoulder yaw and the wrist near neutral
+    kRest: [0.15, 0.12, 0.05, 0.12, 0.12, 0.01, 0.01, 0.2, 0.0, 0.25, 0.25, 0.25] };
 
   const optExact = { ...opt, noNull: true };
 
@@ -197,8 +206,8 @@ export function makeG1(data, s, place) {
   }
 
   // the left arm, relaxed: hanging, elbow a little bent, hand by the hip (poseFrom keeps it hanging as the body bends)
-  const TORSO = by.torso_link, LSP = by.left_shoulder_pitch_link, LSR = by.left_shoulder_roll_link, LEL = by.left_elbow_link;
-  const LA = { left_shoulder_pitch_link: 0.25, left_shoulder_roll_link: 0.12, left_shoulder_yaw_link: 0, left_elbow_link: 0.55, left_wrist_roll_link: 0, left_wrist_pitch_link: 0, left_wrist_yaw_link: 0 };
+  const TORSO = by.torso_link, LSP = by.left_shoulder_pitch_link, LSR = by.left_shoulder_roll_link, LEL = by.left_elbow_link, LWR = by.left_wrist_yaw_link;
+  const LA = { left_shoulder_pitch_link: 0.25, left_shoulder_roll_link: 0.12, left_shoulder_yaw_link: 0, left_elbow_link: 1.15, left_wrist_roll_link: 0, left_wrist_pitch_link: 0, left_wrist_yaw_link: 0 };
   for (const [n, v] of Object.entries(LA)) q[by[n]] = v;
   // left hand: loosely closed
   for (const [n, v] of Object.entries({ left_hand_index_0_link: -0.5, left_hand_index_1_link: -0.6, left_hand_middle_0_link: -0.5, left_hand_middle_1_link: -0.6, left_hand_thumb_1_link: 0.3, left_hand_thumb_2_link: 0.4 })) q[by[n]] = Math.min(range(by[n])[1], Math.max(range(by[n])[0], v));
@@ -206,14 +215,31 @@ export function makeG1(data, s, place) {
   // solve a whole path: tcpAt(t) -> [P, X, Y, Z]; per-sample full joint vectors (+ pelvis drop and lean).
   // A generator, one sample per step, so the caller can spread the work over frames.
   function* solvePathSteps(tcpAt, dur, HZ) {
-    const n = Math.ceil(dur * HZ) + 2, out = [];
+    const n = Math.ceil(dur * HZ) + 2, out = [], V = [];
     let v = rest.slice();
     { const [P, X, Y, Z] = tcpAt(0); for (let k = 0; k < 30; k++) { v = ik(chain, v, P, X, Y, Z, 40, s, opt); if (k % 3 === 2) yield; } }
-    let maxErr = 0, legErr = 0;
+    // 1: the path, warm-started sample to sample
     for (let i = 0; i < n; i++) {
       const [P, X, Y, Z] = tcpAt(i / HZ);
       v = ik(chain, v, P, X, Y, Z, 12, s, opt);
-      v = ik(chain, v, P, X, Y, Z, 4, s, optExact); // then land exactly on the path
+      V.push(v);
+      yield;
+    }
+    // 2: smooth every joint's trajectory (a Gaussian over about +-0.2 s), so nothing jumps between frames
+    const SIG = 3, R = Math.ceil(SIG * 2.5), wts = [...Array(2 * R + 1)].map((_, k) => Math.exp(-0.5 * ((k - R) / SIG) ** 2));
+    for (let pass = 0; pass < 2; pass++) {
+      const src = V.map((x) => x.slice());
+      for (let i = 0; i < n; i++) for (let j = 0; j < N; j++) {
+        let a = 0, w = 0;
+        for (let k = -R; k <= R; k++) { const ii = Math.min(n - 1, Math.max(0, i + k)); a += src[ii][j] * wts[k + R]; w += wts[k + R]; }
+        V[i][j] = a / w;
+      }
+    }
+    // 3: from the smoothed posture, a short exact pass onto the path (small corrections only), then the legs
+    let maxErr = 0, legErr = 0;
+    for (let i = 0; i < n; i++) {
+      const [P, X, Y, Z] = tcpAt(i / HZ);
+      v = ik(chain, V[i], P, X, Y, Z, 6, s, optExact);
       setTask(v); legErr = Math.max(legErr, solveLegs());
       hand(1, q); fkAll();
       maxErr = Math.max(maxErr, Math.hypot(...sub(M.pos(M.mul(W[WRIST], tool)), P)));
@@ -233,7 +259,12 @@ export function makeG1(data, s, place) {
     // however the body bends and turns
     fkAll();
     const T = W[TORSO], out = M.col(T, 1), want = nz([out[0] * 0.22, -1, out[2] * 0.22]);
-    const cost = () => { const d = nz(sub(M.pos(W[LEL]), M.pos(W[LSP]))); return -(d[0] * want[0] + d[1] * want[1] + d[2] * want[2]); };
+    // ...and the hand stays by the thigh, not out in front of the body (where a table may be)
+    const fw = M.col(base, 0), hip = M.pos(W[0]);
+    const cost = () => {
+      const d = nz(sub(M.pos(W[LEL]), M.pos(W[LSP]))), h = sub(M.pos(W[LWR]), hip);
+      return -(d[0] * want[0] + d[1] * want[1] + d[2] * want[2]) + 4 * Math.max(0, (h[0] * fw[0] + h[1] * fw[1] + h[2] * fw[2]) / s - 0.06);
+    };
     q[LSP] = LA.left_shoulder_pitch_link; q[LSR] = LA.left_shoulder_roll_link; fkAll();
     let best = cost();
     for (let st = 0.4; st > 0.01; st *= 0.5) for (let moved = true, n = 0; moved && n < 8; n++) {

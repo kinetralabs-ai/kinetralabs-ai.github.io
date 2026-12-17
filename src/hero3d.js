@@ -24,7 +24,8 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, Float32BufferAttribute, Mesh, Points,
   PointsMaterial, MeshStandardMaterial, LineSegments, LineBasicMaterial, DirectionalLight, HemisphereLight,
-  DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace, InstancedMesh, SphereGeometry, MeshBasicMaterial, Object3D
+  DoubleSide, Vector2, Vector3, LatheGeometry, SRGBColorSpace, InstancedMesh, SphereGeometry, MeshBasicMaterial, Object3D,
+  BoxGeometry, EdgesGeometry
 } from 'three';
 import { buildRobot } from './robot3d.js';
 import { buildG1 } from './g1-robot.js';
@@ -188,7 +189,9 @@ function init() {
     if (pinOn) pin();
   }
 
-  const posAttr = new BufferAttribute(pos, 3);
+  // the cloth as drawn: the simulated positions, raised with the twin when the humanoid's table lifts it (drawTwin)
+  const rpos = new Float32Array(N * 3);
+  const posAttr = new BufferAttribute(rpos, 3);
   const geo = new BufferGeometry(); geo.setAttribute('position', posAttr);
   const tri = [];
   for (let j = 0; j < CY - 1; j++) for (let i = 0; i < CX - 1; i++) { const a = idx(i, j), b = idx(i + 1, j), c = idx(i, j + 1), d = idx(i + 1, j + 1); tri.push(a, c, b, b, c, d); }
@@ -293,7 +296,7 @@ function init() {
   // Robot 0: RM the morph from the tracked points, RR the cloth goes back on the bottle while the robot moves to the
   // path's start, then the task. Robots 1..: SW the swap (the last robot dissolves into points that build the next one,
   // the cloth goes back), then the task at RATE times the speed.
-  const RM = 1.8, RR = 1.6, SW = 1.5, RATE = 1.7;
+  const RM = 1.8, RR = 1.6, SW = 1.5, SWT = 2.6, RATE = 1.7; // SWT: the swap into the humanoid (its table comes up)
   // the hand's orientation, for the robot hand: fingers toward the pinch (z), across the palm toward the thumb (x)
   const nz = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
   const hw = (u, l, n) => [hu.x * u + hlv.x * l, n, hu.z * u + hlv.z * l];
@@ -304,15 +307,62 @@ function init() {
     { arm: 7, tool: 'hand', say: 'The same motion, retargeted to a robot: a 7-axis arm with a five-finger hand. Same pinch, lift and result.' },
     { arm: 6, tool: 'hand', say: 'Same motion, same result: a 6-axis arm with a five-finger hand.' },
     { arm: 7, tool: 'gripper', say: 'Same motion, same result: a 7-axis arm with a parallel gripper.' },
-    { arm: 'humanoid', say: 'Same motion, same result: a humanoid with a three-finger hand.' }];
+    { arm: 'humanoid', table: true, say: 'Same motion, same result: a humanoid with a three-finger hand.' }];
   const RS = rand(99); // its own random stream, so the scene's points stay as they were
-  const robots = ROBOTS.map((spec) => (spec.arm === 'humanoid' ? buildG1(scene, RS) : buildRobot(scene, spec, [AX, AY, AZ], RS)));
+  /* the humanoid works at a table: during its swap a work table comes up under the bottle and the cloth and lifts the
+     twin to about its hip (TABLE_H). Only the drawing is raised (bottle, cloth, path); the cloth is simulated exactly as
+     for the other robots, so it ends the same, on the table. Where the cloth lies beyond the table's edge it is drawn
+     hanging over it. */
+  const TABLE_H = 0.55 * 4.2, TT = 0.035 * 4.2, TX0 = -1.0, TX1 = 2.6, TZ0 = -0.9, TZ1 = 1.15; // top height, thickness, extent
+  const robots = ROBOTS.map((spec) => (spec.arm === 'humanoid' ? buildG1(scene, RS, { lift: TABLE_H }) : buildRobot(scene, spec, [AX, AY, AZ], RS)));
   // robots whose model loads on demand (the humanoid): fetched when the ending starts, solved a little per frame
   const lazy = robots.filter((r) => r.load);
+  // the table: a thin top on four legs, the pedestals' grey with their black edge lines
+  const tableMat = new MeshStandardMaterial({ color: 0xc9c9c7, roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0 });
+  const tableEdge = new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 });
+  const unitBox = new BoxGeometry(1, 1, 1), unitEdges = new EdgesGeometry(unitBox);
+  const tableParts = [0, 1, 2, 3, 4].map(() => {
+    const m = new Mesh(unitBox, tableMat), l = new LineSegments(unitEdges, tableEdge);
+    m.visible = l.visible = false; m.frustumCulled = l.frustumCulled = false; scene.add(m); scene.add(l);
+    return [m, l];
+  });
+  const LEG = 0.04 * 4.2, LIN = 0.12; // leg section, inset from the corners
+  // h: height of the top surface (0: flush with the floor, the legs not yet out), o: opacity
+  function drawTable(h, o) {
+    const on = o > 0.004;
+    tableMat.opacity = o; tableMat.transparent = o < 1; tableMat.depthWrite = o > 0.35; tableEdge.opacity = o * 0.5;
+    const set = ([m, l], cx, cy, cz, sx, sy, sz) => { m.position.set(cx, cy, cz); m.scale.set(sx, sy, sz); l.position.copy(m.position); l.scale.copy(m.scale); m.visible = l.visible = on && sy > 1e-3; };
+    set(tableParts[0], (TX0 + TX1) / 2, h - TT / 2, (TZ0 + TZ1) / 2, TX1 - TX0, TT, TZ1 - TZ0);
+    const lh = Math.max(0, h - TT);
+    [[TX0, TZ0], [TX1, TZ0], [TX0, TZ1], [TX1, TZ1]].forEach(([x, z], i) => set(tableParts[1 + i], x + Math.sign((TX0 + TX1) / 2 - x) * (LIN + LEG / 2), lh / 2, z + Math.sign((TZ0 + TZ1) / 2 - z) * (LIN + LEG / 2), LEG, lh, LEG));
+  }
+  // how high the twin is raised and how far the table is in (0..1): up during the humanoid's swap, then held
+  function tableAt(g) {
+    if (!g || !ROBOTS[g.k].table) return [0, 0];
+    if (g.ph !== 'swap') return [TABLE_H, 1];
+    const x = g.t / SEG[g.k].lead;
+    return [TABLE_H * easeIO((x - 0.5) / 0.45), smooth(0.3, 0.55, x)];
+  }
+  // the cloth as drawn: raised by lift; nodes lying on the table plane beyond its edge hang down over the edge
+  function drawTwin(lift, on) {
+    for (let n = 0; n < N; n++) {
+      const k = n * 3; let x = pos[k], y = pos[k + 1], z = pos[k + 2];
+      if (on > 0 && y < 0.3) {
+        const dx = Math.max(TX0 - x, 0, x - TX1), dz = Math.max(TZ0 - z, 0, z - TZ1);
+        if (dx > 0 || dz > 0) {
+          const d = Math.hypot(dx, dz), w = on * (1 - smooth(0.04, 0.3, y));
+          const ex = Math.min(TX1 + 0.012, Math.max(TX0 - 0.012, x)), ez = Math.min(TZ1 + 0.012, Math.max(TZ0 - 0.012, z));
+          x += (ex - x) * w; z += (ez - z) * w; y -= d * w;
+        }
+      }
+      rpos[k] = x; rpos[k + 1] = y + lift; rpos[k + 2] = z;
+    }
+    bottle.position.y = bottleLines.position.y = bottleHidden.position.y = pathDots.position.y = lift;
+  }
   const SEG = [];
   let E = 0, EEND = 0;
   robots.forEach((rb, k) => {
-    const lead = k === 0 ? RM + RR : SW;
+    const lead = k === 0 ? RM + RR : ROBOTS[k].table ? SWT : SW;
     SEG.push({ s: EEND, lead });
     rb.solvePath((t) => {
       if (k === 0 && t < RM) return liftAt(LIFTEND, [0, 0, 0]);
@@ -369,7 +419,7 @@ function init() {
     dPts.visible = false;
     if (ph === 'morph') { show(0, Math.min(1, t / RM)); if (t > 0) rb.pose(rb.qAt(t), 1); return; }
     if (ph !== 'swap') { show(k, 1); rb.pose(rb.qAt(Math.min(t, SEG[k].lead + LIFTEND + 0.05)), ph === 'task' ? openAt(g.mt) : 1); return; }
-    const x = t / SW, old = robots[k - 1];
+    const x = t / SEG[k].lead, old = robots[k - 1];
     if (dissK !== k) {
       old.pose(old.qAt(SEG[k - 1].lead + LIFTEND), 1); old.surface(ND, dA);
       rb.pose(rb.qAt(0), 1); rb.surface(ND, dB); dissK = k;
@@ -537,7 +587,10 @@ function init() {
     fits[0] = fit(drapePts, safe, 0.86);
     fits[1] = fit(liftPts, safe, 0.94);
     // the ending: the frame takes in each robot and its mount
-    robots.forEach((rb, k) => { fits[2 + k] = fit(liftPts.concat(rb.framePts(Vector3)), safe, 0.92); });
+    robots.forEach((rb, k) => {
+      const pts = ROBOTS[k].table ? liftPts.map((v) => new Vector3(v.x, v.y + TABLE_H, v.z)).concat([[TX0, TZ0], [TX1, TZ0], [TX0, TZ1], [TX1, TZ1]].flatMap(([x, z]) => [new Vector3(x, 0, z), new Vector3(x, TABLE_H, z)])) : liftPts;
+      fits[2 + k] = fit(pts.concat(rb.framePts(Vector3)), safe, 0.92);
+    });
     applyFit();
   }
 
@@ -581,7 +634,8 @@ function init() {
     if (going && !snapped && !reduce) { snapPos.set(pos); snapPrev.set(prev); snapped = true; }
     let back = -1; // how far the cloth is on its way back onto the bottle (0..1), -1 when it is not
     if (robo && !reduce && (g.ph === 'rewind' || g.ph === 'swap')) {
-      back = g.ph === 'rewind' ? (g.t - RM) / RR : Math.min(1, Math.max(0, (g.t / SW - 0.08) / 0.8));
+      const sx = g.t / SEG[g.k].lead, tb = ROBOTS[g.k].table;
+      back = g.ph === 'rewind' ? (g.t - RM) / RR : Math.min(1, Math.max(0, tb ? (sx - 0.05) / 0.45 : (sx - 0.08) / 0.8));
       // the cloth goes back onto the bottle, as the hand found it (lifted clear of the bottle on the way)
       if (clothRun !== g.k) { endPos.set(pos); frozen = true; pinOn = false; clothRun = g.k; }
       const e = easeIO(back), up = Math.sin(Math.PI * e) * 0.75;
@@ -603,6 +657,7 @@ function init() {
     bottleMat.opacity = mesh * 0.32; bottleLines.material.opacity = mesh * 0.3;
     bottleHidden.material.opacity = 0.24 * mesh * (1 - (going ? smooth(2.0, 3.6, m) : 0)); bottleHidden.visible = bottleHidden.material.opacity > 0.004;
     cloth.visible = grid.visible = mesh > 0.001;
+    const [tl, ton] = tableAt(g); drawTable(tl, ton); drawTwin(tl, ton);
     posAttr.needsUpdate = true; geo.computeVertexNormals();
     if (!robo) { drawHand(going ? smooth(0, 0.5, m) * (1 - smooth(LIFTEND - 0.3, LIFTEND, m) * 0.7) : 0, m); if (shown.some(Boolean)) robots.forEach((_, j) => show(j, 0)); dPts.visible = false; } else {
       drawRobots(g, reduce);
@@ -621,7 +676,7 @@ function init() {
     }
     if (heatKey) heatKey.classList.toggle('on', !!want);
     setState(robo ? 3 + g.k : going ? 2 : mesh > 0.5 ? 1 : 0);
-    const fm = reduce ? 2 : robo ? (g.ph === 'morph' ? 1 + smooth(0, RM * 0.9, g.t) : g.ph === 'swap' ? 1 + g.k + smooth(0.1, 0.9, g.t / SW) : 2 + g.k) : going ? smooth(-0.2, 1.6, m) : 0;
+    const fm = reduce ? 2 : robo ? (g.ph === 'morph' ? 1 + smooth(0, RM * 0.9, g.t) : g.ph === 'swap' ? 1 + g.k + smooth(0.1, 0.9, g.t / SEG[g.k].lead) : 2 + g.k) : going ? smooth(-0.2, 1.6, m) : 0;
     if (fm !== fitMix) { fitMix = fm; applyFit(); }
     renderer.render(scene, camera);
   }
