@@ -1,37 +1,49 @@
-/* The hero's ending: the robot that repeats the hand's task in the twin. Drawing and the precomputed joint path.
+/* The hero's ending: robots that repeat the hand's task in the twin. Drawing and the precomputed joint paths.
    Kinematics, retargeting and IK are in ./robot-kin.js.
-   - Solid, neutral greys (light shell, dark joint caps), no marks. The base stands on a pedestal at the back right.
-   - `kind` 7: Franka-like proportions; 6: UR-like proportions (URL ?arm=6).
-   - The joint path is solved once, at start, for the whole ending (morph pose, the return to the path's start,
-     then the task along the same dotted path), warm-started sample to sample so the joints stay continuous. */
+   - Solid, neutral greys (light shell, dark joint caps), no marks.
+   - spec.arm: 7 (Franka-like proportions), 6 (UR-like proportions) or 'hum' (a human-like arm on a humanoid upper
+     body); spec.tool: 'hand' (five fingers, retargeted from the tracked hand) or 'gripper' (two parallel fingers).
+     Arms stand on a pedestal at the back right; the humanoid's torso stands on a post behind the table.
+   - Each robot's joint path is solved once, at start, warm-started sample to sample so the joints stay continuous.
+   - surface(): points spread over the robot as posed, for the dissolve from one robot into the next. */
 import {
   Mesh, MeshStandardMaterial, CylinderGeometry, SphereGeometry, BoxGeometry, EdgesGeometry, LineSegments, LineBasicMaterial,
   InstancedMesh, Matrix4, Vector3, Quaternion
 } from 'three';
 import { M, makeArm, ik, makeHand, retarget } from './robot-kin.js';
 
-const SC = 3.0; // arm: metres to scene units (the arm is drawn a little under life size next to the bottle)
-const HSR = 4.2; // hand: the same scale as the tracked human hand
-const BASE = [1.5, 0.55, -1.1]; // the arm's base, on a pedestal, back right of the bottle
+const HSR = 4.2; // the five-finger hand: the same scale as the tracked human hand
+const ARM_SC = 3.0; // arms: metres to scene units (a little under life size next to the bottle)
+const PED = [1.45, 0.6, -1.3]; // the arms' base, on a pedestal, back right of the bottle (clear of the laid-down cloth)
+const SHOULDER = [1.0, 2.6, -1.4]; // the humanoid's working (right) shoulder; it faces the viewer from behind the table
 
-export function buildRobot(scene, kind, approach) {
+const cyl = new CylinderGeometry(1, 1, 1, 24, 1), cylLo = new CylinderGeometry(1, 1, 1, 14, 1);
+const sph = new SphereGeometry(1, 18, 12), sphLo = new SphereGeometry(1, 10, 8), box = new BoxGeometry(1, 1, 1);
+const boxEdges = new EdgesGeometry(box);
+
+export function buildRobot(scene, spec, approach, rand) {
+  const hum = spec.arm === 'hum', grip = spec.tool === 'gripper';
+  const SC = hum ? HSR : ARM_SC;
   const hand = makeHand(HSR);
   const rt = retarget(hand);
-  const [X, Y, Z] = approach; // target orientation of the hand (columns), the tracked hand's own
-  const baseM = M.mul(M.tr(BASE[0], BASE[1], BASE[2]), M.rx(-Math.PI / 2)); // robot z up -> scene y up
-  const arm = makeArm(kind, SC, baseM, M.tr(rt.tcp[0], rt.tcp[1], rt.tcp[2]));
+  const [X, Y, Z] = approach; // target orientation of the tool (columns), the tracked hand's own
+  const baseM = hum ? M.mul(M.tr(...SHOULDER), M.mul(M.ry(Math.PI / 2), M.rx(Math.PI / 2))) // arm hangs down from the shoulder
+    : M.mul(M.tr(...PED), M.rx(-Math.PI / 2)); // robot z up -> scene y up
+  const GTCP = 0.105; // gripper: tool point between the finger pads (metres from the flange)
+  const tool = grip ? M.tr(0, 0, GTCP * SC) : M.tr(rt.tcp[0], rt.tcp[1], rt.tcp[2]);
+  const arm = makeArm(spec.arm, SC, baseM, tool);
   const A = arm.A, dof = arm.dof;
 
   /* ---------- the joint path ---------- */
-  const HZ = 60;
+  const HZ = 30;
   let Q = [], T0 = 0;
   function solvePath(tcpAt, dur) {
-    const n = Math.ceil(dur * HZ) + 1;
+    const n = Math.ceil(dur * HZ) + 2;
     Q = new Array(n);
     let q = A.rest.slice();
     const P0 = tcpAt(0);
     for (let k = 0; k < 20; k++) q = ik(arm, q, P0, X, Y, Z, 50);
-    for (let i = 0; i < n; i++) { q = ik(arm, q, tcpAt(i / HZ), X, Y, Z, 10); Q[i] = q; }
+    for (let i = 0; i < n; i++) { q = ik(arm, q, tcpAt(i / HZ), X, Y, Z, 12); Q[i] = q; }
     T0 = dur;
   }
   const qt = new Array(dof).fill(0);
@@ -42,53 +54,20 @@ export function buildRobot(scene, kind, approach) {
   }
 
   /* ---------- drawing ---------- */
-  // materials per stage of the morph: 0 = the hand, 1..dof = the joints from the wrist back, dof + 1 = the base
+  // materials per stage of the build: 0 = the tool, 1..dof = the joints from the wrist back, dof + 1 = the mount
   const G = dof + 2;
   const mk = (c, r) => new MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05, transparent: true, opacity: 0 });
   const mats = [...Array(G)].map(() => ({ shell: mk(0xdedede, 0.42), dark: mk(0x353535, 0.5) }));
-  const handMid = mk(0xb4b4b2, 0.45);
-  const all = mats.flatMap((m) => [m.shell, m.dark]).concat([handMid]);
-  const group = (joint) => dof - joint; // joint 0 (base axis) .. dof-1 (last axis) -> stage
-  const cyl = new CylinderGeometry(1, 1, 1, 24, 1);
-  const cylLo = new CylinderGeometry(1, 1, 1, 14, 1);
-  const sph = new SphereGeometry(1, 18, 12);
-  const sphLo = new SphereGeometry(1, 10, 8);
-  const meshes = [];
+  const handMid = mk(0xb4b4b2, 0.45), mountMat = mk(0xc9c9c7, 0.5);
+  const edgeMat = new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 });
+  const group = (joint) => dof - joint;
+  const meshes = [], lines = [];
   const add = (geo, mat) => { const m = new Mesh(geo, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; scene.add(m); meshes.push(m); return m; };
-
-  // pedestal: a grey block drawn with the scene's black edge lines
-  const PW = 0.56, PH = BASE[1];
-  const ped = new Mesh(new BoxGeometry(PW, PH, PW), mats[G - 1].shell.clone());
-  ped.material.color.set(0xc9c9c7); ped.position.set(BASE[0], PH / 2, BASE[2]); scene.add(ped); meshes.push(ped);
-  const pedLineMat = new LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0 });
-  const pedLines = new LineSegments(new EdgesGeometry(ped.geometry), pedLineMat); pedLines.position.copy(ped.position); scene.add(pedLines);
-  const baseDisk = add(cyl, mats[G - 1].dark);
-
-  // links between the points along the chain, joint housings, round joints
-  const f0 = arm.fk(A.rest, true);
-  const linkMeshes = [], jointBalls = [];
-  for (let s = 0; s < f0.pts.length - 1; s++) {
-    linkMeshes.push(add(cyl, mats[group(f0.owner[s + 1])].shell));
-    jointBalls.push(add(sph, mats[group(f0.owner[s + 1])].shell));
-  }
-  // housing [radius, length] (metres), shift along the axis (metres)
-  const SHIFT = kind === 7 ? [0.17, 0, 0.2, 0, 0.26, 0, 0.04] : [0.0, 0.07, 0, 0, 0, 0];
-  const housings = A.housing.map((_, j) => ({ body: add(cyl, mats[group(j)].shell), cap: add(cyl, mats[group(j)].dark), cap2: add(cyl, mats[group(j)].dark) }));
-  // the hand: coupling, palm, phalanges (instanced), knuckles (instanced)
-  const coupling = add(cyl, mats[0].dark);
-  const palm = add(new BoxGeometry(1, 1, 1), mats[0].shell);
-  const thumbPad = add(sph, mats[0].shell);
-  const NPH = 15;
-  const phal = new InstancedMesh(cylLo, handMid, NPH); phal.frustumCulled = false; scene.add(phal); meshes.push(phal);
-  const knuck = new InstancedMesh(sphLo, mats[0].dark, NPH + 5); knuck.frustumCulled = false; scene.add(knuck); meshes.push(knuck);
-
   const mA = new Matrix4(), mB = new Matrix4(), vA = new Vector3(), vB = new Vector3(), qq = new Quaternion(), UP = new Vector3(0, 1, 0), sc = new Vector3();
   const toM4 = (m, out) => out.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
   const ROTX90 = M.rx(Math.PI / 2);
-  // a cylinder (three's along y) whose axis is the frame's z, centred `along` up that axis
-  function onAxis(mesh, F, r, len, along) {
-    const m = M.mul(M.mul(F, M.tr(0, 0, along)), ROTX90);
-    toM4(m, mesh.matrix); mesh.matrix.multiply(mB.makeScale(r, len, r));
+  function onAxis(mesh, F, r, len, along) { // a cylinder whose axis is the frame's z, centred `along` up that axis
+    toM4(M.mul(M.mul(F, M.tr(0, 0, along)), ROTX90), mesh.matrix); mesh.matrix.multiply(mB.makeScale(r, len, r));
   }
   function between(target, a, b, r, inst, k) {
     vA.set(a[0], a[1], a[2]); vB.set(b[0], b[1], b[2]);
@@ -104,15 +83,70 @@ export function buildRobot(scene, kind, approach) {
     mA.makeScale(r, r, r).setPosition(p[0], p[1], p[2]);
     if (inst) inst.setMatrixAt(k, mA); else target.matrix.copy(mA);
   }
+  // a fixed box (centre, size, scene units), optionally with the scene's black edge lines
+  function fixedBox(c, s, mat, edges, rotY = 0) {
+    const m = add(box, mat); m.matrix.makeRotationY(rotY).setPosition(c[0], c[1], c[2]); m.matrix.multiply(mB.makeScale(s[0], s[1], s[2]));
+    if (edges) { const l = new LineSegments(boxEdges, edgeMat); l.matrixAutoUpdate = false; l.matrix.copy(m.matrix); l.frustumCulled = false; scene.add(l); lines.push(l); }
+    return m;
+  }
+  const fixedCyl = (a, b, r, mat) => { const m = add(cyl, mat); between(m, a, b, r); return m; };
+  const fixedBall = (p, r, mat, s = [1, 1, 1]) => { const m = add(sph, mat); m.matrix.makeScale(r * s[0], r * s[1], r * s[2]).setPosition(p[0], p[1], p[2]); return m; };
+
+  /* the mount */
+  const mount = mats[G - 1];
+  if (!hum) {
+    const PW = 0.56, PH = PED[1];
+    fixedBox([PED[0], PH / 2, PED[2]], [PW, PH, PW], mountMat, true);
+    const disk = add(cyl, mount.dark); onAxis(disk, baseM, 0.1 * SC, 0.03 * SC, 0.015 * SC);
+  } else {
+    // a humanoid upper body facing the viewer (+z): its right shoulder (the working arm) toward the bottle (-x)
+    const s = HSR, S0 = SHOULDER, cx = S0[0] + 0.2 * s, z = S0[2];
+    const hipY = S0[1] - 0.5 * s;
+    add(cyl, mountMat).matrix.makeScale(0.42, 0.05, 0.42).setPosition(cx, 0.025, z); // floor plate
+    fixedCyl([cx, 0.05, z], [cx, hipY - 0.06 * s, z], 0.035 * s, mount.dark); // post
+    fixedBox([cx, hipY, z], [0.3 * s, 0.11 * s, 0.17 * s], mount.shell, true); // pelvis
+    fixedCyl([cx, hipY + 0.05 * s, z], [cx, hipY + 0.2 * s, z], 0.095 * s, mount.dark); // waist
+    fixedBox([cx, S0[1] - 0.14 * s, z], [0.3 * s, 0.3 * s, 0.17 * s], mount.shell, true); // chest
+    fixedBall([S0[0], S0[1], z], 0.068 * s, mount.dark); // shoulders
+    fixedBall([S0[0] + 0.4 * s, S0[1], z], 0.068 * s, mount.dark);
+    fixedCyl([cx, S0[1] - 0.02 * s, z], [cx, S0[1] + 0.07 * s, z], 0.04 * s, mount.dark); // neck
+    fixedBall([cx, S0[1] + 0.17 * s, z + 0.01 * s], 0.1 * s, mount.shell, [0.9, 1.12, 1]); // head
+    fixedBox([cx, S0[1] + 0.18 * s, z + 0.085 * s], [0.13 * s, 0.045 * s, 0.04 * s], mount.dark, false); // visor
+    // the other arm rests: upper arm down, forearm forward, a closed hand
+    const L0 = [S0[0] + 0.4 * s, S0[1] - 0.03 * s, z], E = [L0[0] + 0.03 * s, L0[1] - 0.28 * s, z + 0.04 * s], Wr = [E[0] - 0.04 * s, E[1] - 0.06 * s, E[2] + 0.25 * s];
+    fixedCyl(L0, E, 0.042 * s, mount.shell); fixedBall(E, 0.045 * s, mount.dark); fixedCyl(E, Wr, 0.036 * s, mount.shell);
+    fixedBall([Wr[0], Wr[1] - 0.01 * s, Wr[2] + 0.05 * s], 0.045 * s, handMid, [0.8, 0.6, 1.3]);
+  }
+
+  /* the arm: links between the points along the chain, joint housings, round joints */
+  const f0 = arm.fk(A.rest, true);
+  const linkMeshes = [], jointBalls = [];
+  for (let s = 0; s < f0.pts.length - 1; s++) {
+    linkMeshes.push(add(cyl, mats[group(f0.owner[s + 1])].shell));
+    jointBalls.push(add(sph, mats[group(f0.owner[s + 1])].shell));
+  }
+  // housing shift along its axis (metres)
+  const SHIFT = spec.arm === 7 ? [0.17, 0, 0.2, 0, 0.26, 0, 0.04] : spec.arm === 6 ? [0.0, 0.07, 0, 0, 0, 0] : [0, 0, 0.14, 0, 0.13, 0, 0];
+  const housings = A.housing.map((_, j) => ({ body: add(cyl, mats[group(j)].shell), cap: add(cyl, mats[group(j)].dark), cap2: add(cyl, mats[group(j)].dark) }));
+
+  /* the tool */
+  const T = mats[0];
+  const coupling = add(cyl, T.dark);
+  let palm, thumbPad, phal, knuck, gBody, gF1, gF2, gP1, gP2;
+  if (!grip) {
+    palm = add(box, T.shell); thumbPad = add(sph, T.shell);
+    phal = new InstancedMesh(cylLo, handMid, 15); phal.frustumCulled = false; scene.add(phal); meshes.push(phal);
+    knuck = new InstancedMesh(sphLo, T.dark, 20); knuck.frustumCulled = false; scene.add(knuck); meshes.push(knuck);
+  } else {
+    gBody = add(box, T.shell); gF1 = add(box, T.dark); gF2 = add(box, T.dark); gP1 = add(box, handMid); gP2 = add(box, handMid);
+  }
   const keyPts = [...Array(22)].map(() => [0, 0, 0]);
-  const hp = (Fl, m) => { const p = M.pos(M.mul(Fl, m)); return p; };
+  const hp = (Fl, m) => M.pos(M.mul(Fl, m));
+  const boxIn = (mesh, F, c, s) => { toM4(M.mul(F, M.tr(c[0], c[1], c[2])), mesh.matrix); mesh.matrix.multiply(mB.makeScale(s[0], s[1], s[2])); };
 
   function pose(q, open) {
     const f = arm.fk(q, true);
     const R = (rm) => rm * SC;
-    // base
-    onAxis(baseDisk, baseM, R(0.1), R(0.03), R(0.015));
-    // links
     for (let s = 0; s < f.pts.length - 1; s++) {
       const j = f.owner[s + 1], r = R(A.housing[j][0]) * 0.78;
       between(linkMeshes[s], f.pts[s], f.pts[s + 1], r);
@@ -124,10 +158,21 @@ export function buildRobot(scene, kind, approach) {
       onAxis(h.cap, f.axes[j], R(r) * 0.84, R(0.012), R(SHIFT[j] + L / 2 + 0.006));
       onAxis(h.cap2, f.axes[j], R(r) * 0.84, R(0.012), R(SHIFT[j] - L / 2 - 0.006));
     }
-    // hand
-    const Fl = f.flange, hs = HSR;
+    const Fl = f.flange;
+    if (grip) {
+      // a parallel gripper: body across x, two fingers that slide apart along x (open 1: 8 cm apart, 0: closed on the cloth)
+      const g = SC, w = 0.004 + 0.036 * Math.min(1, Math.max(0, open));
+      onAxis(coupling, Fl, 0.04 * g, 0.02 * g, 0.01 * g);
+      boxIn(gBody, Fl, [0, 0, 0.045 * g], [0.19 * g, 0.06 * g, 0.05 * g]);
+      boxIn(gF1, Fl, [(w + 0.01) * g, 0, 0.09 * g], [0.02 * g, 0.022 * g, 0.045 * g]);
+      boxIn(gF2, Fl, [-(w + 0.01) * g, 0, 0.09 * g], [0.02 * g, 0.022 * g, 0.045 * g]);
+      boxIn(gP1, Fl, [(w + 0.0015) * g, 0, 0.1 * g], [0.003 * g, 0.02 * g, 0.022 * g]);
+      boxIn(gP2, Fl, [-(w + 0.0015) * g, 0, 0.1 * g], [0.003 * g, 0.02 * g, 0.022 * g]);
+      return f;
+    }
+    const hs = HSR;
     onAxis(coupling, Fl, 0.036 * hs, 0.03 * hs, 0.015 * hs);
-    toM4(M.mul(Fl, M.tr(0, -0.004 * hs, 0.088 * hs)), palm.matrix); palm.matrix.multiply(mB.makeScale(0.094 * hs, 0.032 * hs, 0.118 * hs));
+    boxIn(palm, Fl, [0, -0.004 * hs, 0.088 * hs], [0.094 * hs, 0.032 * hs, 0.118 * hs]);
     const ang = rt.angles(open);
     let pi = 0, ki = 0;
     // keypoints in the tracked hand's order: wrist, thumb 1-4, index 5-8, middle, ring, little, forearm
@@ -149,26 +194,67 @@ export function buildRobot(scene, kind, approach) {
     return f;
   }
 
-  // morph-in by stage: the hand first, then the arm joint by joint back to the base (x: 0..1)
-  function fade(x) {
+  // build-up by stage: the tool first, then the arm joint by joint back to the mount (x: 0..1).
+  // all = true: the whole robot at one opacity (the dissolve out)
+  function fade(x, all = false) {
+    const set = (m, o) => { m.opacity = o; m.transparent = o < 1; m.depthWrite = o > 0.35; };
     for (let g = 0; g < G; g++) {
-      const a0 = 0.15 + g * (0.55 / G);
-      const o = Math.min(1, Math.max(0, (x - a0) / 0.28));
-      for (const m of [mats[g].shell, mats[g].dark]) { m.opacity = o; m.transparent = o < 1; m.depthWrite = o > 0.35; }
-      if (g === 0) { handMid.opacity = o; handMid.transparent = o < 1; handMid.depthWrite = o > 0.35; }
-      if (g === G - 1) { ped.material.opacity = o; ped.material.transparent = o < 1; ped.material.depthWrite = o > 0.35; pedLineMat.opacity = o * 0.5; }
+      const o = all ? x : Math.min(1, Math.max(0, (x - (0.15 + g * (0.55 / G))) / 0.28));
+      set(mats[g].shell, o); set(mats[g].dark, o);
+      if (g === 0) set(handMid, o);
+      if (g === G - 1) { set(mountMat, o); edgeMat.opacity = o * 0.5; }
     }
     const on = x > 0.001;
     for (const m of meshes) m.visible = on;
-    pedLines.visible = on;
+    for (const l of lines) l.visible = on;
   }
   fade(0);
 
-  // points that frame the robot (for the camera fit): the chain at a few poses along the path, and the pedestal
-  function framePts(V) {
-    const out = [new V(BASE[0] - PW / 2, 0, BASE[2] + PW / 2), new V(BASE[0] + PW / 2, 0, BASE[2] + PW / 2), new V(BASE[0] + PW / 2, 0, BASE[2] - PW / 2)];
-    for (let i = 0; i < Q.length; i += 20) { const f = arm.fk(Q[i], true); for (const p of f.pts) out.push(new V(p[0], p[1] + 0.12, p[2])); }
+  /* points on the surface, as posed: fixed samples (part, point on the unit shape), weighted by area */
+  let samp = null;
+  const mI = new Matrix4(), pv = new Vector3();
+  function surface(n, out) {
+    if (!samp) {
+      const parts = [];
+      for (const m of meshes) {
+        const cnt = m.isInstancedMesh ? m.count : 1;
+        for (let k = 0; k < cnt; k++) {
+          if (m.isInstancedMesh) m.getMatrixAt(k, mI); else mI.copy(m.matrix);
+          const e = mI.elements, sx = Math.hypot(e[0], e[1], e[2]), sy = Math.hypot(e[4], e[5], e[6]), sz = Math.hypot(e[8], e[9], e[10]);
+          const kind = m.geometry === box ? 2 : (m.geometry === sph || m.geometry === sphLo) ? 1 : 0;
+          const area = kind === 2 ? 2 * (sx * sy + sy * sz + sz * sx) : kind === 1 ? 4 * Math.PI * sx * sx : 2 * Math.PI * sx * sy;
+          parts.push({ m, k, kind, area });
+        }
+      }
+      const tot = parts.reduce((a, p) => a + p.area, 0);
+      samp = [];
+      for (let i = 0; i < n; i++) {
+        let u = rand() * tot, p = parts[0];
+        for (const q of parts) { u -= q.area; if (u <= 0) { p = q; break; } }
+        const t = rand() * Math.PI * 2, h = rand() - 0.5;
+        let l;
+        if (p.kind === 1) { const zz = rand() * 2 - 1, r = Math.sqrt(1 - zz * zz); l = [Math.cos(t) * r, zz, Math.sin(t) * r]; }
+        else if (p.kind === 0) l = [Math.cos(t), h, Math.sin(t)];
+        else { const f = Math.floor(rand() * 6), a = rand() - 0.5, b = rand() - 0.5, s = f % 2 ? 0.5 : -0.5; l = f < 2 ? [s, a, b] : f < 4 ? [a, s, b] : [a, b, s]; }
+        samp.push({ p, l });
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const { p, l } = samp[i];
+      if (p.m.isInstancedMesh) p.m.getMatrixAt(p.k, mI); else mI.copy(p.m.matrix);
+      pv.set(l[0], l[1], l[2]).applyMatrix4(mI);
+      out[i * 3] = pv.x; out[i * 3 + 1] = pv.y; out[i * 3 + 2] = pv.z;
+    }
     return out;
   }
-  return { solvePath, qAt, pose, fade, framePts, keyPts, tcpGap: rt.gap, get dur() { return T0; } };
+
+  // points that frame the robot (for the camera fit): the chain at a few poses along the path, and the mount
+  function framePts(V) {
+    const out = [];
+    if (!hum) out.push(new V(PED[0] - 0.28, 0, PED[2] + 0.28), new V(PED[0] + 0.28, 0, PED[2] + 0.28), new V(PED[0] + 0.28, 0, PED[2] - 0.28));
+    else { const cx = SHOULDER[0] + 0.2 * HSR; out.push(new V(cx, SHOULDER[1] + 0.3 * HSR, SHOULDER[2]), new V(cx + 0.45 * HSR, SHOULDER[1], SHOULDER[2]), new V(cx, 0, SHOULDER[2] + 0.5)); }
+    for (let i = 0; i < Q.length; i += 10) { const f = arm.fk(Q[i], true); for (const p of f.pts) out.push(new V(p[0], p[1] + 0.12, p[2])); }
+    return out;
+  }
+  return { solvePath, qAt, pose, fade, surface, framePts, keyPts, get dur() { return T0; } };
 }

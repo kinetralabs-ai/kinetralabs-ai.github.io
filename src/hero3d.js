@@ -13,7 +13,9 @@
    - Ending: the hand's tracked points turn into a robot arm with a five-finger hand (src/robot3d.js), the cloth goes
      back onto the bottle, and the robot repeats the task: its tool point follows the same dotted path (IK), its
      fingers are retargeted from the tracked points, it pinches the same spot and lays the cloth down in the same place.
-     7-axis arm by default (Franka-like proportions); ?arm=6 gives a 6-axis arm (UR-like proportions).
+     Then other robots take over one after another, each dissolving into points that build the next: a 6-axis arm with
+     the five-finger hand, a 7-axis arm with a parallel gripper, a humanoid upper body. Each repeats the task (played
+     faster, physics included, so the result is the same) from the same cloth state.
    - No pointer interaction. Phones get fewer points.
    prefers-reduced-motion: no playback; one still of the robot lifting the cloth is drawn.
    No WebGL: the static SVG drawing in the page stays.
@@ -34,7 +36,6 @@ const heatMaxEl = document.getElementById('sim-heat-max');
 const replayBtn = document.getElementById('sim-replay');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = matchMedia('(max-width: 800px), (pointer: coarse)').matches;
-const ARM = new URLSearchParams(location.search).get('arm') === '6' ? 6 : 7;
 
 let renderer = null;
 try { renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); } catch (e) { renderer = null; }
@@ -125,8 +126,8 @@ function init() {
   let drapeN = 0, pinOn = false; const DRAPE_N = 560;
   // the ending: the cloth as the hand found it is kept, so the robot starts from the same state
   const snapPos = new Float32Array(N * 3), snapPrev = new Float32Array(N * 3), endPos = new Float32Array(N * 3);
-  let snapped = false, frozen = false, rewound = false;
-  function hold() { pos.set(flat); prev.set(flat); drapeN = 0; pinOn = false; snapped = frozen = rewound = false; }
+  let snapped = false, frozen = false, clothRun = -1, taskRun = -1;
+  function hold() { pos.set(flat); prev.set(flat); drapeN = 0; pinOn = false; snapped = frozen = false; clothRun = taskRun = -1; }
   hold();
 
   // Collision by projection. During the constraint passes only positions move; at the end of the step the
@@ -273,7 +274,7 @@ function init() {
       const k = q * 3;
       hpts[k] = hand[0] + (hu.x * u + hlv.x * l) * HS; hpts[k + 1] = hand[1] + n * HS; hpts[k + 2] = hand[2] + (hu.z * u + hlv.z * l) * HS;
       if (morph) for (let c = 0; c < 3; c++) hpts[k + c] += (morph[q][c] - hpts[k + c]) * mk;
-      dmy.position.set(hpts[k], hpts[k + 1], hpts[k + 2]); dmy.scale.setScalar(q === PK.length - 1 ? 1e-4 : morph ? 1 - 0.45 * mk : 1); dmy.updateMatrix(); marks.setMatrixAt(q, dmy.matrix);
+      dmy.position.set(hpts[k], hpts[k + 1], hpts[k + 2]); dmy.scale.setScalar(q === PK.length - 1 ? 1e-4 : morph ? 1 + 0.7 * Math.min(1, mk * 4) - 0.35 * mk : 1); dmy.updateMatrix(); marks.setMatrixAt(q, dmy.matrix);
     }
     marks.instanceMatrix.needsUpdate = true;
     PB.forEach(([i, j], b) => { for (let c = 0; c < 3; c++) { boneArr[b * 6 + c] = hpts[i * 3 + c]; boneArr[b * 6 + 3 + c] = hpts[j * 3 + c]; } });
@@ -285,32 +286,96 @@ function init() {
     pathDots.material.opacity = pa; pathDots.visible = pa > 0.01;
   }
 
-  /* ---------- the ending: the hand turns into a robot, which does the same task ---------- */
-  // robot time r from the end of the hand's task: RM the morph, RR the cloth goes back on the bottle while the robot
-  // moves to the path's start, then the task on the same path (task time mt = r - RM - RR)
-  const RM = 1.8, RR = 1.6;
+  /* ---------- the ending: the hand turns into a robot, then other robots do the same task ---------- */
+  // Ending time E runs from the end of the hand's task (in task time: the repeat runs play faster, physics included).
+  // Robot 0: RM the morph from the tracked points, RR the cloth goes back on the bottle while the robot moves to the
+  // path's start, then the task. Robots 1..: SW the swap (the last robot dissolves into points that build the next one,
+  // the cloth goes back), then the task at RATE times the speed.
+  const RM = 1.8, RR = 1.6, SW = 1.5, RATE = 1.7;
   // the hand's orientation, for the robot hand: fingers toward the pinch (z), across the palm toward the thumb (x)
   const nz = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
   const hw = (u, l, n) => [hu.x * u + hlv.x * l, n, hu.z * u + hlv.z * l];
   const AZ = nz(hw(-PK[0][0], -PK[0][1], -PK[0][2]));
   let AX = hw(0, 1, 0); { const d = AX[0] * AZ[0] + AX[1] * AZ[1] + AX[2] * AZ[2]; AX = nz([AX[0] - d * AZ[0], AX[1] - d * AZ[1], AX[2] - d * AZ[2]]); }
   const AY = [AZ[1] * AX[2] - AZ[2] * AX[1], AZ[2] * AX[0] - AZ[0] * AX[2], AZ[0] * AX[1] - AZ[1] * AX[0]];
-  const robot = buildRobot(scene, ARM, [AX, AY, AZ]);
-  const tcpAt = (t) => {
-    if (t < RM) return liftAt(LIFTEND, [0, 0, 0]);
-    if (t < RM + RR) {
-      const e = easeIO((t - RM) / RR), a = liftAt(LIFTEND, [0, 0, 0]), b = liftAt(0, [0, 0, 0]);
-      return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
+  const ROBOTS = [
+    { arm: 7, tool: 'hand', say: 'The same motion, retargeted to a robot: a 7-axis arm with a five-finger hand. Same pinch, lift and result.' },
+    { arm: 6, tool: 'hand', say: 'Same motion, same result: a 6-axis arm with a five-finger hand.' },
+    { arm: 7, tool: 'gripper', say: 'Same motion, same result: a 7-axis arm with a parallel gripper.' },
+    { arm: 'hum', tool: 'hand', say: 'Same motion, same result: a humanoid, one arm with a five-finger hand.' }];
+  const RS = rand(99); // its own random stream, so the scene's points stay as they were
+  const robots = ROBOTS.map((spec) => buildRobot(scene, spec, [AX, AY, AZ], RS));
+  const SEG = [];
+  let E = 0, EEND = 0;
+  robots.forEach((rb, k) => {
+    const lead = k === 0 ? RM + RR : SW;
+    SEG.push({ s: EEND, lead });
+    rb.solvePath((t) => {
+      if (k === 0 && t < RM) return liftAt(LIFTEND, [0, 0, 0]);
+      if (k === 0 && t < lead) {
+        const e = easeIO((t - RM) / RR), a = liftAt(LIFTEND, [0, 0, 0]), b = liftAt(0, [0, 0, 0]);
+        return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
+      }
+      return liftAt(Math.max(0, t - lead), [0, 0, 0]);
+    }, lead + LIFTEND + 0.1);
+    EEND += lead + LIFTEND;
+  });
+  // where the ending is: robot k, phase, time in the robot's segment t, task time mt (-1 outside the task)
+  const seg = { k: 0, ph: 'morph', t: 0, mt: -1 };
+  function segAt(e) {
+    let k = 0; while (k < SEG.length - 1 && e >= SEG[k + 1].s) k++;
+    const t = e - SEG[k].s, lead = SEG[k].lead;
+    seg.k = k; seg.t = t; seg.mt = t >= lead ? t - lead : -1;
+    seg.ph = t >= lead ? 'task' : k > 0 ? 'swap' : t < RM ? 'morph' : 'rewind';
+    return seg;
+  }
+  // the ending runs on the physics clock: each step sets the robot's pinch point for that step's time, so every run
+  // gets the same pinch trajectory and, from the same cloth state, the same result
+  function robotStep() {
+    const g = segAt(E);
+    if (g.ph === 'task') {
+      if (taskRun !== g.k) { pos.set(snapPos); prev.set(snapPrev); frozen = false; pinOn = false; taskRun = g.k; }
+      liftAt(Math.min(g.mt, LIFTEND), hand);
+      if (g.mt >= PINCH0 && g.mt < PINCH1 && !pinOn) grab();
+      if (pinOn && g.mt >= PINCH1) pinOn = false;
     }
-    return liftAt(t - RM - RR, [0, 0, 0]);
-  };
-  robot.solvePath(tcpAt, RM + RR + LIFTEND + 0.1);
+    E += DT;
+  }
+  const rateAt = (e) => { const g = segAt(e); return g.k > 0 && g.ph === 'task' && g.mt < LIFTEND ? RATE : 1; };
   // the fingers' opening over the task, as for the hand (1 open, 0 pinching)
   const openAt = (m) => Math.min(1, 1 - Math.min(1, Math.max(0, (m - 1.0) / 0.45)) + Math.min(1, Math.max(0, (m - PINCH1) / 0.3)));
-  function drawRobot(r) {
-    const x = Math.min(1, r / RM);
-    robot.fade(x);
-    if (x > 0) robot.pose(robot.qAt(r), r < RM + RR ? 1 : openAt(r - RM - RR));
+  // the dissolve: points from the last robot's surface to the next one's
+  const ND = small ? 900 : 1800;
+  const dA = new Float32Array(ND * 3), dB = new Float32Array(ND * 3), dOut = new Float32Array(ND * 3), dDir = new Float32Array(ND * 3), dCol = new Float32Array(ND * 3);
+  for (let i = 0; i < ND; i++) {
+    const t = RS() * Math.PI * 2, u = RS() * 2 - 1, r = Math.sqrt(1 - u * u), g = 0.16 + RS() * 0.42;
+    dDir[i * 3] = Math.cos(t) * r; dDir[i * 3 + 1] = u; dDir[i * 3 + 2] = Math.sin(t) * r; dCol[i * 3] = dCol[i * 3 + 1] = dCol[i * 3 + 2] = g;
+  }
+  const dGeo = new BufferGeometry(); dGeo.setAttribute('position', new BufferAttribute(dOut, 3)); dGeo.setAttribute('color', new BufferAttribute(dCol, 3));
+  const dPts = new Points(dGeo, new PointsMaterial({ size: small ? 2 : 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false }));
+  dPts.frustumCulled = false; dPts.visible = false; scene.add(dPts);
+  let dissK = -1;
+  const shown = robots.map(() => false);
+  function show(k, x, all) { robots[k].fade(x, all); shown[k] = x > 0.001; }
+  function drawRobots(g, still) {
+    const { k, ph, t } = g, rb = robots[k];
+    const keep = (j) => j === k || (ph === 'swap' && j === k - 1);
+    robots.forEach((r, j) => { if (shown[j] && !keep(j)) show(j, 0); });
+    dPts.visible = false;
+    if (ph === 'morph') { show(0, Math.min(1, t / RM)); if (t > 0) rb.pose(rb.qAt(t), 1); return; }
+    if (ph !== 'swap') { show(k, 1); rb.pose(rb.qAt(Math.min(t, SEG[k].lead + LIFTEND + 0.05)), ph === 'task' ? openAt(g.mt) : 1); return; }
+    const x = t / SW, old = robots[k - 1];
+    if (dissK !== k) {
+      old.pose(old.qAt(SEG[k - 1].lead + LIFTEND), 1); old.surface(ND, dA);
+      rb.pose(rb.qAt(0), 1); rb.surface(ND, dB); dissK = k;
+    }
+    show(k - 1, 1 - smooth(0, 0.3, x), true);
+    show(k, smooth(0.4, 1, x));
+    rb.pose(rb.qAt(t), 1);
+    const f = smooth(0.15, 0.85, x), sp = Math.sin(Math.PI * f) * 0.22;
+    for (let i = 0; i < ND * 3; i++) dOut[i] = dA[i] + (dB[i] - dA[i]) * f + dDir[i] * sp;
+    dGeo.attributes.position.needsUpdate = true;
+    dPts.material.opacity = smooth(0, 0.12, x) * (1 - smooth(0.78, 1, x)); dPts.visible = !still;
   }
 
   /* ---------- points ---------- */
@@ -390,7 +455,7 @@ function init() {
   const drapePts = ring(-0.21, 0.02, 0.1, 1.08, 1.32, 16, []);
   drapePts.push(new Vector3(BX, 1.22, BZ));
   ring(-0.21, 0.6, 0.1, 0.8, 0.95, 8, drapePts);
-  const fits = [null, null, null];
+  const fits = [null, null];
   const v3 = new Vector3();
   let W = 1, H = 1, fitMix = 0;
   function bbox(pts) {
@@ -421,7 +486,7 @@ function init() {
     return { d, ox: (x0 + x1) / 2 - (safe.x + safe.w / 2), oy: (y0 + y1) / 2 - (safe.y + safe.h / 2) - sink };
   }
   function applyFit() {
-    const a = fits[fitMix > 1 ? 1 : 0], b = fits[fitMix > 1 ? 2 : 1], k = fitMix > 1 ? fitMix - 1 : fitMix;
+    const i = Math.min(fits.length - 2, Math.floor(fitMix)), a = fits[i], b = fits[i + 1], k = fitMix - i;
     const d = a.d + (b.d - a.d) * k, ox = a.ox + (b.ox - a.ox) * k, oy = a.oy + (b.oy - a.oy) * k;
     aim(d, look0);
     camera.setViewOffset(W, H, ox, oy, W, H);
@@ -466,8 +531,8 @@ function init() {
     const liftPts = drapePts.concat([...Array(12)].map((_, i) => { const o = liftAt(i / 11 * LIFTEND, [0, 0, 0]); return new Vector3(o[0], o[1] + 0.35, o[2]); }), [new Vector3(BX + 2.5, 0, BZ + 0.7), new Vector3(BX + 2.4, 0, BZ - 0.9)]);
     fits[0] = fit(drapePts, safe, 0.86);
     fits[1] = fit(liftPts, safe, 0.94);
-    // the ending: the frame takes in the robot and its pedestal
-    fits[2] = fit(liftPts.concat(robot.framePts(Vector3)), safe, 0.92);
+    // the ending: the frame takes in each robot and its mount
+    robots.forEach((rb, k) => { fits[2 + k] = fit(liftPts.concat(rb.framePts(Vector3)), safe, 0.92); });
     applyFit();
   }
 
@@ -491,7 +556,7 @@ function init() {
       `${fmt(TOTAL)} points, scattered the way a rough scan leaves them.`,
       `The points settle into surfaces: a cloth of ${fmt(N)} nodes lying on a bottle.`,
       'A hand pinches the cloth and lifts it off the bottle. The colour is the cloth\u2019s strain, where the motion pulls on it.',
-      `The same motion, retargeted to a ${ARM}-axis robot arm with a five-finger hand: the same pinch, lift and result in the twin.`
+      ...ROBOTS.map((r) => r.say)
     ][s];
   }
 
@@ -505,20 +570,23 @@ function init() {
   function drawLift(c, mesh) {
     const m = reduce ? LIFTEND : Math.max(0, played - (WAIT + LIFT0 * RUN));
     const going = p >= LIFT0;
-    // the ending (robot time r); the still for reduced motion shows the robot mid-lift
-    const r = reduce ? RM + RR + 4.2 : going ? m - LIFTEND : -1, robo = r >= 0;
+    // the ending (time E); the still for reduced motion shows the first robot mid-lift
+    const r = reduce ? RM + RR + 4.2 : going && m >= LIFTEND ? E : -1, robo = r >= 0;
+    const g = robo ? segAt(r) : null;
     if (going && !snapped && !reduce) { snapPos.set(pos); snapPrev.set(prev); snapped = true; }
-    if (robo && !reduce && r >= RM && r < RM + RR) {
+    let back = -1; // how far the cloth is on its way back onto the bottle (0..1), -1 when it is not
+    if (robo && !reduce && (g.ph === 'rewind' || g.ph === 'swap')) {
+      back = g.ph === 'rewind' ? (g.t - RM) / RR : Math.min(1, Math.max(0, (g.t / SW - 0.08) / 0.8));
       // the cloth goes back onto the bottle, as the hand found it (lifted clear of the bottle on the way)
-      if (!frozen) { endPos.set(pos); frozen = true; pinOn = false; }
-      const e = easeIO((r - RM) / RR), up = Math.sin(Math.PI * e) * 0.75;
+      if (clothRun !== g.k) { endPos.set(pos); frozen = true; pinOn = false; clothRun = g.k; }
+      const e = easeIO(back), up = Math.sin(Math.PI * e) * 0.75;
       for (let k = 0; k < N * 3; k++) pos[k] = endPos[k] + (snapPos[k] - endPos[k]) * e + (k % 3 === 1 ? up : 0);
       prev.set(pos);
-    } else if (robo && !reduce && r >= RM + RR && !rewound) { pos.set(snapPos); prev.set(snapPrev); frozen = false; rewound = true; pinOn = false; }
-    const mt = robo ? r - RM - RR : m; // task time: the hand's, then the robot's
-    if (robo) { if (mt >= 0) liftAt(Math.min(mt, LIFTEND), hand); } else liftAt(Math.min(m, LIFTEND), hand);
-    if (going && mt >= PINCH0 && mt < PINCH1 && !pinOn && !frozen) grab();
-    if (pinOn && mt >= PINCH1) pinOn = false;
+    }
+    const mt = robo ? g.mt : m; // task time: the hand's, then the robot's (the robots' pinch is driven per physics step, robotStep)
+    if (robo) { if (reduce && mt >= 0) liftAt(Math.min(mt, LIFTEND), hand); } else liftAt(Math.min(m, LIFTEND), hand);
+    if (!robo && going && mt >= PINCH0 && mt < PINCH1 && !pinOn && !frozen) grab();
+    if (!robo && pinOn && mt >= PINCH1) pinOn = false;
     place(cc, null, c, clothTarget); place(bc, bt, c); place(fc, ft, c);
     cc.mat.opacity = 1 - mesh * (going ? 1 : 0.7);
     const gone = going ? smooth(0.2, 1.6, m) : 0;
@@ -531,14 +599,14 @@ function init() {
     bottleHidden.material.opacity = 0.24 * mesh * (1 - (going ? smooth(2.0, 3.6, m) : 0)); bottleHidden.visible = bottleHidden.material.opacity > 0.004;
     cloth.visible = grid.visible = mesh > 0.001;
     posAttr.needsUpdate = true; geo.computeVertexNormals();
-    if (!robo) { drawHand(going ? smooth(0, 0.5, m) * (1 - smooth(LIFTEND - 0.3, LIFTEND, m) * 0.7) : 0, m); robot.fade(0); } else {
-      drawRobot(reduce ? r : Math.min(r, RM + RR + LIFTEND + 0.05));
+    if (!robo) { drawHand(going ? smooth(0, 0.5, m) * (1 - smooth(LIFTEND - 0.3, LIFTEND, m) * 0.7) : 0, m); if (shown.some(Boolean)) robots.forEach((_, j) => show(j, 0)); dPts.visible = false; } else {
+      drawRobots(g, reduce);
       // the tracked points move onto the robot hand's joints, then give way to it; the path empties and is walked again
-      const x = r / RM, pm = r < RM ? LIFTEND : r < RM + RR ? LIFTEND * (1 - easeIO((r - RM) / RR)) : Math.min(mt, LIFTEND);
-      const ka = reduce ? 0 : r < RM ? (0.3 + 0.6 * smooth(0, 0.25, x)) * (1 - smooth(0.62, 1, x)) : 0;
-      drawHand(ka, LIFTEND, 1, pm, robot.keyPts, smooth(0.08, 0.62, x));
+      const pm = g.ph === 'morph' ? LIFTEND : back >= 0 ? LIFTEND * (1 - easeIO(back)) : Math.max(0, Math.min(mt, LIFTEND));
+      if (g.ph === 'morph' && !reduce) { const x = g.t / RM; drawHand((0.3 + 0.6 * smooth(0, 0.25, x)) * (1 - smooth(0.62, 1, x)), LIFTEND, 1, pm, robots[0].keyPts, smooth(0.08, 0.62, x)); }
+      else drawHand(0, LIFTEND, 1, pm);
     }
-    const want = going && (robo ? r < RM || mt >= PINCH0 - 0.1 : m >= PINCH0 - 0.1) ? 1 : 0;
+    const want = going && (robo ? g.ph === 'morph' || (g.ph === 'task' && mt >= PINCH0 - 0.1) : m >= PINCH0 - 0.1) ? 1 : 0;
     if (want || heatMix) {
       heatMix = reduce ? want : heatMix + (want - heatMix) * 0.08;
       if (Math.abs(heatMix - want) < 0.01) heatMix = want;
@@ -547,8 +615,8 @@ function init() {
       if ((heatT % 8 === 0 || reduce) && !frozen) { strainMax = mx; if (heatMaxEl) heatMaxEl.textContent = (mx * 100).toFixed(1); }
     }
     if (heatKey) heatKey.classList.toggle('on', !!want);
-    setState(robo ? 3 : going ? 2 : mesh > 0.5 ? 1 : 0);
-    const fm = reduce ? 2 : robo ? 1 + smooth(0, RM * 0.9, r) : going ? smooth(-0.2, 1.6, m) : 0;
+    setState(robo ? 3 + g.k : going ? 2 : mesh > 0.5 ? 1 : 0);
+    const fm = reduce ? 2 : robo ? (g.ph === 'morph' ? 1 + smooth(0, RM * 0.9, g.t) : g.ph === 'swap' ? 1 + g.k + smooth(0.1, 0.9, g.t / SW) : 2 + g.k) : going ? smooth(-0.2, 1.6, m) : 0;
     if (fm !== fitMix) { fitMix = fm; applyFit(); }
     renderer.render(scene, camera);
   }
@@ -561,9 +629,12 @@ function init() {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     played += dt;
     p = progress();
-    acc += dt; let n = 0;
-    while (acc >= DT && n < 4) { step(DT); acc -= DT; n++; }
-    if (n === 4) acc = 0;
+    // the ending's clock (the repeat runs play faster: their cloth is simulated faster too)
+    const ended = played - (WAIT + LIFT0 * RUN) > LIFTEND, rate = ended ? rateAt(E) : 1;
+    const NMAX = rate > 1 ? 7 : 4;
+    acc += dt * rate; let n = 0;
+    while (acc >= DT && n < NMAX) { if (ended) robotStep(); step(DT); acc -= DT; n++; }
+    if (n === NMAX) acc = 0;
     if (drapeN < DRAPE_N) for (let i = 0; i < 3; i++) step(DT);
     draw();
     raf = requestAnimationFrame(frame);
@@ -573,7 +644,7 @@ function init() {
   document.addEventListener('visibilitychange', wake);
   if (replayBtn) {
     if (reduce) replayBtn.hidden = true;
-    else replayBtn.addEventListener('click', () => { played = 0; heatMix = 0; hold(); robot.fade(0); wake(); });
+    else replayBtn.addEventListener('click', () => { played = 0; E = 0; dissK = -1; heatMix = 0; hold(); wake(); });
   }
   // redraw at the new size whenever the canvas box changes
   let pend = 0;

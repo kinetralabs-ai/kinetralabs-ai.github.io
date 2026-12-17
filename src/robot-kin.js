@@ -45,6 +45,15 @@ export const ARMS = {
     // joint housings: [radius, length] in metres
     housing: [[0.062, 0.14], [0.062, 0.13], [0.058, 0.12], [0.058, 0.12], [0.052, 0.12], [0.05, 0.11], [0.045, 0.08]]
   },
+  // a human-like arm (shoulder 3, elbow 1, wrist 3; no offsets), for the humanoid; base frame at the shoulder
+  hum: {
+    dof: 7,
+    joints: [mdh(0, 0, 0), mdh(0, 0, -P2), mdh(0, 0.29, P2), mdh(0, 0, P2), mdh(0, 0.26, -P2), mdh(0, 0, P2), mdh(0, 0, P2)],
+    flange: M.tr(0, 0, 0.03),
+    lo: [-2.8, -1.9, -2.8, -2.6, -2.8, -1.6, -2.8], hi: [2.8, 1.9, 2.8, -0.05, 2.8, 1.6, 2.8],
+    rest: [0.6, -0.4, 0.4, -1.4, 0, 0.4, 0],
+    housing: [[0.058, 0.1], [0.058, 0.1], [0.052, 0.1], [0.05, 0.09], [0.045, 0.09], [0.04, 0.07], [0.035, 0.05]]
+  },
   6: {
     dof: 6,
     joints: [sdh(0.1625, 0, P2), sdh(0, -0.425, 0), sdh(0, -0.3922, 0), sdh(0.1333, 0, P2), sdh(0.0997, 0, -P2), sdh(0.0996, 0, 0)],
