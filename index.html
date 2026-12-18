@@ -865,6 +865,7 @@
   <script src="js/g1.js" defer></script>
   <script src="js/main.js" defer></script>
   <script src="js/heat.js" defer></script>
-  <script type="module" src="js/hero.js"></script>
+  <script type="module" src="js/hero.js" onerror="document.documentElement.classList.add('no-webgl')"></script>
+  <script nomodule>document.documentElement.classList.add('no-webgl')</script>
 </body>
 </html>

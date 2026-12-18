@@ -769,7 +769,7 @@ function init() {
   if ('ResizeObserver' in window) new ResizeObserver(queue).observe(host);
   addEventListener('resize', queue);
   addEventListener('orientationchange', queue);
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.documentElement.classList.remove('webgl'); });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.documentElement.classList.remove('webgl'); document.documentElement.classList.add('no-webgl'); });
 
   layout();
   if (reduce) {
