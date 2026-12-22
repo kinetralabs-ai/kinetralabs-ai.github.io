@@ -459,7 +459,7 @@ section[id] { scroll-margin-top: 60px; }
 .ex-ico .ex-shine { fill: none; stroke: var(--grey); stroke-width: 1; }
 .ex-ico .ex-mesh { fill: none; stroke: var(--grey); stroke-width: .8; }
 .ex-ico .ex-pore { fill: none; stroke: var(--grey); stroke-width: 1; }
-.ex-ico text { font: 500 calc(17px * var(--svgk, .7)) var(--font); fill: var(--graphite); stroke: none; }
+.ex-ico text { font: 500 max(12px, calc(17px * var(--svgk, .7))) var(--font); fill: var(--graphite); stroke: none; }
 .ex-num { font-weight: 600; font-size: var(--fs-ui); width: 26px; height: 26px; border-radius: 0; background: var(--black); color: var(--white); display: inline-grid; place-items: center; margin-top: 1px; }
 .ex-step h3 { margin: 0; align-self: center; font-size: var(--fs-h4); }
 .ex-step p { grid-column: 1 / -1; margin: 10px 0 0; color: var(--graphite); font-size: var(--fs-ui); }
@@ -616,9 +616,9 @@ section[id] { scroll-margin-top: 60px; }
 .solver { margin: 0; padding: 16px; background: var(--white); border: 1px solid var(--rule); min-width: 0; }
 .solver h4 { margin: 0 0 12px; font-size: var(--fs-ui); font-weight: 600; letter-spacing: -.01em; line-height: 1.28; text-wrap: balance; }
 .chart-svg { width: 100%; height: auto; overflow: visible; font-family: var(--font); }
-.chart-svg .t-s { font-size: calc(13px * var(--svgk, 1)); fill: var(--grey); }
-.chart-svg .t-m { font-size: calc(13px * var(--svgk, 1)); font-weight: 600; fill: var(--black); }
-.chart-svg .t-in { font-size: calc(13px * var(--svgk, 1)); fill: var(--black); }
+.chart-svg .t-s { font-size: max(12px, calc(13px * var(--svgk, 1))); fill: var(--grey); }
+.chart-svg .t-m { font-size: max(12px, calc(13px * var(--svgk, 1))); font-weight: 600; fill: var(--black); }
+.chart-svg .t-in { font-size: max(12px, calc(13px * var(--svgk, 1))); fill: var(--black); }
 .chart-svg .t-in.inv { fill: var(--white); }
 .chart-svg .axis { stroke: var(--black); stroke-width: 1; }
 .chart-svg .wall { fill: url(#hatch); stroke: var(--black); stroke-width: 1; }
@@ -674,8 +674,8 @@ section[id] { scroll-margin-top: 60px; }
 .chart-split > figcaption { grid-column: 2; grid-row: 3 / span 2; align-self: center; }
 @media (max-width: 860px) { .chart-split { display: block; } }
 @media (max-width: 640px) {
-  .chart-svg .t-s { font-size: calc(13px * var(--svgk, 1)); }
-  .chart-svg .t-m { font-size: calc(13px * var(--svgk, 1)); }
+  .chart-svg .t-s { font-size: max(12px, calc(13px * var(--svgk, 1))); }
+  .chart-svg .t-m { font-size: max(12px, calc(13px * var(--svgk, 1))); }
   .numbers-band .wrap { padding: 0 20px; }
 }
 
@@ -689,8 +689,8 @@ section[id] { scroll-margin-top: 60px; }
 .unc-svg .unc-zone { fill: url(#unc-hatch); stroke: rgba(255,255,255,.7); stroke-width: 1; stroke-dasharray: 3 3; }
 .unc-svg .unc-cloth { fill: none; stroke: var(--white); stroke-width: 2.2; stroke-linecap: round; }
 .unc-svg .unc-lead { stroke: rgba(255,255,255,.6); stroke-width: 1; }
-.unc-svg .unc-t { font-size: calc(13px * var(--svgk, 1)); fill: #d0d0d0; }
-.unc-svg .unc-t.dim { font-size: calc(13px * var(--svgk, 1)); fill: #9a9a9a; }
+.unc-svg .unc-t { font-size: max(12px, calc(13px * var(--svgk, 1))); fill: #d0d0d0; }
+.unc-svg .unc-t.dim { font-size: max(12px, calc(13px * var(--svgk, 1))); fill: #9a9a9a; }
 .unc-k { margin: 0 0 8px; font-size: var(--fs-label); font-weight: 600; color: #9a9a9a; letter-spacing: .02em; text-transform: uppercase; }
 .unc-copy h3 { font-size: var(--fs-h3); }
 .unc-copy > p { color: #d0d0d0; }
@@ -901,6 +901,8 @@ td, th { text-wrap: pretty; }
 .solver.gl-on .heat-cv { display: block; width: 100%; aspect-ratio: 300 / 168; margin: 0 0 8px; }
 .solver.gl-on .heat-2d { display: none; }
 .heat-2d { margin-bottom: 8px; }
+/* the fallback figures are drawn up to 1.7x their viewBox; their one label ('rotation') keeps a 13 px CSS size and is scaled back by --svgk so it reads 13 px on screen too */
+.chart-svg.heat-2d .t-s { font-size: 13px; transform: scale(var(--svgk, 1)); transform-box: fill-box; transform-origin: 0 75%; }
 .hk { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; font-size: var(--fs-label); line-height: 1.3; color: var(--grey); padding-top: 8px; border-top: 1px solid var(--rule); }
 .hk-name { font-weight: 500; color: var(--graphite); padding-top: 1px; }
 .hk-scale { flex: 0 0 38%; max-width: 190px; min-width: 112px; }
@@ -994,13 +996,14 @@ td, th { text-wrap: pretty; }
 .gap-fig line, .gap-fig path { stroke: var(--black); stroke-width: 1.5; fill: none; }
 .gap-fig .gap-tick { stroke: #767674; stroke-width: 1; }
 .gap-fig circle { fill: var(--black); }
-.gap-fig text { font: 500 calc(17px * var(--svgk, .9)) var(--font); fill: var(--grey); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.gap-fig text { font: 500 max(12px, calc(17px * var(--svgk, .9))) var(--font); fill: var(--grey); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .gap-fig .gap-fig-k { text-anchor: start; fill: var(--black); font-weight: 600; }
 .gap-list { counter-reset: gapn; }
 .gap-list > div { counter-increment: gapn; }
 .gap-list dt { display: flex; }
 .gap-list dt::before { content: counter(gapn); flex: none; min-width: 1.5em; color: var(--grey); font-weight: 500; font-variant-numeric: tabular-nums; }
-/* .gap-fig, .ex-ico, .unc-svg and .chart-svg text is sized in screen px through --svgk (js/main.js) */
+/* .gap-fig, .ex-ico, .unc-svg and .chart-svg text is sized in screen px through --svgk (js/main.js), never below a computed 12 px:
+   where a figure is drawn larger than its viewBox, its labels come out a little larger on screen instead */
 /* wide screens: the gap numbers hang in the gutter left of the list, so the label column keeps its full width */
 @media (min-width: 1101px) {
   .gap-list dt { position: relative; }
@@ -1073,8 +1076,8 @@ td, th { text-wrap: pretty; }
   .chart-split > .cb-wide { display: block; order: 4; margin-top: 8px; }
   .chart-split > .chart-k { order: 1; } .chart-split > h3 { order: 2; }
   .chart-split > figcaption { order: 3; align-self: auto; margin: 2px 0 24px; max-width: 72ch; font-size: var(--fs-ui); }
-  .cb-wide .t-s, .cb-wide .t-in { font-size: calc(13px * var(--svgk, 1)); }
-  .cb-wide .t-m { font-size: calc(13px * var(--svgk, 1)); }
+  .cb-wide .t-s, .cb-wide .t-in { font-size: max(12px, calc(13px * var(--svgk, 1))); }
+  .cb-wide .t-m { font-size: max(12px, calc(13px * var(--svgk, 1))); }
 }
 /* team: the lead's career as a ruled timeline (dates in a narrow column, the role, then its scope in grey); the
    recognitions follow as a quieter, tighter list */
