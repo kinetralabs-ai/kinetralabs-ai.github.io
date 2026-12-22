@@ -433,9 +433,9 @@
                 <h3>Touch the same objects</h3>
                 <p>The same tabletop, now physical and run as one sequence: the robot lifts the cloth off the crate and lays it beside it, then picks up the sponge, which squashes in its grip, and wipes the beads off the table along the same strokes the hand made. The colour on the cloth and the sponge is their strain, computed live.</p>
                 <ul class="ticks">
-                  <li><strong>Accurate</strong> because physical knowledge is broken down into finer-grained equations.</li>
-                  <li><strong>Fast</strong> because surrogate models and solvers are quantized and optimized.</li>
-                  <li><strong>Uncertainty included</strong>: every run also reports where its result is less certain.</li>
+                  <li><strong>Built for accuracy</strong>: physical knowledge is meant to be broken down into finer-grained equations.</li>
+                  <li><strong>Built for speed</strong>: surrogate models and solvers are meant to be quantized and optimized.</li>
+                  <li><strong>Uncertainty included</strong>: each run is meant to also report where its result is less certain.</li>
                 </ul>
               </div>
             </li>
@@ -485,7 +485,7 @@
           <div class="unc-copy">
             <p class="unc-k">With every simulation</p>
             <h3 id="unc-title">Each run also says where it is unsure.</h3>
-            <p>Alongside the result, every simulation computes a local uncertainty: not one score for the whole run, but an estimate for each part of the scene.</p>
+            <p>Alongside the result, each simulation is meant to compute a local uncertainty: not one score for the whole run, but an estimate for each part of the scene.</p>
             <ul class="ticks">
               <li><strong>For accuracy</strong>: the regions that are less certain are refined first, so effort goes where the result needs it.</li>
               <li><strong>For learning</strong>: training sees how much to trust each part of each rollout, and which situations need more data.</li>
