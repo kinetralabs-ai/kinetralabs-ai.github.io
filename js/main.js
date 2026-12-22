@@ -155,21 +155,26 @@
       cMax: 0, sMax: 0, off: 0, sz: SZ0, ep: 0, base: BASE0, bt: [0, 0, 0], res: '', judged: false, placeX: PLX, lift: 0.55, props: true };
   }
   // the cloth as it lies draped over the crate: settled once, then copied into every world
-  var CL0 = null;
-  function settledCloth() {
-    if (CL0) return CL0;
-    var w = makeWorld(), i, c, r;
-    w.props = false;
-    for (i = 0; i < N; i++) {
-      c = i % COLS; r = (i / COLS) | 0;
-      w.cx[i] = w.cox[i] = (CX0 + CX1) / 2 - CLX / 2 + c * CDX;
-      w.cz[i] = w.coz[i] = CZ0 + 0.015 + r * CDZ;
-      w.cy[i] = w.coy[i] = CH + 0.03;
+  var CL0 = null, CLW = null, CLi = 0, CLN = 900;
+  // settled a little at a time while the page is idle (settleSome), or at once when it is first needed; the same steps either way
+  function settleSome(budgetMs) {
+    if (CL0) return true;
+    var i, c, r, t0 = performance.now();
+    if (!CLW) {
+      CLW = makeWorld(); CLW.props = false;
+      for (i = 0; i < N; i++) {
+        c = i % COLS; r = (i / COLS) | 0;
+        CLW.cx[i] = CLW.cox[i] = (CX0 + CX1) / 2 - CLX / 2 + c * CDX;
+        CLW.cz[i] = CLW.coz[i] = CZ0 + 0.015 + r * CDZ;
+        CLW.cy[i] = CLW.coy[i] = CH + 0.03;
+      }
     }
-    for (i = 0; i < 900; i++) physics(w, HSTEP, 0.93);
-    CL0 = { x: w.cx.slice(), y: w.cy.slice(), z: w.cz.slice() };
-    return CL0;
+    while (CLi < CLN && performance.now() - t0 < budgetMs) { physics(CLW, HSTEP, 0.93); CLi++; }
+    if (CLi < CLN) return false;
+    CL0 = { x: CLW.cx.slice(), y: CLW.cy.slice(), z: CLW.cz.slice() }; CLW = null;
+    return true;
   }
+  function settledCloth() { if (!CL0) settleSome(1e9); return CL0; }
   function resetWorld(w) {
     var L = settledCloth(), i, k;
     w.cx.set(L.x); w.cox.set(L.x); w.cy.set(L.y); w.coy.set(L.y); w.cz.set(L.z); w.coz.set(L.z);
@@ -1357,51 +1362,64 @@
     raf = requestAnimationFrame(frame);
   }
 
-  /* --- stage selection by scroll / click --- */
-  idxEls.forEach(function (b) {
-    b.addEventListener('click', function () { steps[+b.getAttribute('data-go')].querySelector('.step-head').click(); });
-  });
-  steps.forEach(function (el) {
-    el.querySelector('.step-head').addEventListener('click', function () {
-      setStage(+el.getAttribute('data-stage'));
-      // bring the step to the line where its text is pinned (see pickStep)
-      var line = parseFloat(getComputedStyle(el.firstElementChild).top) || window.innerHeight * 0.5;
-      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - line + 4, behavior: reduce ? 'auto' : 'smooth' });
+  /* --- boot: the band is far down the page, so nothing here runs while the page loads. The draped cloth is settled
+     in idle time; the canvas is sized, its first still drawn and its scroll handlers set up once the band comes
+     within about a screen of the viewport (or at once without IntersectionObserver) --- */
+  var booted = false;
+  function boot() {
+    if (booted) return; booted = true;
+    /* --- stage selection by scroll / click --- */
+    idxEls.forEach(function (b) {
+      b.addEventListener('click', function () { steps[+b.getAttribute('data-go')].querySelector('.step-head').click(); });
     });
-  });
-  if ('IntersectionObserver' in window) {
-    // The active step is the last one whose top has reached the line where its text is pinned
-    // (the sticky top of .step-in). Steps overlap (CSS), so the incoming text starts out already
-    // pinned and the outgoing one is still pinned when it fades: the text never drifts.
-    var pickTick = false;
-    var pickStep = function () {
-      pickTick = false;
-      var best = 0;
-      steps.forEach(function (el, i) {
-        var line = parseFloat(getComputedStyle(el.firstElementChild).top);
-        if (isNaN(line)) line = window.innerHeight * 0.5;
-        if (el.getBoundingClientRect().top <= line + 2) best = i;
+    steps.forEach(function (el) {
+      el.querySelector('.step-head').addEventListener('click', function () {
+        setStage(+el.getAttribute('data-stage'));
+        // bring the step to the line where its text is pinned (see pickStep)
+        var line = parseFloat(getComputedStyle(el.firstElementChild).top) || window.innerHeight * 0.5;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - line + 4, behavior: reduce ? 'auto' : 'smooth' });
       });
-      setStage(+steps[best].getAttribute('data-stage'));
-    };
-    window.addEventListener('scroll', function () { if (!pickTick) { pickTick = true; requestAnimationFrame(pickStep); } }, { passive: true });
-    window.addEventListener('resize', pickStep);
-    pickStep();
-    var vio = new IntersectionObserver(function (es) {
-      visible = es[0].isIntersecting;
-      if (visible) start();
     });
-    vio.observe(canvas);
-  } else { visible = true; }
+    if ('IntersectionObserver' in window) {
+      // The active step is the last one whose top has reached the line where its text is pinned
+      // (the sticky top of .step-in). Steps overlap (CSS), so the incoming text starts out already
+      // pinned and the outgoing one is still pinned when it fades: the text never drifts.
+      var pickTick = false;
+      var pickStep = function () {
+        pickTick = false;
+        var best = 0;
+        steps.forEach(function (el, i) {
+          var line = parseFloat(getComputedStyle(el.firstElementChild).top);
+          if (isNaN(line)) line = window.innerHeight * 0.5;
+          if (el.getBoundingClientRect().top <= line + 2) best = i;
+        });
+        setStage(+steps[best].getAttribute('data-stage'));
+      };
+      window.addEventListener('scroll', function () { if (!pickTick) { pickTick = true; requestAnimationFrame(pickStep); } }, { passive: true });
+      window.addEventListener('resize', pickStep);
+      pickStep();
+      var vio = new IntersectionObserver(function (es) {
+        visible = es[0].isIntersecting;
+        if (visible) start();
+      });
+      vio.observe(canvas);
+    } else { visible = true; }
 
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
-  reduceMQ.addEventListener && reduceMQ.addEventListener('change', function (e) { reduce = e.matches; if (!reduce) start(); else drawStatic(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
+    reduceMQ.addEventListener && reduceMQ.addEventListener('change', function (e) { reduce = e.matches; if (!reduce) start(); else drawStatic(); });
 
-  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
-  window.addEventListener('resize', resize);
-  resize();
-  setStage(0);
-  start();
+    if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+    window.addEventListener('resize', resize);
+    resize();
+    setStage(0);
+    start();
+  }
+  var idleCb = window.requestIdleCallback ? function (f) { requestIdleCallback(f, { timeout: 2000 }); } : function (f) { setTimeout(function () { f(null); }, 60); };
+  (function settleIdle(dl) { if (!settleSome(dl && !dl.didTimeout ? Math.max(1, Math.min(8, dl.timeRemaining() - 1)) : 4)) idleCb(settleIdle); })(null);
+  if ('IntersectionObserver' in window) {
+    var bio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { bio.disconnect(); boot(); } }, { rootMargin: '100% 0px' });
+    bio.observe(canvas);
+  } else boot();
 })();
 
 /* Chart B is an SVG scaled to its panel; keep its labels at the caption size of charts A and C (13 px on

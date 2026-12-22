@@ -250,16 +250,23 @@ export function retarget(hand) {
 // a whole joint path for an arm: tcpAt(t) -> [P, X, Y, Z], optAt(t) -> ik options (or null). Solved sample to sample
 // (warm-started), then every joint's trajectory is smoothed (a Gaussian over about +-0.2 s) so a reconfiguration in
 // the spare axis spreads out instead of snapping, and a short exact pass puts the tool back on the path.
-export function solveArmPath(arm, tcpAt, n, HZ, optAt = () => null) {
+export function* solveArmPathSteps(arm, tcpAt, n, HZ, optAt = () => null) { // the same solve, one sample per step (yield)
   let q = arm.A.rest.slice();
-  { const [P, X, Y, Z] = tcpAt(0); for (let k = 0; k < 20; k++) q = ik(arm, q, P, X, Y, Z, 50, 1, optAt(0)); }
+  { const [P, X, Y, Z] = tcpAt(0); for (let k = 0; k < 20; k++) { q = ik(arm, q, P, X, Y, Z, 50, 1, optAt(0)); yield; } }
   const V = [];
-  for (let i = 0; i < n; i++) { const [P, X, Y, Z] = tcpAt(i / HZ); q = ik(arm, q, P, X, Y, Z, 12, 1, optAt(i / HZ)); V.push(q); }
+  for (let i = 0; i < n; i++) { const [P, X, Y, Z] = tcpAt(i / HZ); q = ik(arm, q, P, X, Y, Z, 12, 1, optAt(i / HZ)); V.push(q); yield; }
   const SIG = 4, R = Math.ceil(SIG * 2.5), w = [...Array(2 * R + 1)].map((_, k) => Math.exp(-0.5 * ((k - R) / SIG) ** 2));
   const S = V.map((v, i) => v.map((_, j) => {
     let a = 0, ws = 0;
     for (let k = -R; k <= R; k++) { const ii = Math.min(n - 1, Math.max(0, i + k)); a += V[ii][j] * w[k + R]; ws += w[k + R]; }
     return a / ws;
   }));
-  return S.map((v, i) => { const [P, X, Y, Z] = tcpAt(i / HZ); return ik(arm, v, P, X, Y, Z, 8, 1, { noNull: true }); });
+  const out = [];
+  for (let i = 0; i < n; i++) { const [P, X, Y, Z] = tcpAt(i / HZ); out.push(ik(arm, S[i], P, X, Y, Z, 8, 1, { noNull: true })); yield; }
+  return out;
+}
+export function solveArmPath(arm, tcpAt, n, HZ, optAt = () => null) {
+  const it = solveArmPathSteps(arm, tcpAt, n, HZ, optAt); let r;
+  while (!(r = it.next()).done);
+  return r.value;
 }

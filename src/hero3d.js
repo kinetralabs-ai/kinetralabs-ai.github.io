@@ -388,6 +388,18 @@ function init() {
     }, lead + LIFTEND + 0.1, P.rot && ((t) => P.rot(tk(t))), P.elbow && ((t) => ({ elbow: { idx: 3, k: 1, target: () => P.elbow(tk(t)) } })));
     EEND += lead + LIFTEND;
   });
+  // the arms' joint paths are solved while the page is idle, a few milliseconds at a time, so loading the page is not
+  // held up by them (they are needed only when the hand's run ends; qAt() finishes a solve at once if it is not done)
+  {
+    const pend = robots.filter((r) => !r.load);
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 1500 }) : (f) => setTimeout(() => f(null), 50);
+    const tick = (dl) => {
+      const budget = dl && !dl.didTimeout ? Math.max(1, Math.min(8, dl.timeRemaining() - 1)) : 4;
+      while (pend.length && pend[0].work(budget)) pend.shift();
+      if (pend.length) idle(tick);
+    };
+    if (!reduce) idle(tick);
+  }
   // where the ending is: robot k, phase, time in the robot's segment t, task time mt (-1 outside the task);
   // after the last robot's task, phase 'return' (k: the last robot, t: time into the return)
   const seg = { k: 0, ph: 'morph', t: 0, mt: -1 };
@@ -780,7 +792,7 @@ function init() {
     draw();
     cc.mat.visible = bc.mat.visible = fc.mat.visible = false;
     renderer.render(scene, camera);
-  } else { p = progress(); draw(); wake(); }
+  } else { p = progress(); wake(); } // the first frame is drawn by the frame loop, in its own task
 }
 
 if (renderer && host) init();
