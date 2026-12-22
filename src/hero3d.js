@@ -388,6 +388,20 @@ function init() {
     }, lead + LIFTEND + 0.1, P.rot && ((t) => P.rot(tk(t))), P.elbow && ((t) => ({ elbow: { idx: 3, k: 1, target: () => P.elbow(tk(t)) } })));
     EEND += lead + LIFTEND;
   });
+  // the arms' joint paths are solved while the page is idle, a few milliseconds at a time, so loading the page is not
+  // held up by them (they are needed only when the hand's run ends; qAt() finishes a solve at once if it is not done)
+  {
+    const pend = robots.filter((r) => !r.load);
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 1500 }) : (f) => setTimeout(() => f(null), 50);
+    const tick = (dl) => {
+      const budget = dl && !dl.didTimeout ? Math.max(1, Math.min(8, dl.timeRemaining() - 1)) : 4;
+      while (pend.length && pend[0].work(budget)) pend.shift();
+      if (pend.length) idle(tick);
+      else queue(); // the arms' paths frame their part of the ending (framePts): lay out again now they are known
+    };
+    if (!reduce) idle(tick);
+    else while (pend.length) { pend[0].work(1e9); pend.shift(); } // the still frame needs them before the first layout
+  }
   // where the ending is: robot k, phase, time in the robot's segment t, task time mt (-1 outside the task);
   // after the last robot's task, phase 'return' (k: the last robot, t: time into the return)
   const seg = { k: 0, ph: 'morph', t: 0, mt: -1 };
@@ -604,7 +618,10 @@ function init() {
       const ins = Math.max(16, W * 0.09);
       safe = { x: ins, y: H * 0.1, w: W - ins * 2, h: H * 0.72 };
     } else {
-      const left = Math.min(W * 0.55, Math.max(0, textR - cr.left + Math.max(32, W * 0.04)));
+      // nothing drawn within 64 px of the text on wide canvases (32 px on small side-by-side screens): style.css masks the
+      // canvas up to (left - 24 px) and fades it in over the next 24 px, and the scene is fitted from left on
+      const gap = W >= 700 ? 72 : Math.max(32, W * 0.04); // 72: a little over 64, as the box can end a few px past the glyphs
+      const left = Math.min(W * 0.62, Math.max(0, textR - cr.left + gap + 24));
       let bottom = H - 8;
       if (capR && capR.height && capR.top > cr.top && capR.top < cr.bottom) bottom = capR.top - cr.top - 12;
       const top = Math.max(12, H * 0.06);
@@ -654,7 +671,7 @@ function init() {
       `The points settle into surfaces: a cloth of ${fmt(N)} nodes lying on a bottle.`,
       'A hand pinches the cloth and lifts it off the bottle. The colour is the cloth\u2019s strain, where the motion pulls on it.',
       ...ROBOTS.map((r) => r.say)
-    ][s];
+    ][s].replace(/-/g, '-\u2060'); // a word joiner after each hyphen: '7-axis', 'five-finger' never break across lines
   }
 
   const LIFT0 = 0.74; // the hand comes in once the twin has settled (about 4 s in)
@@ -721,8 +738,10 @@ function init() {
       heatT++;
       if ((heatT % 8 === 0 || reduce) && !frozen) { strainMax = mx; if (heatMaxEl) heatMaxEl.textContent = (mx * 100).toFixed(1); }
     }
-    if (heatKey) heatKey.classList.toggle('on', !!want);
-    setState(ret ? 1 : robo ? 3 + g.k : going ? 2 : mesh > 0.5 ? 1 : 0);
+    if (heatKey) heatKey.classList.toggle('on', heatMix > 0.15); // the scale shows whenever the cloth is coloured (also while the colour fades out)
+    // during a swap the caption names the next robot only once it is mostly built (the last one is gone at 30 %)
+    const named = robo && g.ph === 'swap' && g.t < SEG[g.k].lead * 0.7 ? g.k - 1 : robo ? g.k : 0;
+    setState(ret ? 1 : robo ? 3 + named : going ? 2 : mesh > 0.5 ? 1 : 0);
     const fm = reduce ? 2 : robo ? (g.ph === 'morph' ? 1 + smooth(0, RM * 0.9, g.t) : g.ph === 'swap' ? 1 + g.k + smooth(0.1, 0.9, g.t / SEG[g.k].lead) : 2 + g.k) : going ? smooth(-0.2, 1.6, m) : 0;
     // the return: straight from the last robot's frame back to the twin's frame as the hand comes in
     const rk = ret ? easeIO(smooth(0.15, 0.95, rx)) : -1;
@@ -780,7 +799,7 @@ function init() {
     draw();
     cc.mat.visible = bc.mat.visible = fc.mat.visible = false;
     renderer.render(scene, camera);
-  } else { p = progress(); draw(); wake(); }
+  } else { p = progress(); wake(); } // the first frame is drawn by the frame loop, in its own task
 }
 
 if (renderer && host) init();

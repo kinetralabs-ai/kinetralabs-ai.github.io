@@ -68,9 +68,13 @@
   function load() {
     loading = true;
     function get(n) { return Promise.all([fetch(ASSETS + n + '.json').then(function (r) { return r.json(); }), fetch(ASSETS + n + '.bin').then(function (r) { return r.arrayBuffer(); })]); }
-    Promise.all([get('g1'), get('g1lo')]).then(function (rs) {
-      var man = rs[0][0], vaos = man.meshes.map(function (m) { return buildVao(m, rs[0][1]); });
-      var vaosLo = rs[1][0].meshes.map(function (m) { return buildVao(m, rs[1][1]); });
+    // phones (the canvas is under about 520 px wide): only the light model (about a quarter of the triangles, 0.36 MB
+    // instead of 1.8 MB) is fetched and drawn for every stage; it has the same joint tree and links
+    var loOnly = window.matchMedia && matchMedia('(max-width: 600px)').matches;
+    Promise.all(loOnly ? [get('g1lo')] : [get('g1'), get('g1lo')]).then(function (rs) {
+      var lo = rs[rs.length - 1];
+      var man = rs[0][0], vaosLo = lo[0].meshes.map(function (m) { return buildVao(m, lo[1]); });
+      var vaos = loOnly ? vaosLo : man.meshes.map(function (m) { return buildVao(m, rs[0][1]); });
       var J = {}, kids = {};
       man.joints.forEach(function (j) { J[j.name] = j; (kids[j.parent] = kids[j.parent] || []).push(j); j.T0 = rpyM(j.rpy[0], j.rpy[1], j.rpy[2], j.xyz); });
       Object.keys(man.links).forEach(function (n) {

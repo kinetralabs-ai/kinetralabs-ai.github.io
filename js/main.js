@@ -155,21 +155,26 @@
       cMax: 0, sMax: 0, off: 0, sz: SZ0, ep: 0, base: BASE0, bt: [0, 0, 0], res: '', judged: false, placeX: PLX, lift: 0.55, props: true };
   }
   // the cloth as it lies draped over the crate: settled once, then copied into every world
-  var CL0 = null;
-  function settledCloth() {
-    if (CL0) return CL0;
-    var w = makeWorld(), i, c, r;
-    w.props = false;
-    for (i = 0; i < N; i++) {
-      c = i % COLS; r = (i / COLS) | 0;
-      w.cx[i] = w.cox[i] = (CX0 + CX1) / 2 - CLX / 2 + c * CDX;
-      w.cz[i] = w.coz[i] = CZ0 + 0.015 + r * CDZ;
-      w.cy[i] = w.coy[i] = CH + 0.03;
+  var CL0 = null, CLW = null, CLi = 0, CLN = 900;
+  // settled a little at a time while the page is idle (settleSome), or at once when it is first needed; the same steps either way
+  function settleSome(budgetMs) {
+    if (CL0) return true;
+    var i, c, r, t0 = performance.now();
+    if (!CLW) {
+      CLW = makeWorld(); CLW.props = false;
+      for (i = 0; i < N; i++) {
+        c = i % COLS; r = (i / COLS) | 0;
+        CLW.cx[i] = CLW.cox[i] = (CX0 + CX1) / 2 - CLX / 2 + c * CDX;
+        CLW.cz[i] = CLW.coz[i] = CZ0 + 0.015 + r * CDZ;
+        CLW.cy[i] = CLW.coy[i] = CH + 0.03;
+      }
     }
-    for (i = 0; i < 900; i++) physics(w, HSTEP, 0.93);
-    CL0 = { x: w.cx.slice(), y: w.cy.slice(), z: w.cz.slice() };
-    return CL0;
+    while (CLi < CLN && performance.now() - t0 < budgetMs) { physics(CLW, HSTEP, 0.93); CLi++; }
+    if (CLi < CLN) return false;
+    CL0 = { x: CLW.cx.slice(), y: CLW.cy.slice(), z: CLW.cz.slice() }; CLW = null;
+    return true;
   }
+  function settledCloth() { if (!CL0) settleSome(1e9); return CL0; }
   function resetWorld(w) {
     var L = settledCloth(), i, k;
     w.cx.set(L.x); w.cox.set(L.x); w.cy.set(L.y); w.coy.set(L.y); w.cz.set(L.z); w.coz.set(L.z);
@@ -528,14 +533,22 @@
   /* --- the camera: one oblique view, fitted to a rectangle. The same framing in Real, Reconstruct and Simulate --- */
   var VB = { x0: -1.56, x1: 1.5, y0: -0.43, y1: 1.2 }; // projected extent of the scene, in world units
   var PXv = 0, PYv = 0;
-  var VBN = { x0: VB.x0, x1: VB.x1, y0: -1.08, y1: VB.y1 }; // phones: framed down to the floor, so the robot's legs end above the text under the scene, and up to the same top as wide screens so its head is never cut
-  function vb() { return W < 520 && !VB.train ? VBN : VB; }
+  var VBN = { x0: VB.x0, x1: VB.x1, y0: -1.08, y1: VB.y1 }; // framed down to the floor, so the table legs and the robot's feet end above the text under the scene, and up to the same top so its head is never cut
+  function vb() { return VB.train ? VB : VBN; } // every width (wide screens used VB, so the legs ran into the readouts)
   function fitView(R) {
     var B = vb(), S = Math.min(R.w / (B.x1 - B.x0), R.h / (B.y1 - B.y0));
     return { S: S, ox: R.x + (R.w - (B.x1 - B.x0) * S) / 2 - B.x0 * S, oy: R.y + (R.h - (B.y1 - B.y0) * S) / 2 + B.y1 * S };
   }
   function P(v, x, y, z) { PXv = v.ox + (x + z * KX) * v.S; PYv = v.oy - (y + z * KY) * v.S; }
-  function statsTop() { return H - (W < 520 ? 60 : 66) - (railedNow() ? 30 : 0) - (W < 520 ? 14 : 16) - 12; }
+  function statsTop() { return H - (W < 520 ? 76 : 66) - (railedNow() ? 30 : 0) - (W < 520 ? 14 : 16) - 12 - (simSplit() ? 14 : 0); } // phones: room for a fourth line (the Simulate readout wraps), and a fifth when its last line does not fit
+  // the Simulate readout's last line ('cloth ε max … · sponge ε max … · beads off …') measured at its widest; on the narrowest phones it does not fit, so 'beads off' gets a line of its own
+  var simSplitW = -1, simSplitV = false;
+  if (document.fonts) document.fonts.ready.then(function () { simSplitW = -1; }); // measure again with the web font
+  function simSplit() {
+    if (W >= 520 || !ctx) return false;
+    if (simSplitW !== W) { var f = ctx.font; ctx.font = '500 12px ' + FONT; simSplitV = 16 + ctx.measureText('cloth ε max 99.99 %  ·  sponge ε max 99.9 %  ·  beads off 10/10').width > W - 12; ctx.font = f; simSplitW = W; }
+    return simSplitV;
+  }
   function legendH() { return W < 520 ? 48 : 0; } // phones: a strip above the scene for the step line and the heat scales, so nothing in the scene runs into them
   function sceneRect() {
     var top = Math.max(hudAbove() ? 10 : 50, hudBottom() + 8) + legendH();
@@ -1105,7 +1118,7 @@
     var prog = (Math.sin(t * 0.6) + 1) / 2, by = Math.min(f.y + f.h + 10, H - 30);
     ctx.fillStyle = white(0.25 * a); ctx.fillRect(f.x, by, f.w, 2);
     ctx.fillStyle = white(0.9 * a); ctx.fillRect(f.x, by, f.w * prog, 2);
-    ctx.fillStyle = white(0.75 * a); ctx.font = '500 11px ' + FONT; ctx.textAlign = 'left';
+    ctx.fillStyle = white(0.75 * a); ctx.font = '500 12px ' + FONT; ctx.textAlign = 'left';
     ctx.fillText('video frame', f.x, by + 16);
     var sec = Math.floor(prog * 12), tc = '0:' + (sec < 10 ? '0' : '') + sec;
     ctx.fillText(tc, f.x + f.w - ctx.measureText(tc).width, by + 16);
@@ -1174,7 +1187,7 @@
       var w = rest(), narrow = W < 520;
       var tags = [[CX0 + 0.08, CH + 0.03, CZ0, narrow ? 'cloth' : 'cloth · cloth model', -0.1, 0.26], [CX1, CH * 0.35, CZ0 + 0.1, narrow ? 'crate' : 'crate · rigid', 0.18, -0.2],
         [SX0 + SPW * 0.5, SPH, SZ0 + 0.1, narrow ? 'sponge' : 'sponge · soft body', 0.05, 0.3], [w.bx[6], BR * 2, w.bz[6], narrow ? 'beads' : 'beads · particles', 0.22, 0.24], [TL + 0.3, 0, 0.02, narrow ? 'table' : 'table · static', 0.0, -0.2]];
-      ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px ' + FONT; ctx.textAlign = 'left';
+      ctx.font = '500 12px ' + FONT; ctx.textAlign = 'left';
       tags.forEach(function (tg) {
         P(v, tg[0], tg[1], tg[2]); var x0 = PXv, y0 = PYv, x1 = x0 + tg[4] * v.S, y1 = y0 - tg[5] * v.S;
         ctx.strokeStyle = white(0.7 * a * lab); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
@@ -1183,7 +1196,7 @@
       });
     }
     var narrow2 = W < 520, x = 16, y = statsTop() + 12, lh = narrow2 ? 14 : 16;
-    ctx.font = '500 ' + (narrow2 ? 10.5 : 12) + 'px ' + FONT; ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
+    ctx.font = '500 12px ' + FONT; ctx.fillStyle = white(0.85 * a); ctx.textAlign = 'left';
     ctx.fillText('camera path · ' + Math.min(CAMS, 1 + Math.floor(prog * (CAMS - 1) + 1e-6)) + ' of ' + CAMS + ' views', x, y);
     ctx.fillText(shown + ' points' + (fill > 0.5 ? ', grown into splats' : ''), x, y + lh);
     if (lab > 0.5) ctx.fillText('5 objects, each with a physical model', x, y + lh * 2);
@@ -1214,7 +1227,7 @@
   }
   function drawLegend(v, a) {
     var R = sceneRect(), narrow = W < 520, half = (R.w - 8) / 2, bw = narrow ? Math.min(90, half - 62) : 110, x1 = R.x + R.w - 4, x0 = x1 - bw, y = R.y + 8, k;
-    ctx.font = '500 ' + (narrow ? 10 : 11) + 'px ' + FONT;
+    ctx.font = '500 12px ' + FONT;
     [['cloth ε', simStat.c, CMAX], ['sponge ε', simStat.s, SMAXS]].forEach(function (row, n) {
       var yy = y + n * 34;
       if (narrow) { yy = R.y - legendH() + 26; x1 = R.x + (n + 1) * half + n * 8 - 4; x0 = x1 - bw; } // phones: side by side in the strip above the scene
@@ -1231,7 +1244,7 @@
   function drawSimText(a) {
     var R = sceneRect(), narrow = W < 520, ph = simPhase(simW.t), x = 16, y = statsTop() + 12, lh = narrow ? 14 : 16, k;
     // the story, with the running step in white
-    ctx.font = '500 ' + (narrow ? 10.5 : 12) + 'px ' + FONT; ctx.textAlign = 'left';
+    ctx.font = '500 12px ' + FONT; ctx.textAlign = 'left';
     var cx = R.x + 4, cy = narrow ? R.y - legendH() + 12 : R.y + 12;
     if (narrow) { ctx.fillStyle = white(0.95 * a); ctx.fillText(ph < 0 ? 'the scene at rest' : ph > 2 ? 'done: beads off the table' : (ph + 1) + '/3 · ' + PHASES[ph], cx, cy); }
     else for (k = 0; k < 3; k++) {
@@ -1239,10 +1252,14 @@
       ctx.fillStyle = k === ph ? '#fff' : white(0.45 * a); ctx.fillText(s, cx, cy + k * 16);
     }
     ctx.fillStyle = white(0.85 * a);
-    ctx.fillText('cloth ' + N + ' nodes · sponge ' + SN + ' nodes · ' + NB + ' beads · crate and table rigid', x, y);
+    var l1 = 'cloth ' + N + ' nodes · sponge ' + SN + ' nodes · ' + NB + ' beads', l1b = 'crate and table rigid';
+    if (narrow) { ctx.fillText(l1, x, y); ctx.fillText(l1b, x, y + lh); y += lh; } // phones: 12 px text, so the first line is split in two
+    else ctx.fillText(l1 + ' · ' + l1b, x, y);
     ctx.fillText('Verlet · Δt = 1/120 s · ' + ITER + ' constraint passes', x, y + lh);
     ctx.fillStyle = '#fff';
-    ctx.fillText('cloth ε max ' + (simStat.c * 100).toFixed(2) + ' %  ·  sponge ε max ' + (simStat.s * 100).toFixed(1) + ' %  ·  beads off ' + simStat.off + '/' + NB, x, y + lh * 2);
+    var eps = 'cloth ε max ' + (simStat.c * 100).toFixed(2) + ' %  ·  sponge ε max ' + (simStat.s * 100).toFixed(1) + ' %', beads = 'beads off ' + simStat.off + '/' + NB;
+    if (simSplit()) { ctx.fillText(eps, x, y + lh * 2); ctx.fillText(beads, x, y + lh * 3); }
+    else ctx.fillText(eps + '  ·  ' + beads, x, y + lh * 2);
     if (narrow) return;
     ctx.fillStyle = white(0.6 * a); ctx.textAlign = 'right';
     ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
@@ -1266,7 +1283,7 @@
     VB.x0 = VBT.x0; VB.x1 = VBT.x1; VB.y0 = VBT.y0; VB.y1 = VBT.y1; VB.train = true;
     var g1 = window.KLG1 && KLG1.ensure(), fb = !g1 && !(window.KLG1 && !KLG1.failed()), rb = [], vs = [];
     for (k = 0; k < NENV; k++) {
-      var L0 = panelRect(k, P2), e0 = envs[k], fs0 = L0.w < 170 ? 10.5 : 12, top0 = fs0 + 12;
+      var L0 = panelRect(k, P2), e0 = envs[k], fs0 = 12, top0 = fs0 + 12;
       if (!e0.ep) envReset(e0, k);
       vs.push(fitView({ x: L0.x + 2, y: L0.y + top0, w: L0.w - 4, h: L0.h - top0 - 2 }));
       rb.push({ key: 'env' + k, walk: true, iters: 5, bx: e0.base, bz: BZ, floor: -FL, A: e0.gA, B: e0.gB, closedA: e0.closedA, closedB: e0.closedB, restA: e0.restA || 0, restB: e0.restB || 0, downA: e0.down || 0, downB: e0.down || 0, v: vs[k], clip: { x: L0.x, y: L0.y + top0 - 2, w: L0.w, h: L0.h - top0 + 2 }, alpha: a, lod: true });
@@ -1274,7 +1291,7 @@
     for (k = 0; k < NENV; k++) { var Lf = panelRect(k, P2); ctx.save(); ctx.beginPath(); ctx.rect(Lf.x, Lf.y, Lf.w, Lf.h); ctx.clip(); drawFloor(vs[k], 'train', a); ctx.restore(); }
     if (g1) { KLG1.pose(rb); KLG1.draw(ctx, W, H, dpr, 'back'); }
     for (k = 0; k < NENV; k++) {
-      var L = panelRect(k, P2), e = envs[k], fs = L.w < 170 ? 10.5 : 12, top = fs + 12, v = vs[k];
+      var L = panelRect(k, P2), e = envs[k], fs = 12, top = fs + 12, v = vs[k];
       ctx.strokeStyle = white(0.22 * a); ctx.lineWidth = 1; ctx.strokeRect(L.x, L.y, L.w, L.h);
       ctx.save(); ctx.beginPath(); ctx.rect(L.x, L.y, L.w, L.h); ctx.clip();
       if (fb) drawRobotBody(v, a, e.base);
@@ -1292,7 +1309,7 @@
       ctx.fillText(tag, L.x + 8, L.y + fs + 5);
       if (e.res) {
         var w0 = ctx.measureText(tag).width;
-        ctx.font = (e.res === 'placed' ? '500 ' : '700 ') + fs + 'px ' + FONT;
+        ctx.font = (e.res === 'placed' ? '500 ' : '600 ') + fs + 'px ' + FONT;
         ctx.fillStyle = white(e.res === 'placed' ? 0.7 : 1);
         ctx.fillText(' · ' + e.res, L.x + 8 + w0, L.y + fs + 5);
       }
@@ -1357,57 +1374,70 @@
     raf = requestAnimationFrame(frame);
   }
 
-  /* --- stage selection by scroll / click --- */
-  idxEls.forEach(function (b) {
-    b.addEventListener('click', function () { steps[+b.getAttribute('data-go')].querySelector('.step-head').click(); });
-  });
-  steps.forEach(function (el) {
-    el.querySelector('.step-head').addEventListener('click', function () {
-      setStage(+el.getAttribute('data-stage'));
-      // bring the step to the line where its text is pinned (see pickStep)
-      var line = parseFloat(getComputedStyle(el.firstElementChild).top) || window.innerHeight * 0.5;
-      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - line + 4, behavior: reduce ? 'auto' : 'smooth' });
+  /* --- boot: the band is far down the page, so nothing here runs while the page loads. The draped cloth is settled
+     in idle time; the canvas is sized, its first still drawn and its scroll handlers set up once the band comes
+     within about a screen of the viewport (or at once without IntersectionObserver) --- */
+  var booted = false;
+  function boot() {
+    if (booted) return; booted = true;
+    /* --- stage selection by scroll / click --- */
+    idxEls.forEach(function (b) {
+      b.addEventListener('click', function () { steps[+b.getAttribute('data-go')].querySelector('.step-head').click(); });
     });
-  });
-  if ('IntersectionObserver' in window) {
-    // The active step is the last one whose top has reached the line where its text is pinned
-    // (the sticky top of .step-in). Steps overlap (CSS), so the incoming text starts out already
-    // pinned and the outgoing one is still pinned when it fades: the text never drifts.
-    var pickTick = false;
-    var pickStep = function () {
-      pickTick = false;
-      var best = 0;
-      steps.forEach(function (el, i) {
-        var line = parseFloat(getComputedStyle(el.firstElementChild).top);
-        if (isNaN(line)) line = window.innerHeight * 0.5;
-        if (el.getBoundingClientRect().top <= line + 2) best = i;
+    steps.forEach(function (el) {
+      el.querySelector('.step-head').addEventListener('click', function () {
+        setStage(+el.getAttribute('data-stage'));
+        // bring the step to the line where its text is pinned (see pickStep)
+        var line = parseFloat(getComputedStyle(el.firstElementChild).top) || window.innerHeight * 0.5;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - line + 4, behavior: reduce ? 'auto' : 'smooth' });
       });
-      setStage(+steps[best].getAttribute('data-stage'));
-    };
-    window.addEventListener('scroll', function () { if (!pickTick) { pickTick = true; requestAnimationFrame(pickStep); } }, { passive: true });
-    window.addEventListener('resize', pickStep);
-    pickStep();
-    var vio = new IntersectionObserver(function (es) {
-      visible = es[0].isIntersecting;
-      if (visible) start();
     });
-    vio.observe(canvas);
-  } else { visible = true; }
+    if ('IntersectionObserver' in window) {
+      // The active step is the last one whose top has reached the line where its text is pinned
+      // (the sticky top of .step-in). Steps overlap (CSS), so the incoming text starts out already
+      // pinned and the outgoing one is still pinned when it fades: the text never drifts.
+      var pickTick = false;
+      var pickStep = function () {
+        pickTick = false;
+        var best = 0;
+        steps.forEach(function (el, i) {
+          var line = parseFloat(getComputedStyle(el.firstElementChild).top);
+          if (isNaN(line)) line = window.innerHeight * 0.5;
+          if (el.getBoundingClientRect().top <= line + 2) best = i;
+        });
+        setStage(+steps[best].getAttribute('data-stage'));
+      };
+      window.addEventListener('scroll', function () { if (!pickTick) { pickTick = true; requestAnimationFrame(pickStep); } }, { passive: true });
+      window.addEventListener('resize', pickStep);
+      pickStep();
+      var vio = new IntersectionObserver(function (es) {
+        visible = es[0].isIntersecting;
+        if (visible) start();
+      });
+      vio.observe(canvas);
+    } else { visible = true; }
 
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
-  reduceMQ.addEventListener && reduceMQ.addEventListener('change', function (e) { reduce = e.matches; if (!reduce) start(); else drawStatic(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
+    reduceMQ.addEventListener && reduceMQ.addEventListener('change', function (e) { reduce = e.matches; if (!reduce) start(); else drawStatic(); });
 
-  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
-  window.addEventListener('resize', resize);
-  resize();
-  setStage(0);
-  start();
+    if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+    window.addEventListener('resize', resize);
+    resize();
+    setStage(0);
+    start();
+  }
+  var idleCb = window.requestIdleCallback ? function (f) { requestIdleCallback(f, { timeout: 2000 }); } : function (f) { setTimeout(function () { f(null); }, 60); };
+  (function settleIdle(dl) { if (!settleSome(dl && !dl.didTimeout ? Math.max(1, Math.min(8, dl.timeRemaining() - 1)) : 4)) idleCb(settleIdle); })(null);
+  if ('IntersectionObserver' in window) {
+    var bio = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { bio.disconnect(); boot(); } }, { rootMargin: '100% 0px' });
+    bio.observe(canvas);
+  } else boot();
 })();
 
-/* Chart B is an SVG scaled to its panel; keep its labels at the caption size of charts A and C (13 px on
-   screen) instead of growing with the panel. --svgk is viewBox units per CSS pixel. */
+/* SVG figures are scaled to their boxes; their labels are sized in screen pixels (13 px labels, 17 px in the
+   example icons and the gap figure) instead of growing or shrinking with the box. --svgk is viewBox units per CSS pixel. */
 (function () {
-  var svgs = [].slice.call(document.querySelectorAll('.chart-svg[viewBox]'));
+  var svgs = [].slice.call(document.querySelectorAll('.chart-svg[viewBox], .unc-svg[viewBox], .gap-fig[viewBox], .ex-ico[viewBox]'));
   if (!svgs.length) return;
   function fit() {
     svgs.forEach(function (s) {

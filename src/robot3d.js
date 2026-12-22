@@ -10,7 +10,7 @@ import {
   Mesh, MeshStandardMaterial, CylinderGeometry, SphereGeometry, BoxGeometry, EdgesGeometry, LineSegments, LineBasicMaterial,
   InstancedMesh, Matrix4, Vector3, Quaternion
 } from 'three';
-import { M, makeArm, makeHand, retarget, solveArmPath } from './robot-kin.js';
+import { M, makeArm, makeHand, retarget, solveArmPathSteps } from './robot-kin.js';
 
 const HSR = 4.2; // the five-finger hand: the same scale as the tracked human hand
 const ARM_SC = 3.0; // arms: metres to scene units (a little under life size next to the bottle)
@@ -20,11 +20,12 @@ const cyl = new CylinderGeometry(1, 1, 1, 24, 1), cylLo = new CylinderGeometry(1
 const sph = new SphereGeometry(1, 18, 12), sphLo = new SphereGeometry(1, 10, 8), box = new BoxGeometry(1, 1, 1);
 const boxEdges = new EdgesGeometry(box);
 
+let RT0 = null;
 export function buildRobot(scene, spec, approach, rand) {
   const grip = spec.tool === 'gripper';
   const SC = ARM_SC;
   const hand = makeHand(HSR);
-  const rt = retarget(hand);
+  const rt = RT0 || (RT0 = retarget(hand)); // the same for every robot (a pure function of the hand), so solved once
   const [X, Y, Z] = approach; // target orientation of the tool (columns), the tracked hand's own
   const baseM = M.mul(M.tr(...PED), M.rx(-Math.PI / 2)); // robot z up -> scene y up
   const GTCP = 0.105; // gripper: tool point between the finger pads (metres from the flange)
@@ -36,13 +37,22 @@ export function buildRobot(scene, spec, approach, rand) {
   const HZ = 30;
   let Q = [], T0 = 0;
   // tcpAt(t): the tool point; rotAt(t): the tool's frame [X, Y, Z] (default: the tracked hand's); optAt(t): ik options
+  // the solve runs a few samples at a time (work(), called while the page is idle), so it never blocks the page;
+  // qAt() finishes it at once if it is needed before it is done
+  let solving = null;
   function solvePath(tcpAt, dur, rotAt = () => [X, Y, Z], optAt = () => null) {
     const n = Math.ceil(dur * HZ) + 2;
-    Q = solveArmPath(arm, (t) => [tcpAt(t), ...rotAt(t)], n, HZ, optAt);
+    solving = solveArmPathSteps(arm, (t) => [tcpAt(t), ...rotAt(t)], n, HZ, optAt);
     T0 = dur;
+  }
+  function work(budgetMs = 6) {
+    const t0 = performance.now();
+    while (solving && performance.now() - t0 < budgetMs) { const r = solving.next(); if (r.done) { Q = r.value; solving = null; } }
+    return !solving;
   }
   const qt = new Array(dof).fill(0);
   function qAt(t) {
+    if (solving) work(1e9);
     const f = Math.min(Q.length - 1, Math.max(0, t * HZ)), i = Math.min(Q.length - 2, Math.floor(f)), w = f - i;
     for (let j = 0; j < dof; j++) qt[j] = Q[i][j] + (Q[i + 1][j] - Q[i][j]) * w;
     return qt;
@@ -230,5 +240,5 @@ export function buildRobot(scene, spec, approach, rand) {
     for (let i = 0; i < Q.length; i += 10) { const f = arm.fk(Q[i], true); for (const p of f.pts) out.push(new V(p[0], p[1] + 0.12, p[2])); }
     return out;
   }
-  return { solvePath, qAt, pose, fade, surface, framePts, keyPts, get dur() { return T0; } };
+  return { solvePath, work, qAt, pose, fade, surface, framePts, keyPts, get dur() { return T0; } };
 }

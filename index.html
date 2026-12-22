@@ -14,17 +14,18 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://kinetralabs.ai/assets/og/og-image.png">
   <meta name="twitter:image:alt" content="kinetralabs: real-to-sim digital twins with physics that holds. One scene of grains pressing on a plate in three slices: real, reconstructed as a point cloud, and simulated with the plate stress in colour.">
-  <meta name="twitter:title" content="Kinetra Labs">
+  <meta name="twitter:title" content="Kinetra Labs | Real-to-sim digital twins with physics that holds">
   <meta name="twitter:description" content="Real-to-sim digital twins with physics that holds. Early stage.">
   <title>Kinetra Labs | Real-to-sim digital twins with physics that holds</title>
   <meta name="description" content="Kinetra Labs (키네트라랩스) turns ordinary video of real scenes into physics-accurate simulations for robot learning, safety validation and physical prediction. Early stage.">
   <link rel="canonical" href="https://kinetralabs.ai/">
-  <meta property="og:title" content="Kinetra Labs">
+  <meta property="og:title" content="Kinetra Labs | Real-to-sim digital twins with physics that holds">
   <meta property="og:description" content="Real-to-sim digital twins with physics that holds. Early stage.">
   <meta property="og:url" content="https://kinetralabs.ai/">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#eeeeec">
   <meta name="color-scheme" content="light">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -75,7 +76,7 @@
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <!-- HERO: a point cloud settles into a twin of a cloth lying on a bottle on its own once in view, then a hand pinches
          the cloth and lifts it off under live physics, then the hand turns into a robot that repeats the task, and three more robots take turns doing the same (src/hero3d.js, src/robot3d.js → js/hero.js); "Replay" runs it again. Static drawing when WebGL is
          unavailable; a still of the settled twin with reduced motion. -->
@@ -127,7 +128,66 @@
     </div>
     </div>
 
-    <!-- NUMBERS: three charts right after the hero. Owner asked (Discord) not to show "no figures" wording;
+    <!-- PROBLEM: physical interaction is the bottleneck, why now, automation vs autonomy -->
+    <section id="problem" class="band rule-top">
+      <div class="wrap">
+        <div class="band-head">
+          <h2>Physical interaction is the bottleneck.</h2>
+          <p class="lead">For robots to do useful tasks, they have to handle objects, and whether that works comes down to contact, friction and force.</p>
+        </div>
+
+        <div class="contrast" role="group" aria-label="Motion-only data compared with motion and interaction">
+          <div class="contrast-col">
+            <p class="contrast-k">Motion only</p>
+            <h3>How the hand or the robot moved</h3>
+            <p class="contrast-src">Motion capture, teleoperation, video</p>
+            <ul class="contrast-list">
+              <li>The path of the body</li>
+              <li>Joint angles and timing</li>
+            </ul>
+          </div>
+          <div class="contrast-col contrast-on">
+            <p class="contrast-k">Motion + interaction <span>Kinetra Labs</span></p>
+            <h3>What the motion did to the objects and the scene</h3>
+            <p class="contrast-src">Motion, objects and environment, captured together</p>
+            <ul class="contrast-list">
+              <li><b>Contact</b> where and when the hand meets the object</li>
+              <li><b>Force</b> how hard it grips and presses</li>
+              <li><b>Deformation</b> how soft things squash, bend and fold</li>
+              <li><b>Scene change</b> where everything ends up afterwards</li>
+            </ul>
+          </div>
+        </div>
+
+        <p class="problem-body">These are hard to observe directly, and they keep changing. So better perception and language models do not turn straight into better manipulation.</p>
+        <p class="problem-pull">That is the real bottleneck: <strong>physics-aware manipulation</strong>, and the software for it is not ready yet.</p>
+
+        <p class="why-now"><strong>Why now:</strong> rebuilding a 3D scene from ordinary video has become practical, and robot learning needs far more physical data than the real world can safely give. Our answer is physics first: twins that move right, not only look right, including soft and deformable objects.</p>
+
+        <div class="gap">
+          <div class="gap-head">
+            <h3>Automation is not autonomy</h3>
+            <p>Automation repeats a task under conditions fixed in advance. Autonomy has to close five gaps at once.</p>
+            <svg class="gap-fig" viewBox="-5 0 450 128" aria-hidden="true" focusable="false">
+              <text class="gap-fig-k" x="0" y="14">Automation</text>
+              <line x1="0" y1="30" x2="440" y2="30"/><circle cx="0" cy="30" r="3.5"/><path d="M432 24 L440 30 L432 36"/>
+              <text class="gap-fig-k" x="0" y="76">Autonomy</text>
+              <line x1="0" y1="92" x2="49" y2="92"/><line x1="71" y1="92" x2="129" y2="92"/><line x1="151" y1="92" x2="209" y2="92"/><line x1="231" y1="92" x2="289" y2="92"/><line x1="311" y1="92" x2="369" y2="92"/><line x1="391" y1="92" x2="440" y2="92"/><circle cx="0" cy="92" r="3.5"/><path d="M432 86 L440 92 L432 98"/>
+              <text x="60" y="122">1</text><line class="gap-tick" x1="49" y1="84" x2="49" y2="100"/><line class="gap-tick" x1="71" y1="84" x2="71" y2="100"/><text x="140" y="122">2</text><line class="gap-tick" x1="129" y1="84" x2="129" y2="100"/><line class="gap-tick" x1="151" y1="84" x2="151" y2="100"/><text x="220" y="122">3</text><line class="gap-tick" x1="209" y1="84" x2="209" y2="100"/><line class="gap-tick" x1="231" y1="84" x2="231" y2="100"/><text x="300" y="122">4</text><line class="gap-tick" x1="289" y1="84" x2="289" y2="100"/><line class="gap-tick" x1="311" y1="84" x2="311" y2="100"/><text x="380" y="122">5</text><line class="gap-tick" x1="369" y1="84" x2="369" y2="100"/><line class="gap-tick" x1="391" y1="84" x2="391" y2="100"/>
+            </svg>
+          </div>
+          <dl class="gap-list">
+            <div><dt>Uncertain surroundings</dt><dd>Objects shift, hide behind each other and arrive in random piles.</dd></div>
+            <div><dt>Physical interaction</dt><dd>Contact, force, friction, slip and deformation.</dd></div>
+            <div><dt>Recovering from failure</dt><dd>A missed grasp means the plan has to change on the spot.</dd></div>
+            <div><dt>Cost of development</dt><dd>Engineering for each task, each robot maker and each site.</dd></div>
+            <div><dt>Disconnected data</dt><dd>What robots do on the job is rarely collected or learned from.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- NUMBERS: three charts, right after the problem (moved after #problem so the problem is read first). Owner asked (Discord) not to show "no figures" wording;
          real numbers will be supplied later and added here. -->
     <section id="numbers" class="band numbers-band" aria-labelledby="numbers-title">
       <div class="wrap">
@@ -150,7 +210,7 @@
                 <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.4"/></pattern>
               </defs>
             </svg>
-            <div class="solvers">
+            <div class="solvers" tabindex="0" role="region" aria-label="Coupled solver examples">
               <figure class="solver">
                 <p class="chart-k">FEM–DEM · grinding + wear</p>
                 <h4>Inside a grinding mill: the tumbling charge wears the liner</h4>
@@ -212,24 +272,24 @@
           <figure class="chart chart-wide chart-split" aria-labelledby="ch-b-cap">
             <p class="chart-k">B. Building a scene</p>
             <h3 id="ch-b-cap">Physics SLAM vs. building a scene by hand</h3>
-            <svg class="chart-svg" viewBox="0 0 360 214" role="img" aria-label="Stacked bars. Manual: model geometry, place assets, tune physics, check. Physics SLAM: capture video, automatic reconstruction and asset selection, review. The Physics SLAM bar is shorter.">
+            <svg class="chart-svg" viewBox="0 0 360 226" role="img" aria-label="Stacked bars. Manual: model geometry, place assets, tune physics, check. Physics SLAM: capture video, automatic reconstruction and asset selection, review. The Physics SLAM bar is shorter.">
               <text class="t-m" x="0" y="20">Manual</text>
               <g class="stack-m">
-                <rect x="0" y="28" width="104" height="26" class="s1"/><rect x="104" y="28" width="86" height="26" class="s2"/><rect x="190" y="28" width="98" height="26" class="s3"/><rect x="288" y="28" width="56" height="26" class="s4"/>
+                <rect x="0" y="28" width="104" height="38" class="s1"/><rect x="104" y="28" width="86" height="38" class="s2"/><rect x="190" y="28" width="98" height="38" class="s3"/><rect x="288" y="28" width="56" height="38" class="s4"/>
               </g>
-              <text class="t-in" x="6" y="45">model geometry</text><text class="t-in" x="110" y="45">place assets</text><text class="t-in inv" x="196" y="45">tune physics</text><text class="t-in inv" x="294" y="45">check</text>
-              <text class="t-m" x="0" y="88">Physics SLAM</text>
+              <text class="t-in" x="6" y="44">model<tspan x="6" dy="1.12em">geometry</tspan></text><text class="t-in" x="110" y="44">place<tspan x="110" dy="1.12em">assets</tspan></text><text class="t-in inv" x="196" y="44">tune<tspan x="196" dy="1.12em">physics</tspan></text><text class="t-in inv" x="294" y="51">check</text>
+              <text class="t-m" x="0" y="100">Physics SLAM</text>
               <g class="stack-m">
-                <rect x="0" y="96" width="34" height="26" class="s1"/><rect x="34" y="96" width="62" height="26" class="s3"/><rect x="96" y="96" width="26" height="26" class="s4"/>
+                <rect x="0" y="108" width="34" height="26" class="s1"/><rect x="34" y="108" width="62" height="26" class="s3"/><rect x="96" y="108" width="26" height="26" class="s4"/>
               </g>
                             <g class="lead-lines" fill="none" stroke="#8a8a88" stroke-width="1">
-                <path d="M96.5 122V134M34.5 122V150M0.5 122V166"/>
+                <path d="M96.5 134V146M34.5 134V162M0.5 134V178"/>
               </g>
-              <text class="t-s" x="101" y="138">check</text>
-              <text class="t-s" x="39" y="154">reconstruct, assets, physics</text>
-              <text class="t-s" x="5" y="170">capture / model</text>
-              <line class="axis" x1="0" y1="186" x2="350" y2="186"/>
-              <text class="t-s" x="350" y="204" text-anchor="end">time to a working simulation scene →</text>
+              <text class="t-s" x="101" y="150">check</text>
+              <text class="t-s" x="39" y="166">reconstruct, assets, physics</text>
+              <text class="t-s" x="5" y="182">capture / model</text>
+              <line class="axis" x1="0" y1="198" x2="350" y2="198"/>
+              <text class="t-s" x="350" y="216" text-anchor="end">time to a working simulation scene →</text>
             </svg>
             <svg class="chart-svg cb-wide" viewBox="0 0 1000 196" role="img" aria-label="Stacked bars. Manual: model geometry, place assets, tune physics, check. Physics SLAM: capture video, automatic reconstruction and asset selection, review. The Physics SLAM bar is shorter." focusable="false">
               <text class="t-m" x="0" y="18">Manual</text>
@@ -265,65 +325,6 @@
               </tbody>
             </table>
           </figure>
-        </div>
-      </div>
-    </section>
-
-    <!-- PROBLEM: physical interaction is the bottleneck, why now, automation vs autonomy -->
-    <section id="problem" class="band rule-top">
-      <div class="wrap">
-        <div class="band-head">
-          <h2>Physical interaction is the bottleneck.</h2>
-          <p class="lead">For robots to do useful tasks, they have to handle objects, and whether that works comes down to contact, friction and force.</p>
-        </div>
-
-        <div class="contrast" role="group" aria-label="Motion-only data compared with motion and interaction">
-          <div class="contrast-col">
-            <p class="contrast-k">Motion only</p>
-            <h3>How the hand or the robot moved</h3>
-            <p class="contrast-src">Motion capture, teleoperation, video</p>
-            <ul class="contrast-list">
-              <li>The path of the body</li>
-              <li>Joint angles and timing</li>
-            </ul>
-          </div>
-          <div class="contrast-col contrast-on">
-            <p class="contrast-k">Motion + interaction <span>Kinetra Labs</span></p>
-            <h3>What the motion did to the objects and the scene</h3>
-            <p class="contrast-src">Motion, objects and environment, captured together</p>
-            <ul class="contrast-list">
-              <li><b>Contact</b> where and when the hand meets the object</li>
-              <li><b>Force</b> how hard it grips and presses</li>
-              <li><b>Deformation</b> how soft things squash, bend and fold</li>
-              <li><b>Scene change</b> where everything ends up afterwards</li>
-            </ul>
-          </div>
-        </div>
-
-        <p class="problem-body">These are hard to observe directly, and they keep changing. So better perception and language models do not turn straight into better manipulation.</p>
-        <p class="problem-pull">That is the real bottleneck: <strong>physics-aware manipulation</strong>, and the software for it is not ready yet.</p>
-
-        <p class="why-now"><strong>Why now:</strong> rebuilding a 3D scene from ordinary video has become practical, and robot learning needs far more physical data than the real world can safely give. Our answer is physics first: twins that move right, not only look right, including soft and deformable objects.</p>
-
-        <div class="gap">
-          <div class="gap-head">
-            <h3>Automation is not autonomy</h3>
-            <p>Automation repeats a task under conditions fixed in advance. Autonomy has to close five gaps at once.</p>
-            <svg class="gap-fig" viewBox="-5 0 450 128" aria-hidden="true" focusable="false">
-              <text class="gap-fig-k" x="0" y="14">Automation</text>
-              <line x1="0" y1="30" x2="440" y2="30"/><circle cx="0" cy="30" r="3.5"/><path d="M432 24 L440 30 L432 36"/>
-              <text class="gap-fig-k" x="0" y="76">Autonomy</text>
-              <line x1="0" y1="92" x2="49" y2="92"/><line x1="71" y1="92" x2="129" y2="92"/><line x1="151" y1="92" x2="209" y2="92"/><line x1="231" y1="92" x2="289" y2="92"/><line x1="311" y1="92" x2="369" y2="92"/><line x1="391" y1="92" x2="440" y2="92"/><circle cx="0" cy="92" r="3.5"/><path d="M432 86 L440 92 L432 98"/>
-              <text x="60" y="122">1</text><line class="gap-tick" x1="49" y1="84" x2="49" y2="100"/><line class="gap-tick" x1="71" y1="84" x2="71" y2="100"/><text x="140" y="122">2</text><line class="gap-tick" x1="129" y1="84" x2="129" y2="100"/><line class="gap-tick" x1="151" y1="84" x2="151" y2="100"/><text x="220" y="122">3</text><line class="gap-tick" x1="209" y1="84" x2="209" y2="100"/><line class="gap-tick" x1="231" y1="84" x2="231" y2="100"/><text x="300" y="122">4</text><line class="gap-tick" x1="289" y1="84" x2="289" y2="100"/><line class="gap-tick" x1="311" y1="84" x2="311" y2="100"/><text x="380" y="122">5</text><line class="gap-tick" x1="369" y1="84" x2="369" y2="100"/><line class="gap-tick" x1="391" y1="84" x2="391" y2="100"/>
-            </svg>
-          </div>
-          <dl class="gap-list">
-            <div><dt>Uncertain surroundings</dt><dd>Objects shift, hide behind each other and arrive in random piles.</dd></div>
-            <div><dt>Physical interaction</dt><dd>Contact, force, friction, slip and deformation.</dd></div>
-            <div><dt>Recovering from failure</dt><dd>A missed grasp means the plan has to change on the spot.</dd></div>
-            <div><dt>Cost of development</dt><dd>Engineering for each task, each robot maker and each site.</dd></div>
-            <div><dt>Disconnected data</dt><dd>What robots do on the job is rarely collected or learned from.</dd></div>
-          </dl>
         </div>
       </div>
     </section>
@@ -367,10 +368,10 @@
           <div class="barriers-head">
             <h3>The barrier we want to lower</h3>
             <p>Few companies use robots at all: <strong>6.3%</strong> of EU enterprises with ten or more employees used them <span class="src">(Eurostat 2022 data, cited by <a href="https://www.eurofound.europa.eu/en/publications/all/human-robot-interaction-what-changes-workplace" rel="noopener">Eurofound</a>)</span>.</p>
-            <figure class="waffle" role="img" aria-label="6.3 of every 100 EU enterprises with ten or more employees used robots.">
+            <div class="waffle" role="img" aria-label="6.3 of every 100 EU enterprises with ten or more employees used robots.">
               <div class="waffle-grid" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="part"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              <figcaption class="waffle-key" aria-hidden="true"><span><i class="on"></i>used robots</span><span><i></i>did not use them</span></figcaption>
-            </figure>
+              <div class="waffle-key" aria-hidden="true"><span><i class="on"></i>used robots</span><span><i></i>did not use them</span></div>
+            </div>
           </div>
           <table class="barrier-table">
             <caption class="sr-only">Barriers to using robots today, and how our approach aims to lower them</caption>
@@ -432,9 +433,9 @@
                 <h3>Touch the same objects</h3>
                 <p>The same tabletop, now physical and run as one sequence: the robot lifts the cloth off the crate and lays it beside it, then picks up the sponge, which squashes in its grip, and wipes the beads off the table along the same strokes the hand made. The colour on the cloth and the sponge is their strain, computed live.</p>
                 <ul class="ticks">
-                  <li><strong>Accurate</strong> because physical knowledge is broken down into finer-grained equations.</li>
-                  <li><strong>Fast</strong> because surrogate models and solvers are quantized and optimized.</li>
-                  <li><strong>Uncertainty included</strong>: every run also reports where its result is less certain.</li>
+                  <li><strong>Built for accuracy</strong>: physical knowledge is meant to be broken down into finer-grained equations.</li>
+                  <li><strong>Built for speed</strong>: surrogate models and solvers are meant to be quantized and optimized.</li>
+                  <li><strong>Uncertainty included</strong>: each run is meant to also report where its result is less certain.</li>
                 </ul>
               </div>
             </li>
@@ -449,7 +450,7 @@
         </div>
 
         <!-- UNCERTAINTY: computed alongside every simulation -->
-        <div class="unc" aria-labelledby="unc-title">
+        <div class="unc" role="group" aria-labelledby="unc-title">
           <figure class="unc-fig" data-s3d aria-labelledby="unc-cap">
             <div class="unc-stage">
             <canvas class="s3d s3d-u" data-heat="unc" aria-hidden="true"></canvas>
@@ -484,7 +485,7 @@
           <div class="unc-copy">
             <p class="unc-k">With every simulation</p>
             <h3 id="unc-title">Each run also says where it is unsure.</h3>
-            <p>Alongside the result, every simulation computes a local uncertainty: not one score for the whole run, but an estimate for each part of the scene.</p>
+            <p>Alongside the result, each simulation is meant to compute a local uncertainty: not one score for the whole run, but an estimate for each part of the scene.</p>
             <ul class="ticks">
               <li><strong>For accuracy</strong>: the regions that are less certain are refined first, so effort goes where the result needs it.</li>
               <li><strong>For learning</strong>: training sees how much to trust each part of each rollout, and which situations need more data.</li>
@@ -599,7 +600,7 @@
           </li>
         </ol>
 
-        <div class="get" aria-labelledby="get-title">
+        <div class="get" role="group" aria-labelledby="get-title">
           <div class="get-head">
             <h3 id="get-title">What you get</h3>
             <p>Two things come back together: how to do the task, and what doing it will do to the scene.</p>
@@ -608,22 +609,22 @@
             <div class="get-card">
               <p class="get-k"><span>01</span>The motion</p>
               <h4>Action recipe</h4>
-              <dl class="get-fields">
-                <div><dt>Motion trajectory</dt><dd></dd></div>
-                <div><dt>Grip and press force</dt><dd></dd></div>
-                <div><dt>Speed and angle</dt><dd></dd></div>
-                <div><dt>Conditions it holds under</dt><dd></dd></div>
-              </dl>
+              <ul class="get-fields">
+                <li>Motion trajectory</li>
+                <li>Grip and press force</li>
+                <li>Speed and angle</li>
+                <li>Conditions it holds under</li>
+              </ul>
             </div>
             <div class="get-card">
               <p class="get-k"><span>02</span>Its outcome</p>
               <h4>Predicted result</h4>
-              <dl class="get-fields">
-                <div><dt>How the scene changes</dt><dd></dd></div>
-                <div><dt>Success cases</dt><dd></dd></div>
-                <div><dt>Failure cases</dt><dd></dd></div>
-                <div><dt>Where it is uncertain</dt><dd></dd></div>
-              </dl>
+              <ul class="get-fields">
+                <li>How the scene changes</li>
+                <li>Success cases</li>
+                <li>Failure cases</li>
+                <li>Where it is uncertain</li>
+              </ul>
             </div>
           </div>
         </div>
@@ -809,7 +810,7 @@
           </li>
           <li class="team-card">
             <div class="team-id">
-              <span class="team-avatar" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><ellipse cx="32" cy="32" rx="18" ry="7.5" transform="rotate(-30 32 32)"/><ellipse cx="32" cy="32" rx="18" ry="7.5" transform="rotate(30 32 32)"/><circle cx="32" cy="32" r="2.6" fill="currentColor"/><circle cx="47.6" cy="23" r="2" fill="currentColor"/><circle cx="16.4" cy="23" r="2" fill="currentColor"/></svg></span>
+              <span class="team-avatar" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M16 46h32"/><path d="M16 18Q32 66 48 18"/><circle cx="19.5" cy="27.4" r="1.8" fill="currentColor"/><circle cx="25" cy="37.4" r="1.8" fill="currentColor"/><circle cx="28.8" cy="41" r="1.8" fill="currentColor"/><circle cx="32" cy="42" r="2.6" fill="currentColor"/></svg></span>
               <div>
                 <h3>Co-founder · Physics / Algorithm</h3>
               </div>

@@ -14,6 +14,9 @@
   function cmap(s) { var c = H.rgb(s); return [c[0] / 255, c[1] / 255, c[2] / 255]; }
   var probe = document.createElement('canvas').getContext('webgl2');
   if (!probe) return;
+  // until a card's scene is built (when the card comes near), its 2D drawing holds the scene's box, so building it
+  // does not change the card's height and push the page while it scrolls (anchor jumps landed hundreds of px off)
+  canvases.forEach(function (cv) { var f = cv.closest('.solver'); if (f) f.classList.add('gl-wait'); });
 
   /* ---------- math ---------- */
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
@@ -728,22 +731,11 @@
   };
 
   /* ---------- run ---------- */
-  var scenes = [], visible = new Set(), raf = 0, last = 0, start = performance.now(), REVEAL = 1300;
-  canvases.forEach(function (cv) {
-    var sc, fig = cv.closest('.solver'), host = cv.closest('[data-s3d]');
-    try { sc = new Scene(cv); } catch (e) { return; }
-    if (host) host.classList.add('s3d-on');
-    if (fig) {
-      fig.classList.add('gl-on');
-      sc.marker = fig.querySelector('.hk-peak');
-      var svg = fig.querySelector('.heat-2d');
-      if (svg) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', svg.getAttribute('aria-label')); cv.removeAttribute('aria-hidden'); }
-    }
-    cv.addEventListener('webglcontextlost', function () { sc.lost = 1; visible.delete(sc); if (fig) fig.classList.remove('gl-on'); });
-    scenes.push(sc); sc.size();
-    if (reduce) sc.draw(sc.def.still || 0, 1, 1);
-    else sc.draw(0, 0, 0);
-  });
+  // Each scene (WebGL context, shaders, framing) is built when its canvas comes within three quarters of a screen of
+  // the viewport, one scene per task, so building them does not hold up loading the page. Until a scene is built its
+  // card shows the 2D drawing.
+  var scenes = [], visible = new Set(), raf = 0, last = 0, start = performance.now(), REVEAL = 1300, rowSeen = 0;
+  var rowEl = document.querySelector('.solvers');
   function ease(x) { x = clamp(x, 0, 1); return 1 - Math.pow(1 - x, 3); }
   function loop(now) {
     raf = 0;
@@ -759,8 +751,9 @@
     }
     raf = requestAnimationFrame(loop);
   }
+  var io = null;
   if (!reduce && 'IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (es) {
+    io = new IntersectionObserver(function (es) {
       es.forEach(function (e) {
         var sc = scenes.filter(function (s) { return s.cv === e.target; })[0];
         if (!sc || sc.lost) return;
@@ -768,15 +761,45 @@
       });
       if (visible.size && !raf) raf = requestAnimationFrame(loop);
     }, { threshold: [0], rootMargin: '0px 0px 40% 0px' }); // start converging a little before a card scrolls in, so it is coloured when it arrives
-    scenes.forEach(function (s) { io.observe(s.cv); });
     // phones: the cards sit in a swipe row, so the hidden ones count as converged once the row is in view (they are not drawn until swiped in)
-    var rowEl = document.querySelector('.solvers');
     if (rowEl) new IntersectionObserver(function (es, o) {
       if (!es.some(function (e) { return e.isIntersecting; })) return;
-      var n0 = performance.now();
-      scenes.forEach(function (s) { if (s.revealAt < 0 && rowEl.contains(s.cv)) s.revealAt = n0; });
+      rowSeen = performance.now();
+      scenes.forEach(function (s) { if (s.revealAt < 0 && rowEl.contains(s.cv)) s.revealAt = rowSeen; });
       o.disconnect();
     }, { threshold: [0], rootMargin: '0px 0px 40% 0px' }).observe(rowEl);
+  }
+  var built = new Set();
+  function make(cv) {
+    if (built.has(cv)) return; built.add(cv);
+    var sc, fig = cv.closest('.solver'), host = cv.closest('[data-s3d]');
+    try { sc = new Scene(cv); } catch (e) { if (fig) fig.classList.remove('gl-wait'); return; }
+    if (host) host.classList.add('s3d-on');
+    if (fig) {
+      fig.classList.add('gl-on');
+      sc.marker = fig.querySelector('.hk-peak');
+      var svg = fig.querySelector('.heat-2d');
+      if (svg) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', svg.getAttribute('aria-label')); cv.removeAttribute('aria-hidden'); }
+    }
+    cv.addEventListener('webglcontextlost', function () { sc.lost = 1; visible.delete(sc); if (fig) fig.classList.remove('gl-on', 'gl-wait'); });
+    scenes.push(sc); sc.size();
+    if (rowSeen && rowEl && rowEl.contains(cv)) sc.revealAt = rowSeen;
+    if (reduce) sc.draw(sc.def.still || 0, 1, 1);
+    else sc.draw(0, 0, 0);
+    if (io) io.observe(cv);
+  }
+  if (!('IntersectionObserver' in window)) canvases.forEach(make);
+  else {
+    // watched through the card (the canvas itself is display: none until its scene is built)
+    var boxOf = function (cv) { return cv.closest('.solver, [data-s3d]') || cv.parentElement; };
+    var near = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        near.unobserve(e.target);
+        canvases.forEach(function (cv) { if (boxOf(cv) === e.target) setTimeout(function () { make(cv); }, 0); }); // one scene per task
+      });
+    }, { rootMargin: '75% 0px' });
+    canvases.forEach(function (cv) { near.observe(boxOf(cv)); });
   }
   var rt = 0;
   window.addEventListener('resize', function () {
