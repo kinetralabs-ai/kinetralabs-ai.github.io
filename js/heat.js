@@ -787,10 +787,16 @@
   }
   if (!('IntersectionObserver' in window)) canvases.forEach(make);
   else {
+    // watched through the card (the canvas itself is display: none until its scene is built)
+    var boxOf = function (cv) { return cv.closest('.solver, [data-s3d]') || cv.parentElement; };
     var near = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { near.unobserve(e.target); setTimeout(function () { make(e.target); }, 0); } }); // one scene per task
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        near.unobserve(e.target);
+        canvases.forEach(function (cv) { if (boxOf(cv) === e.target) setTimeout(function () { make(cv); }, 0); }); // one scene per task
+      });
     }, { rootMargin: '75% 0px' });
-    canvases.forEach(function (cv) { near.observe(cv); });
+    canvases.forEach(function (cv) { near.observe(boxOf(cv)); });
   }
   var rt = 0;
   window.addEventListener('resize', function () {
