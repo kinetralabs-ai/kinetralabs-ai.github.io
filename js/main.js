@@ -540,7 +540,15 @@
     return { S: S, ox: R.x + (R.w - (B.x1 - B.x0) * S) / 2 - B.x0 * S, oy: R.y + (R.h - (B.y1 - B.y0) * S) / 2 + B.y1 * S };
   }
   function P(v, x, y, z) { PXv = v.ox + (x + z * KX) * v.S; PYv = v.oy - (y + z * KY) * v.S; }
-  function statsTop() { return H - (W < 520 ? 76 : 66) - (railedNow() ? 30 : 0) - (W < 520 ? 14 : 16) - 12; } // phones: room for a fourth line (the Simulate readout wraps)
+  function statsTop() { return H - (W < 520 ? 76 : 66) - (railedNow() ? 30 : 0) - (W < 520 ? 14 : 16) - 12 - (simSplit() ? 14 : 0); } // phones: room for a fourth line (the Simulate readout wraps), and a fifth when its last line does not fit
+  // the Simulate readout's last line ('cloth ε max … · sponge ε max … · beads off …') measured at its widest; on the narrowest phones it does not fit, so 'beads off' gets a line of its own
+  var simSplitW = -1, simSplitV = false;
+  if (document.fonts) document.fonts.ready.then(function () { simSplitW = -1; }); // measure again with the web font
+  function simSplit() {
+    if (W >= 520 || !ctx) return false;
+    if (simSplitW !== W) { var f = ctx.font; ctx.font = '500 12px ' + FONT; simSplitV = 16 + ctx.measureText('cloth ε max 99.99 %  ·  sponge ε max 99.9 %  ·  beads off 10/10').width > W - 12; ctx.font = f; simSplitW = W; }
+    return simSplitV;
+  }
   function legendH() { return W < 520 ? 48 : 0; } // phones: a strip above the scene for the step line and the heat scales, so nothing in the scene runs into them
   function sceneRect() {
     var top = Math.max(hudAbove() ? 10 : 50, hudBottom() + 8) + legendH();
@@ -1249,7 +1257,9 @@
     else ctx.fillText(l1 + ' · ' + l1b, x, y);
     ctx.fillText('Verlet · Δt = 1/120 s · ' + ITER + ' constraint passes', x, y + lh);
     ctx.fillStyle = '#fff';
-    ctx.fillText('cloth ε max ' + (simStat.c * 100).toFixed(2) + ' %  ·  sponge ε max ' + (simStat.s * 100).toFixed(1) + ' %  ·  beads off ' + simStat.off + '/' + NB, x, y + lh * 2);
+    var eps = 'cloth ε max ' + (simStat.c * 100).toFixed(2) + ' %  ·  sponge ε max ' + (simStat.s * 100).toFixed(1) + ' %', beads = 'beads off ' + simStat.off + '/' + NB;
+    if (simSplit()) { ctx.fillText(eps, x, y + lh * 2); ctx.fillText(beads, x, y + lh * 3); }
+    else ctx.fillText(eps + '  ·  ' + beads, x, y + lh * 2);
     if (narrow) return;
     ctx.fillStyle = white(0.6 * a); ctx.textAlign = 'right';
     ctx.fillText('x(t+Δt) = 2x(t) − x(t−Δt) + gΔt²', W - 20, H - 14);
