@@ -397,8 +397,10 @@ function init() {
       const budget = dl && !dl.didTimeout ? Math.max(1, Math.min(8, dl.timeRemaining() - 1)) : 4;
       while (pend.length && pend[0].work(budget)) pend.shift();
       if (pend.length) idle(tick);
+      else queue(); // the arms' paths frame their part of the ending (framePts): lay out again now they are known
     };
     if (!reduce) idle(tick);
+    else while (pend.length) { pend[0].work(1e9); pend.shift(); } // the still frame needs them before the first layout
   }
   // where the ending is: robot k, phase, time in the robot's segment t, task time mt (-1 outside the task);
   // after the last robot's task, phase 'return' (k: the last robot, t: time into the return)
