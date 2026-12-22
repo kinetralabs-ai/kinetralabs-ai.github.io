@@ -76,7 +76,7 @@
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <!-- HERO: a point cloud settles into a twin of a cloth lying on a bottle on its own once in view, then a hand pinches
          the cloth and lifts it off under live physics, then the hand turns into a robot that repeats the task, and three more robots take turns doing the same (src/hero3d.js, src/robot3d.js → js/hero.js); "Replay" runs it again. Static drawing when WebGL is
          unavailable; a still of the settled twin with reduced motion. -->
@@ -210,7 +210,7 @@
                 <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#fff"/><line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.4"/></pattern>
               </defs>
             </svg>
-            <div class="solvers">
+            <div class="solvers" tabindex="0" role="region" aria-label="Coupled solver examples">
               <figure class="solver">
                 <p class="chart-k">FEM–DEM · grinding + wear</p>
                 <h4>Inside a grinding mill: the tumbling charge wears the liner</h4>
@@ -368,10 +368,10 @@
           <div class="barriers-head">
             <h3>The barrier we want to lower</h3>
             <p>Few companies use robots at all: <strong>6.3%</strong> of EU enterprises with ten or more employees used them <span class="src">(Eurostat 2022 data, cited by <a href="https://www.eurofound.europa.eu/en/publications/all/human-robot-interaction-what-changes-workplace" rel="noopener">Eurofound</a>)</span>.</p>
-            <figure class="waffle" role="img" aria-label="6.3 of every 100 EU enterprises with ten or more employees used robots.">
+            <div class="waffle" role="img" aria-label="6.3 of every 100 EU enterprises with ten or more employees used robots.">
               <div class="waffle-grid" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="part"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              <figcaption class="waffle-key" aria-hidden="true"><span><i class="on"></i>used robots</span><span><i></i>did not use them</span></figcaption>
-            </figure>
+              <div class="waffle-key" aria-hidden="true"><span><i class="on"></i>used robots</span><span><i></i>did not use them</span></div>
+            </div>
           </div>
           <table class="barrier-table">
             <caption class="sr-only">Barriers to using robots today, and how our approach aims to lower them</caption>
@@ -450,7 +450,7 @@
         </div>
 
         <!-- UNCERTAINTY: computed alongside every simulation -->
-        <div class="unc" aria-labelledby="unc-title">
+        <div class="unc" role="group" aria-labelledby="unc-title">
           <figure class="unc-fig" data-s3d aria-labelledby="unc-cap">
             <div class="unc-stage">
             <canvas class="s3d s3d-u" data-heat="unc" aria-hidden="true"></canvas>
@@ -600,7 +600,7 @@
           </li>
         </ol>
 
-        <div class="get" aria-labelledby="get-title">
+        <div class="get" role="group" aria-labelledby="get-title">
           <div class="get-head">
             <h3 id="get-title">What you get</h3>
             <p>Two things come back together: how to do the task, and what doing it will do to the scene.</p>

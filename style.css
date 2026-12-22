@@ -52,6 +52,7 @@ h3 { font-size: var(--fs-h4); }
 p { margin: 0 0 1em; }
 strong, b { font-weight: 600; }
 :focus-visible { outline: 2px solid var(--black); outline-offset: 4px; }
+main:focus { outline: none; } /* focused by the skip link (tabindex="-1"), so the next Tab starts inside it; no ring round the whole page */
 .dark :focus-visible, .nav.inv :focus-visible, .layer-twin :focus-visible { outline-color: var(--white); }
 .nobr { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
