@@ -10,12 +10,13 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 |---|---|
 | `index.html` | All page content |
 | `style.css` | All styling (monochrome palette and type are CSS variables at the top) |
-| `js/main.js` | Name toggles and the scroll-driven real2sim pipeline canvas (plain JS) |
+| `js/main.js` | Name toggles and the scroll-driven real2sim pipeline canvas (plain JS). The pipeline does nothing while the page loads: its draped cloth is settled in idle time and the canvas starts once the band is within a screen of the viewport |
+| `js/g1.js` | The pipeline's humanoid (WebGL2, composited onto the 2D canvas); phones (under 600 px) fetch only the light model `assets/g1/g1lo.*` |
 | `js/plasma.js` | The shared heat colour scale (plasma) for every heatmap |
-| `js/heat.js` | Chart A: the six coupled-solver scenes in WebGL2 (reveal, per-scene motion, peak marker), and the uncertainty figure (cloth over a bottle); 2D SVG fallback |
+| `js/heat.js` | Chart A: the six coupled-solver scenes in WebGL2 (reveal, per-scene motion, peak marker), and the uncertainty figure (cloth over a bottle); 2D SVG fallback. Each scene is built when its card comes within three quarters of a screen |
 | `js/hero.js` | **Built file** for the 3D hero (three.js bundled and minified). Do not edit by hand |
 | `src/hero3d.js` | Source of the 3D hero: a point cloud settles into a twin of a cloth lying on a bottle, then a hand (tracked points, dotted motion path) pinches the cloth and lifts it off under live physics (mass-spring, Verlet), strain in colour. Then the hand turns into a robot arm with a five-finger hand that does the task on its own path, then a 6-axis arm with a gripper and a humanoid do it on theirs, and the run loops back to the twin. No pointer interaction |
-| `src/robot3d.js`, `src/robot-kin.js` | The hero's ending: the arms' drawing (7-axis Franka-like and 6-axis UR-like arms on a pedestal, five-finger hand or parallel gripper) and the kinematics, finger retargeting from the tracked hand points and IK. Bundled into `js/hero.js` |
+| `src/robot3d.js`, `src/robot-kin.js` | The hero's ending: the arms' drawing (7-axis Franka-like and 6-axis UR-like arms on a pedestal, five-finger hand or parallel gripper) and the kinematics, finger retargeting from the tracked hand points and IK. The arms' joint paths are solved in idle time a few ms at a time (`solveArmPathSteps`), so they do not hold up the page. Bundled into `js/hero.js` |
 | `src/robot-paths.js` | The ending's cloth-lift paths, one per robot, on the hand's timing: the 7-axis arm a curved sweep and slow peel with its elbow swung in the null space; the 6-axis arm with the gripper straight down, up, an arc about its base and straight down; the humanoid a reach that arcs over onto the cloth and draws it up and back toward its body before laying it aside. Bundled into `js/hero.js` |
 | `src/g1-robot.js`, `src/g1-kin.js` | The ending's last robot, a standing humanoid with three-finger hands, at a work table that comes up under the bottle and cloth for it (`src/hero3d.js` raises their drawing only; the cloth is simulated as for the other robots): drawing (matte greys, no marks), and kinematics driven from the model's joint tree (right-arm IK kept to human comfort ranges, the waist turning and a slight lean, legs keeping the feet planted, smoothed joint paths, thumb-index pinch). Its meshes are fetched only when the ending starts. Bundled into `js/hero.js` |
 | `assets/robots/unitree_g1/` | The humanoid's model, packed for the web (`g1.json` joint tree + `g1.bin` simplified, quantized meshes, about 230 KB) by `tools/g1/build-g1.mjs`, with its licence (`LICENSE`) |
@@ -23,11 +24,14 @@ Everything is self-hosted: no CDN, no external scripts, no trackers.
 | `fonts/` | Instrument Sans (SIL OFL, license included) |
 | `vendor/three-LICENSE.txt` | three.js MIT license (three.js is bundled into `js/hero.js`) |
 | `assets/robots/unitree_g1/LICENSE` | Humanoid model: Unitree G1 with Dex3 hands (`g1_with_hands.xml`) from MuJoCo Menagerie (github.com/google-deepmind/mujoco_menagerie, `unitree_g1/`, commit c78175e), © Unitree Robotics, BSD-3-Clause-style licence kept in `assets/robots/unitree_g1/LICENSE`. Meshes simplified and repacked; the logo part is left out. The page does not show the maker's name or logo |
+| `404.html` | Page GitHub Pages shows for any missing path (header, a line, a link home; absolute URLs) |
+| `robots.txt`, `sitemap.xml` | Crawl rules (allow all) and the one-page sitemap |
 | `CNAME` | Custom domain for GitHub Pages (`kinetralabs.ai`). Do not delete |
 | `.nojekyll` | Tells Pages to serve files as-is |
 
 ## Brand notes
 
+- Type: eight size steps as CSS variables at the top of `style.css` (`--fs-h1` ... `--fs-label`, from the brand guide), weights 400 / 500 / 600, nothing under 12 px (SVG labels are sized in screen px through `--svgk`).
 - Monochrome only: paper `#eeeeec`, white, black, greys. No gradients, glow, logo symbols, orbit or infinity shapes.
 - Wordmark: the official vector from the brand identity work (`kinetralabs-wordmark-small-currentcolor.svg`), inlined once as `<symbol id="kl-wordmark">` in `index.html` and reused in the header and footer with `<use>`. It draws in `currentColor`; "labs" is the same colour at 56% opacity. To update it, replace the paths inside that symbol. No font is used for the wordmark.
 - Copy rule: nothing about customers, results, funding, partners, founders or numbers until it is real.
