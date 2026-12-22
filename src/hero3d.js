@@ -616,7 +616,10 @@ function init() {
       const ins = Math.max(16, W * 0.09);
       safe = { x: ins, y: H * 0.1, w: W - ins * 2, h: H * 0.72 };
     } else {
-      const left = Math.min(W * 0.55, Math.max(0, textR - cr.left + Math.max(32, W * 0.04)));
+      // nothing drawn within 64 px of the text on wide canvases (32 px on small side-by-side screens): style.css masks the
+      // canvas up to (left - 24 px) and fades it in over the next 24 px, and the scene is fitted from left on
+      const gap = W >= 700 ? 72 : Math.max(32, W * 0.04); // 72: a little over 64, as the box can end a few px past the glyphs
+      const left = Math.min(W * 0.62, Math.max(0, textR - cr.left + gap + 24));
       let bottom = H - 8;
       if (capR && capR.height && capR.top > cr.top && capR.top < cr.bottom) bottom = capR.top - cr.top - 12;
       const top = Math.max(12, H * 0.06);
@@ -666,7 +669,7 @@ function init() {
       `The points settle into surfaces: a cloth of ${fmt(N)} nodes lying on a bottle.`,
       'A hand pinches the cloth and lifts it off the bottle. The colour is the cloth\u2019s strain, where the motion pulls on it.',
       ...ROBOTS.map((r) => r.say)
-    ][s];
+    ][s].replace(/-/g, '-\u2060'); // a word joiner after each hyphen: '7-axis', 'five-finger' never break across lines
   }
 
   const LIFT0 = 0.74; // the hand comes in once the twin has settled (about 4 s in)

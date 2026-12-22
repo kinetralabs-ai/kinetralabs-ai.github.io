@@ -90,10 +90,10 @@ section[id] { scroll-margin-top: 60px; }
 /* the line drawing is only for no WebGL: with JS it stays hidden while js/hero.js loads, so the hero starts from the point cloud, not a spread-out grid */
 .js .hero-fallback { display: none; }
 .no-webgl .hero-fallback { display: block; }
-.sim-readout { position: absolute; right: calc(max(28px, (100vw - var(--max)) / 2 + 28px) - clamp(0px, (100vw - var(--max)) / 2 - 96px, 400px)); bottom: 15%; margin: 0; font-size: .82rem; color: var(--grey); font-variant-numeric: tabular-nums; max-width: calc(100% - 56px); text-align: right; }
+.sim-readout { position: absolute; right: calc(max(28px, (100vw - var(--max)) / 2 + 28px) - clamp(0px, (100vw - var(--max)) / 2 - 96px, 400px)); bottom: 15%; margin: 0; font-size: .82rem; color: var(--grey); font-variant-numeric: tabular-nums; max-width: calc(100% - 56px); text-align: right; text-wrap: balance; }
 .hero-content { position: relative; z-index: 2; width: 100%; pointer-events: none; padding-top: 48px; padding-bottom: 48px; }
 .hero-content > * { max-width: 34rem; }
-.hero-content h1 { max-width: 13ch; }
+.hero-content h1 { max-width: 15ch; } /* four lines at the full size (was 13ch: five) */
 .hero-content a { pointer-events: auto; }
 .hero-sub { color: var(--graphite); }
 .hero-sub.ko { color: var(--grey); margin-bottom: 1.8rem; }
@@ -752,7 +752,7 @@ section[id] { scroll-margin-top: 60px; }
    SIDE BY SIDE: src/hero3d.js fits the scene into the part of the canvas right of the text column
    (--sim-fade) and the caption is centred under the scene (--sim-safe-l). */
 @media (min-width: 560px) and (min-aspect-ratio: 4/5), (min-width: 720px) {
-  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 96px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); mask-composite: intersect; }
+  #hero-canvas { -webkit-mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 24px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, transparent calc(var(--sim-fade, 160px) - 24px), #000 var(--sim-fade, 160px), #000 calc(100% - 72px), transparent 100%), linear-gradient(to bottom, #000 calc(var(--sim-cap-top, 100%) - 64px), transparent calc(var(--sim-cap-top, 100%) - 6px)); mask-composite: intersect; }
   .sim-cap { left: var(--sim-safe-l, 0px); }
 }
 @media (max-width: 559px), (max-width: 860px) and (max-aspect-ratio: 4/5) {
