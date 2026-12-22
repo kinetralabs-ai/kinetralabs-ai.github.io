@@ -901,6 +901,7 @@ td, th { text-wrap: pretty; }
 .solver.gl-on .heat-cv { display: block; width: 100%; aspect-ratio: 300 / 168; margin: 0 0 8px; }
 .solver.gl-on .heat-2d { display: none; }
 .heat-2d { margin-bottom: 8px; }
+.solver.gl-wait:not(.gl-on) .heat-2d { width: 100%; aspect-ratio: 300 / 168; } /* WebGL2 is there but the scene is not built yet: the drawing holds the scene's box */
 /* the fallback figures are drawn up to 1.7x their viewBox; their one label ('rotation') keeps a 13 px CSS size and is scaled back by --svgk so it reads 13 px on screen too */
 .chart-svg.heat-2d .t-s { font-size: 13px; transform: scale(var(--svgk, 1)); transform-box: fill-box; transform-origin: 0 75%; }
 .hk { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; font-size: var(--fs-label); line-height: 1.3; color: var(--grey); padding-top: 8px; border-top: 1px solid var(--rule); }
@@ -936,7 +937,7 @@ td, th { text-wrap: pretty; }
   .solvers { padding-bottom: 4px; scrollbar-width: none; }
   .solvers::-webkit-scrollbar { display: none; }
   .solver { align-self: stretch; }
-  .solver.gl-on .heat-cv { aspect-ratio: 16 / 10; flex: 1 1 auto; min-height: 0; width: calc(100% + 24px); margin: 0 -12px 8px; } /* the scene runs to the card's inner edges, so the next card's peek shows its scene */ /* fills the card's free height: no dead band above the legend */
+  .solver.gl-on .heat-cv, .solver.gl-wait:not(.gl-on) .heat-2d { aspect-ratio: 16 / 10; flex: 1 1 auto; min-height: 0; width: calc(100% + 24px); margin: 0 -12px 8px; } /* the scene runs to the card's inner edges, so the next card's peek shows its scene */ /* fills the card's free height: no dead band above the legend */
   .pager { display: flex; gap: 8px; justify-content: center; margin: 12px 0 0; }
   .pager i { display: block; width: 18px; height: 3px; background: #b4b4b2; }
   .pager i.on { background: var(--black); }

@@ -14,6 +14,9 @@
   function cmap(s) { var c = H.rgb(s); return [c[0] / 255, c[1] / 255, c[2] / 255]; }
   var probe = document.createElement('canvas').getContext('webgl2');
   if (!probe) return;
+  // until a card's scene is built (when the card comes near), its 2D drawing holds the scene's box, so building it
+  // does not change the card's height and push the page while it scrolls (anchor jumps landed hundreds of px off)
+  canvases.forEach(function (cv) { var f = cv.closest('.solver'); if (f) f.classList.add('gl-wait'); });
 
   /* ---------- math ---------- */
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
@@ -770,7 +773,7 @@
   function make(cv) {
     if (built.has(cv)) return; built.add(cv);
     var sc, fig = cv.closest('.solver'), host = cv.closest('[data-s3d]');
-    try { sc = new Scene(cv); } catch (e) { return; }
+    try { sc = new Scene(cv); } catch (e) { if (fig) fig.classList.remove('gl-wait'); return; }
     if (host) host.classList.add('s3d-on');
     if (fig) {
       fig.classList.add('gl-on');
@@ -778,7 +781,7 @@
       var svg = fig.querySelector('.heat-2d');
       if (svg) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', svg.getAttribute('aria-label')); cv.removeAttribute('aria-hidden'); }
     }
-    cv.addEventListener('webglcontextlost', function () { sc.lost = 1; visible.delete(sc); if (fig) fig.classList.remove('gl-on'); });
+    cv.addEventListener('webglcontextlost', function () { sc.lost = 1; visible.delete(sc); if (fig) fig.classList.remove('gl-on', 'gl-wait'); });
     scenes.push(sc); sc.size();
     if (rowSeen && rowEl && rowEl.contains(cv)) sc.revealAt = rowSeen;
     if (reduce) sc.draw(sc.def.still || 0, 1, 1);
