@@ -121,11 +121,11 @@ section[id] { scroll-margin-top: 60px; }
 .meaning { display: grid; grid-template-columns: 1.1fr .9fr; gap: 64px; align-items: start; }
 .etym-eq {
   display: flex; flex-direction: column; gap: 0;
-  font-size: var(--fs-h3); font-weight: 600; font-stretch: 88%; letter-spacing: -.03em; line-height: 1.08; margin: 0 0 28px;
+  font-size: var(--fs-h2); font-weight: 600; font-stretch: 88%; letter-spacing: -.03em; line-height: 1.08; margin: 0 0 28px;
 }
 .etym-eq span { transition: opacity .3s; }
 .etym-eq .op { font-weight: 400; color: var(--grey); }
-.etym-eq .p-tic { color: #858583; font-weight: 400; } /* 3.3:1, large text */
+.etym-eq .p-tic { color: #858583; font-weight: 400; } /* 3.3:1, large text: keep .etym-eq at 24 px or more (H2 step) */
 .etym-eq .eq-line { white-space: nowrap; }
 .etym-eq .p-result { white-space: nowrap; }
 .etym-eq .p-tra, .etym-eq .p-tra2 { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .12em; }
@@ -473,7 +473,7 @@ section[id] { scroll-margin-top: 60px; }
 .meaning-band { border-top: 1px solid var(--rule); padding: 40px 0; }
 .meaning-band .meaning { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 24px 56px; align-items: center; }
 .meaning-title { font-size: var(--fs-ui); font-weight: 600; color: var(--grey); letter-spacing: 0; font-stretch: 100%; margin: 0 0 10px; }
-.meaning-band .etym-eq { flex-direction: row; flex-wrap: wrap; gap: 0 .35em; font-size: var(--fs-h3); margin: 0 0 14px; }
+.meaning-band .etym-eq { flex-direction: row; flex-wrap: wrap; gap: 0 .35em; font-size: var(--fs-h2); margin: 0 0 14px; }
 .meaning-band .etym-part { padding: 8px 12px; }
 .meaning-band .etym-tag { font-size: var(--fs-ui); }
 .meaning-band .etym-desc { font-size: var(--fs-label); }
