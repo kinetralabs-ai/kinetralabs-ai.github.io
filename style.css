@@ -675,7 +675,6 @@ section[id] { scroll-margin-top: 60px; }
 @media (max-width: 860px) { .chart-split { display: block; } }
 @media (max-width: 640px) {
   .chart-svg .t-s { font-size: calc(13px * var(--svgk, 1)); }
-  .chart-svg .t-in { font-size: calc(12px * var(--svgk, 1)); } /* inside the bars of chart B: 12 px (the floor) so 'model geometry' fits its segment */
   .chart-svg .t-m { font-size: calc(13px * var(--svgk, 1)); }
   .numbers-band .wrap { padding: 0 20px; }
 }
