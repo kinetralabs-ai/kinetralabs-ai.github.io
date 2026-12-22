@@ -736,8 +736,10 @@ function init() {
       heatT++;
       if ((heatT % 8 === 0 || reduce) && !frozen) { strainMax = mx; if (heatMaxEl) heatMaxEl.textContent = (mx * 100).toFixed(1); }
     }
-    if (heatKey) heatKey.classList.toggle('on', !!want);
-    setState(ret ? 1 : robo ? 3 + g.k : going ? 2 : mesh > 0.5 ? 1 : 0);
+    if (heatKey) heatKey.classList.toggle('on', heatMix > 0.15); // the scale shows whenever the cloth is coloured (also while the colour fades out)
+    // during a swap the caption names the next robot only once it is mostly built (the last one is gone at 30 %)
+    const named = robo && g.ph === 'swap' && g.t < SEG[g.k].lead * 0.7 ? g.k - 1 : robo ? g.k : 0;
+    setState(ret ? 1 : robo ? 3 + named : going ? 2 : mesh > 0.5 ? 1 : 0);
     const fm = reduce ? 2 : robo ? (g.ph === 'morph' ? 1 + smooth(0, RM * 0.9, g.t) : g.ph === 'swap' ? 1 + g.k + smooth(0.1, 0.9, g.t / SEG[g.k].lead) : 2 + g.k) : going ? smooth(-0.2, 1.6, m) : 0;
     // the return: straight from the last robot's frame back to the twin's frame as the hand comes in
     const rk = ret ? easeIO(smooth(0.15, 0.95, rx)) : -1;
