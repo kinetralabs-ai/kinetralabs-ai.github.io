@@ -1184,3 +1184,7 @@ td, th { text-wrap: pretty; }
   .e2e-core { display: none; }
   .e2e-steps li.core b::after { content: " · Kinetra Labs"; font-weight: 500; font-size: var(--fs-label); color: #bdbdbd; }
 }
+
+/* 404.html: the header and one short block */
+.notfound { padding-top: calc(60px + clamp(72px, 9vw, 120px)); min-height: 70vh; }
+.notfound h1 { margin-bottom: .4em; }
