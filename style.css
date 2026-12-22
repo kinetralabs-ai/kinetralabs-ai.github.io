@@ -183,7 +183,7 @@ section[id] { scroll-margin-top: 60px; }
 
 .footer { border-top: 1px solid var(--rule); padding: 24px 0; color: var(--grey); font-size: .9rem; }
 .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-.wordmark.small { color: var(--black); height: 16px; }
+.wordmark.small { color: var(--black); height: 17px; } /* about 123 px wide: the brand minimum for the regular mark is 120 px */
 
 /* PROBLEM */
 .problem-body { margin: 0; max-width: 68ch; font-size: 1.0625rem; color: var(--graphite); }
@@ -386,7 +386,7 @@ section[id] { scroll-margin-top: 60px; }
   .js .step-head { display: inline-flex; }
 }
 @media (max-width: 359px) {
-  .nav .brand .wordmark { height: 16px; }
+  .nav .brand .wordmark { height: 17px; } /* 123 px wide, not under the 120 px minimum */
   .nav .nav-inner nav { gap: 0; }
 }
 @media (max-width: 640px) {
