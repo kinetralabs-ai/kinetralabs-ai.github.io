@@ -282,8 +282,8 @@ section[id] { scroll-margin-top: 60px; }
 .for-title { font-size: var(--fs-ui); font-weight: 600; letter-spacing: 0; margin: 0; color: var(--graphite); font-stretch: 100%; }
 .for-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 0; font-size: var(--fs-h3); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
 .for-list li:not(:last-child)::after { content: "/"; font-weight: 400; color: #a3a3a1; margin: 0 .45em; }
-.for-list a { text-decoration: none; }
-.for-list a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.for-list a { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: #a3a3a1; text-underline-offset: .2em; } /* links at rest, not only on hover */
+.for-list a:hover { text-decoration-color: currentColor; text-decoration-thickness: 2px; }
 .for-note { grid-column: 2; margin: 4px 0 0; color: var(--graphite); font-size: var(--fs-ui); }
 @media (max-width: 760px) {
   .for-inner { grid-template-columns: 1fr; }
