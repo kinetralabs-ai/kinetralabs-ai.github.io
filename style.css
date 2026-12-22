@@ -1147,10 +1147,8 @@ td, th { text-wrap: pretty; }
 .get-k { font-size: var(--fs-label); font-weight: 600; color: var(--grey); margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
 .get-k span { display: inline-grid; place-items: center; width: 26px; height: 26px; background: var(--black); color: var(--white); font-size: var(--fs-label); }
 .get-card h4 { margin: 0 0 18px; font-size: var(--fs-h3); font-weight: 600; letter-spacing: -.02em; font-stretch: 92%; }
-.get-fields { margin: 0; border-top: 1px solid var(--black); }
-.get-fields > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--rule); }
-.get-fields dt { font-weight: 500; }
-.get-fields dd { margin: 0; height: 1px; border-top: 1px dashed rgba(0, 0, 0, .3); } /* a field to be filled per task: no value shown */
+.get-fields { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--black); }
+.get-fields li { padding: 13px 0; border-bottom: 1px solid var(--rule); font-weight: 500; } /* one item per row: what comes back for each task (no empty value column) */
 @media (max-width: 860px) {
   .get-head { grid-template-columns: 1fr; }
   .get-cards { grid-template-columns: 1fr; gap: 20px; }
