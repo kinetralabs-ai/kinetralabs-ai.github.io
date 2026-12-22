@@ -1102,7 +1102,7 @@ td, th { text-wrap: pretty; }
 @media (min-width: 1101px) {
   .team-lead { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 64px; row-gap: 0; }
   .team-lead .team-body, .team-lead .team-cols { display: contents; }
-  .team-lead .team-photo { position: static; grid-column: 1; grid-row: 1 / span 3; aspect-ratio: 3 / 2; }
+  .team-lead .team-photo { position: static; grid-column: 1; grid-row: 1 / span 3; aspect-ratio: 3 / 2; max-width: 320px; margin-bottom: 28px; } /* was 160 px wide in a 600 px column */
   .team-lead .team-career li { padding: 18px 0; }
   .team { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 64px; }
   .team-lead .team-list { grid-column: 1; grid-row: 4 / span 2; margin-top: 0; }
@@ -1112,7 +1112,8 @@ td, th { text-wrap: pretty; }
 }
 
 /* PROBLEM: motion-only data vs motion + interaction */
-.contrast { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin: 0 0 clamp(48px, 6vw, 72px); border: 1px solid var(--black); }
+.contrast { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin: 0 0 clamp(48px, 6vw, 72px); align-items: start; } /* each card as tall as its content: motion-only is the shorter one, with no empty block under it */
+.contrast-col { border: 1px solid var(--black); }
 .contrast-col { padding: clamp(20px, 2.6vw, 32px); }
 .contrast-col h3 { font-size: var(--fs-h3); font-stretch: 92%; margin-bottom: .45em; }
 .contrast-k { font-size: var(--fs-label); font-weight: 600; letter-spacing: .02em; color: var(--grey); margin: 0 0 14px; display: flex; justify-content: space-between; gap: 12px; }
